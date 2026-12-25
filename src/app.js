@@ -352,7 +352,7 @@ function afterOpen(){
   App.cur=0;
   setZoom(fitZ('auto'),{mode:'auto',keep:false});
   Viewer.build();
-  $('#desk').scrollTo(0,0);
+  $('#desk').scrollTo(deskLeftFor(0)??0,0);
   Inspector.render();
   bus.emit('doc');
 }
@@ -461,13 +461,13 @@ function comboKey(e){
   return (e.ctrlKey||e.metaKey?'mod+':'')+(e.altKey?'alt+':'')+(e.shiftKey?'shift+':'')+k;
 }
 Keys.bind('mod+o',()=>Actions.run('open'),{inInput:true});
-Keys.bind(['mod+=','mod++','mod+shift+=','mod+shift++'],()=>{if(App.pages.length) zoomStep(1);});
-Keys.bind(['mod+-','mod+shift+-','mod+shift+_'],()=>{if(App.pages.length) zoomStep(-1);});
-Keys.bind('mod+0',()=>{if(App.pages.length) applyFit('page');});
-Keys.bind('mod+1',()=>{if(App.pages.length) applyFit('actual');});
-Keys.bind('mod+2',()=>{if(App.pages.length) applyFit('width');});
-Keys.bind('home',()=>goToPage(0));
-Keys.bind('end',()=>goToPage(App.pages.length-1));
+Keys.bind(['mod+=','mod++','mod+shift+=','mod+shift++'],()=>{if(!App.pages.length) return false;zoomStep(1);});
+Keys.bind(['mod+-','mod+shift+-','mod+shift+_'],()=>{if(!App.pages.length) return false;zoomStep(-1);});
+Keys.bind('mod+0',()=>{if(!App.pages.length) return false;applyFit('page');});
+Keys.bind('mod+1',()=>{if(!App.pages.length) return false;applyFit('actual');});
+Keys.bind('mod+2',()=>{if(!App.pages.length) return false;applyFit('width');});
+Keys.bind('home',()=>{if(!App.pages.length) return false;goToPage(0);});
+Keys.bind('end',()=>{if(!App.pages.length) return false;goToPage(App.pages.length-1);});
 Keys.bind(['arrowleft','arrowright'],e=>{
   const d=$('#desk');
   if(!App.pages.length||d.scrollWidth>d.clientWidth+1||Hooks.arrows?.(e)) return false;

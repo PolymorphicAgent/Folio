@@ -38,6 +38,7 @@ const Exp={
   },
   async pageImages(){
     if(!App.pages.length||Out.busy) return;
+    if(Out.entering){toast('Wait for the current task to finish.');return;}
     const T=PageSel.acting(),some=T.length&&T.length<App.pages.length,st={which:some&&PageSel.ids.size>1?'these':'all',fmt:Prefs.get('expFmt','png'),dpi:String(Prefs.get('expDpi',150))};
     const body=h('div',null,
       h('div','fld',h('span',null,'Pages'),seg([['all','All pages'],...(some?[['these',T.length===1?'This page':`${T.length} selected`]]:[])],st.which,v=>{st.which=v;})),
@@ -55,7 +56,7 @@ const Exp={
       try{
         for(let i=1;i<=pdf.numPages;i++){
           status(`Page ${i} of ${pdf.numPages}`);
-          const page=await pdf.getPage(i),v1=page.getViewport({scale:1}),{c}=await pageCanvas(page,pageScale(+st.dpi,v1.width,v1.height));
+          const page=await pdf.getPage(i),v1=page.getViewport({scale:1}),{c}=await pageCanvas(page,pageScale(+st.dpi,v1.width,v1.height,MOBILE?16e6:36e6));
           files.push({name:`${base} page ${nums[i-1]}.${ext}`,data:await canvasBytes(c,png)});
           c.width=c.height=0;page.cleanup();await sleep(0);
         }
@@ -63,11 +64,12 @@ const Exp={
       const ok=files.length===1?await Save.file(new Blob([files[0].data],{type:png?'image/png':'image/jpeg'}),files[0].name)
         :await Save.file(new Blob([zipStore(files)],{type:'application/zip'}),`${base} pages.zip`);
       if(ok) Out.report({chars:nt.notes?.chars||0,math:nt.notes?.math||0},files.length===1?'Page saved as an image':`${plural(files.length,'page')} saved as images`);
-    }catch(e){console.error(e);toast(`The images couldn’t be made. ${e?.message||''}`.trim(),{kind:'err'});}
+    }catch(e){console.error(e);toast(/too large/.test(e?.message||'')?'This page is too large to save as an image at this quality.':`The images couldn’t be made. ${e?.message||''}`.trim(),{kind:'err'});}
     finally{Out.busy=false;Busy.end();}
   },
   async text(){
     if(!App.pages.length||Out.busy) return;
+    if(Out.entering){toast('Wait for the current task to finish.');return;}
     const nt={},pdf=await this.doc(App.pages,'Saving text',nt);
     if(!pdf) return;
     Out.busy=true;Busy.start('Saving text…');
@@ -97,6 +99,7 @@ const Exp={
   },
   async images(){
     if(!App.pages.length||Out.busy) return;
+    if(Out.entering){toast('Wait for the current task to finish.');return;}
     const pdf=await this.doc(App.pages,'Collecting images');
     if(!pdf) return;
     Out.busy=true;Busy.start('Collecting images…');

@@ -80,10 +80,12 @@ function unionAABB(list){
   return {x:x1,y:y1,w:x2-x1,h:y2-y1};
 }
 /* Native point -> #desk content coordinates (the overlay scrolls with the pages) */
-function deskPt(v,x,y){
-  const c=cropOf(v.p),z=App.z,w=v.wrap,[rx,ry]=rotVec((x-c.x-c.w/2)*z,(y-c.y-c.h/2)*z,rotOf(v.p));
-  return {x:w.offsetLeft+w.offsetWidth/2+rx,y:w.offsetTop+w.offsetHeight/2+ry};
+/* deskPt for many points: the page wrap's geometry is read once, so a loop that writes between its points doesn't force a layout for each */
+function deskFn(v){
+  const c=cropOf(v.p),z=App.z,w=v.wrap,R=rotOf(v.p),ox=w.offsetLeft+w.offsetWidth/2,oy=w.offsetTop+w.offsetHeight/2;
+  return (x,y)=>{const [rx,ry]=rotVec((x-c.x-c.w/2)*z,(y-c.y-c.h/2)*z,R);return {x:ox+rx,y:oy+ry};};
 }
+function deskPt(v,x,y){return deskFn(v)(x,y);}
 function pageAtPoint(x,y){
   for(const v of Viewer.views.values()){
     if(!v.visible) continue;
@@ -142,13 +144,17 @@ function objsChanged(p){markDirty();Viewer.refresh(p);Overlay.update();bus.emit(
 
 /* ===== Selection (objects on one page) ===== */
 const Sel={
-  page:null,ids:new Set(),
+  page:null,ids:new Set(),from:null,
   get p(){return this.page?App.pages.find(p=>p.id===this.page)||null:null;},
   objs(){const p=this.p;return p?p.objs.filter(o=>this.ids.has(o.id)):[];},
   set(page,ids,o={}){
-    this.ids=new Set(ids);this.page=this.ids.size?page:null;
+    const nx=[...ids],fresh=nx.length>0&&nx.some(id=>!this.ids.has(id));
+    this.ids=new Set(nx);this.page=this.ids.size?page:null;
     Hooks.selChange?.();
     Overlay.update();
+    /* A new selection made while a fill field has the focus (a signature placed from the keyboard, a paste) hands the focus to the page, so arrows and Delete act on it; a field being typed in keeps it */
+    const a=document.activeElement;
+    if(fresh&&a?.closest?.('.pf,.ob-field')&&!isTyping(a)){this.from=a.closest('.pf,.ob-field');$('#desk').focus({preventScroll:true});}
     if(!o.quiet) Inspector.render();
     bus.emit('sel');
   },
@@ -244,10 +250,10 @@ const Overlay={
     this.buildBar(items);
     if(this.custom){this.box.hidden=true;this.outl.textContent='';this.custom(v);return;}
     this.box.hidden=false;
-    const z=App.z,R=rotOf(p),one=items.length===1?items[0]:null;
+    const z=App.z,R=rotOf(p),one=items.length===1?items[0]:null,dp=deskFn(v);
     let C,W,H,ang;
-    if(one){C=deskPt(v,one.x+one.w/2,one.y+one.h/2);W=one.w*z;H=one.h*z;ang=R+(one.rot||0);}
-    else{const U=unionAABB(items);C=deskPt(v,U.x+U.w/2,U.y+U.h/2);W=U.w*z;H=U.h*z;ang=R;}
+    if(one){C=dp(one.x+one.w/2,one.y+one.h/2);W=one.w*z;H=one.h*z;ang=R+(one.rot||0);}
+    else{const U=unionAABB(items);C=dp(U.x+U.w/2,U.y+U.h/2);W=U.w*z;H=U.h*z;ang=R;}
     Object.assign(this.box.style,{left:(C.x-W/2)+'px',top:(C.y-H/2)+'px',width:W+'px',height:H+'px',transform:`rotate(${ang}deg)`});
     const locked=items.every(o=>o.locked);
     this.box.classList.toggle('locked',locked);this.box.classList.toggle('multi',!one);
@@ -262,9 +268,13 @@ const Overlay={
     this.lk.hidden=!locked;
     if(!(one&&T1?.ownOutline)) this.outl.textContent='';/* a type with ownOutline keeps its own elements in place */
     if(one) T1?.outline?.(one,v,this.outl);
-    else for(const o of items){
-      const c=deskPt(v,o.x+o.w/2,o.y+o.h/2);
-      this.outl.append(h('div',{class:'so-o',style:{left:(c.x-o.w*z/2)+'px',top:(c.y-o.h*z/2)+'px',width:o.w*z+'px',height:o.h*z+'px',transform:`rotate(${R+(o.rot||0)}deg)`}}));
+    else{
+      const fr=document.createDocumentFragment();
+      for(const o of items){
+        const c=dp(o.x+o.w/2,o.y+o.h/2);
+        fr.append(h('div',{class:'so-o',style:{left:(c.x-o.w*z/2)+'px',top:(c.y-o.h*z/2)+'px',width:o.w*z+'px',height:o.h*z+'px',transform:`rotate(${R+(o.rot||0)}deg)`}}));
+      }
+      this.outl.append(fr);
     }
     this.placeBar(C,W,H,ang,this.rot.hidden);
     Hooks.objSync?.();
@@ -362,15 +372,15 @@ const Drag={
       }
       const tgt=pageAtPoint(ev.clientX,ev.clientY);
       if(tgt&&tgt.p!==p){
-        const cur=clientToNative(v,ev.clientX,ev.clientY),ids=new Set(items.map(o=>o.id)),dR=rotOf(p)-rotOf(tgt.p);
+        const ids=new Set(items.map(o=>o.id)),dR=rotOf(p)-rotOf(tgt.p);
         p.objs=p.objs.filter(o=>!ids.has(o.id));
         /* an image taken from the PDF goes in at the bottom of the target page's front zone (it is part of the page's own order there); the rest at the end */
         tgt.p.objs=dropOnto(tgt.p.objs,tgt.p.id,items);
         syncObjs(v);syncObjs(tgt.v);
         p=tgt.p;v=tgt.v;touched.add(p);Sel.page=p.id;
-        /* the offset from the pointer is in the old page's axes: turn it by the difference of the two pages' rotations, and the object with it, so it keeps its place and look on screen; a measurement keeps rot 0 and turns with its new page, so the saved file matches */
+        /* the offset from the pressed point (at the base positions, before the clamp held anything back) is in the old page's axes: turn it by the difference of the two pages' rotations, and the object with it, so it keeps its place and look on screen; a measurement keeps rot 0 and turns with its new page, so the saved file matches */
         for(const b of base){
-          const o=b.o,[dx,dy]=rotVec(o.x+o.w/2-cur.x,o.y+o.h/2-cur.y,dR);
+          const o=b.o,[dx,dy]=rotVec(b.x+o.w/2-P0.x,b.y+o.h/2-P0.y,dR);
           if(dR&&o.type!=='measure') o.rot=normDeg((o.rot||0)+dR);
           b.x=tgt.x+dx-o.w/2;b.y=tgt.y+dy-o.h/2;o.x=b.x;o.y=b.y;
         }
@@ -537,7 +547,7 @@ function addObjs(p,list,label,opts={}){
   History.push(label);
   const copies=list.map(it=>{
     const o=JSON.parse(JSON.stringify(it));
-    o.id=uid('o');delete o.locked;delete o.patch;delete o.ot;if(o.from) delete o.z;/* a copy of a taken-out image is an added one: no stale order */delete o.from;
+    o.id=uid('o');for(const r of o.ann?.re||[]) r.id=uid('r');delete o.locked;delete o.patch;delete o.ot;if(o.from) delete o.z;/* a copy of a taken-out image is an added one: no stale order */delete o.from;
     return o;
   });
   if(opts.dR){const U=unionAABB(copies);turnGroup(copies,opts.dR,{x:U.x+U.w/2,y:U.y+U.h/2});}
@@ -559,22 +569,33 @@ function clipAssets(items){
 }
 /* objects copied in another document: their images join this one; the PDF's own fonts and links to its pages stay behind */
 function clipIn(list){
-  for(const a of Clip.assets||[]) if(a.blob&&!App.assets.has(a.id)) App.assets.set(a.id,{...a,url:URL.createObjectURL(a.blob)});
   const pages=new Set(App.pages.map(p=>p.id));
   let left=0;
   const out=list.filter(o=>{if(o.type==='link'&&o.page&&!pages.has(o.page)){left++;return false;}return true;})
     .map(o=>{const c={...o};delete c.pf;delete c.pf0;delete c.pfk;delete c.inl;delete c.inlA;delete c.inlS;return c;});
+  /* a field's name must not be one the document already has (a live field of its own form, or another of your fields), or the saved file would have two fields with one name; the copies of one field keep one name */
+  const taken=fieldNames(),as=new Map();
+  for(const o of out) if(o.type==='field'&&o.name){
+    if(!as.has(o.name)) as.set(o.name,taken.has(o.name)?dupName(o.name,taken):o.name);
+    taken.add(as.get(o.name));o.name=as.get(o.name);
+  }
   if(left) toast(left===1?'A link to a page of the other document was left out.':`${left} links to pages of the other document were left out.`);
   return out;
 }
 /* Paste: at a point of the page (at, native points), else on the visible middle of the page. A paste at the same point as the last one steps down and to the right. mode 'inPlace': at the copied coordinates, on the page they came from */
 function pasteObjs(target,at,mode){
   if(!Clip.items?.length) return;
+  /* the clipboard's images come back whenever they are missing: a cut image is no longer in the document, which may have been closed and reopened since */
+  for(const a of Clip.assets||[]) if(a.blob&&!App.assets.has(a.id)) App.assets.set(a.id,{...a,url:URL.createObjectURL(a.blob)});
   const foreign=!!Clip.doc&&Clip.doc!==App.docId,inPlace=mode==='inPlace';
   let p=inPlace?(!foreign&&App.pages.find(q=>q.id===Clip.page))||App.pages[App.cur]:target||App.pages[App.cur];
   if(!p) return;
-  const list=foreign?clipIn(Clip.items):Clip.items;
+  let list=foreign?clipIn(Clip.items):Clip.items;
   if(!list.length) return;
+  /* a redaction mark's lines, its kept estimate and its anchor describe the text it was made from. On another page (or in another document) it would
+     lie at the same coordinates and still count as placed there, so the writer could keep text under its box: it is pasted without them and judged by
+     its shape, like a moved mark. New objects: the clipboard keeps the data for a paste back on the copied page */
+  if(foreign||p.id!==Clip.page) list=list.map(o=>{if(o.type!=='redact') return o;const {ln,lb,fq,fl,an,...r}=o;return r;});
   if(inPlace){
     Clip.last=null;
     addObjs(p,list,'Paste',{});
@@ -718,7 +739,7 @@ function pageMenu(hit,at){
 }
 
 /* ===== Keyboard ===== */
-const focusFree=()=>{const a=document.activeElement;return !a||a===document.body||!!a.closest?.('#desk');};
+const focusFree=()=>{const a=document.activeElement;return !a||a===document.body||(!!a.closest?.('#desk')&&!a.closest('.cm-pop')&&!a.closest('.pf,.ob-field'));};
 const canEdit=()=>Sel.ids.size>0&&App.tool==='select'&&focusFree()&&!Overlay.custom;
 Keys.bind('mod+z',()=>History.undoNow());
 Keys.bind(['mod+shift+z','mod+y'],()=>History.redoNow());
@@ -728,7 +749,28 @@ Keys.bind('mod+a',()=>{
   if(!canEdit()) return false;
   const p=Sel.p;Sel.set(p.id,p.objs.filter(selectable).map(o=>o.id));
 });
-Keys.bind(['tab','shift+tab'],e=>{if(!canEdit()) return false;cycleSel(e.shiftKey?-1:1);});
+/* Tab goes on from the field a selection took the focus from (Sel.from, set in Sel.set) while the page still has that focus; otherwise it cycles the selection */
+Keys.bind(['tab','shift+tab'],e=>{
+  const dir=e.shiftKey?-1:1,el=Sel.from;
+  if(el?.isConnected&&document.activeElement===$('#desk')&&App.group==='sign'){
+    Sel.from=null;
+    const p=el.closest('#pages>.pw')?._v?.p,own=el.matches('.ob-field');
+    if(p){
+      if((own?FormFill:Fields).next(p,own?el._o:el._f,dir)) return;
+      keepFocus(el);return false;/* past the first or last field: the browser's Tab goes on from it */
+    }
+  }
+  /* Tab cycles the selection only while the page itself (body or #desk) has the focus: on any other control, such as a page link or a button of the selection's bar, it is the browser's */
+  const at=document.activeElement;
+  if(!canEdit()||(at&&at!==document.body&&at!==$('#desk'))) return false;
+  cycleSel(dir);
+});
+/* The place in the form lasts until the page loses the focus or something is pressed. A window that loses the focus blurs #desk too, but leaves it the active element */
+Boot.push(()=>{
+  const desk=$('#desk');
+  desk.addEventListener('blur',()=>{if(document.activeElement!==desk) Sel.from=null;});
+  window.addEventListener('pointerdown',()=>{Sel.from=null;},true);
+});
 Keys.bind(['mod+]'],()=>{if(!canEdit()) return false;arrange('forward');});
 Keys.bind(['mod+['],()=>{if(!canEdit()) return false;arrange('backward');});
 Keys.bind(['mod+shift+]','mod+shift+}'],()=>{if(!canEdit()) return false;arrange('front');});

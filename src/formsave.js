@@ -355,7 +355,14 @@ Object.assign(PdfWriter.prototype,{
     if(!groups.size) return;
     const {PDFName,PDFHexString,PDFString}=PDFLib,ctx=this.doc.context,H=t=>PDFHexString.fromText(String(t??'')),fx=v=>+nf(v);
     await this.formFonts();
-    for(const [name,L] of groups){
+    /* the saved form's own names (its pruned, joined fields): a group never takes a name the form already holds, or the file would have two fields with one name */
+    const held=new Set();
+    for(const r of this.acroForm().F.asArray()) for(const t of fTerms(ctx,r)) held.add(t.name);
+    const ahead=new Set([...groups.keys()]);
+    for(const [name0,L] of groups){
+      let name=name0;
+      if(held.has(name)){name=dupName(name0,new Set([...held,...ahead]));ahead.add(name);}
+      held.add(name);
       const o0=L[0].o,k=o0.kind,{ref:Tr,d:T}=this.fieldNode(name),val=fv(o0);
       const ft=k==='text'||k==='multi'?'Tx':k==='check'||k==='radio'?'Btn':k==='choice'?'Ch':'Sig';
       const ff=(o0.ro?1:0)|(o0.req?2:0)|(k==='multi'?4096:0)|(k==='radio'?49152:0)|(k==='choice'?131072:0);

@@ -415,7 +415,7 @@ Object.assign(Dl,{
     /* builds with the dialog open and locked (Check size, and a Download that flattens: the document can't be edited meanwhile,
        and a flatten is refused while text recognition, straightening or another background task runs: a toast says so) */
     const measure=async(o,k,label,checking)=>{
-      if(o.flat){
+      if(o?.flat){
         if(OcrRun.on){toast('Wait for text recognition to finish, or stop it.');return null;}
         if(Busy.n){toast('Wait for the current task to finish.');return null;}
       }
@@ -540,7 +540,8 @@ const Shrink={
       let v=doMemo.get(st);
       if(v===undefined){
         const t=readStream(st);
-        v=t==null?null:t.includes('Do')?[...new Set(csOps(t).filter(o=>o.op==='Do'&&o.args[0]?.name!=null).map(o=>o.args[0].name))]:[];
+        const O=t!=null&&t.includes('Do')?csOps(t):null;/* O.bad: an inline image whose end can't be confirmed, so what follows it is unknown (as unreadable as a stream we can't decode) */
+        v=t==null||O?.bad?null:O?[...new Set(O.filter(o=>o.op==='Do'&&o.args[0]?.name!=null).map(o=>o.args[0].name))]:[];
         doMemo.set(st,v);
       }
       return v;
@@ -605,7 +606,8 @@ const Shrink={
         const cp=L(f.get(pNm('CharProcs')));
         if(cp instanceof PDFDict) for(const [,c] of cp.entries()){
           const t=readStream(L(c));
-          if(t==null||(t.includes('Do')&&csOps(t).some(o=>o.op==='Do'))) return true;
+          const O=t!=null&&t.includes('Do')?csOps(t):null;
+          if(t==null||(O&&(O.bad||O.some(o=>o.op==='Do')))) return true;
         }
       }
       return false;
@@ -680,7 +682,7 @@ const Shrink={
     let pageForms,pageBytes;
     const formGet=(k,st)=>{
       let e=formOps.get(k);
-      if(e===undefined){const t=readStream(st);e=t==null?null:{ops:csOps(t).filter(o=>keepOps.has(o.op)),len:t.length};formOps.set(k,e);}
+      if(e===undefined){const t=readStream(st),O=t==null?null:csOps(t);e=O==null||O.bad?null:{ops:O.filter(o=>keepOps.has(o.op)),len:t.length};formOps.set(k,e);}
       if(!e) return null;
       if(!pageForms.has(k)){pageForms.add(k);pageBytes+=e.len;if(pageBytes>16e6) return null;}
       return e.ops;
@@ -732,8 +734,12 @@ const Shrink={
         const joined=texts.join('\n');
         if(!joined.includes('Do')) continue;
         R.uu=num(pg.node.get(pNm('UserUnit')))||1;
-        wk=optWalk({ops:csOps(joined).filter(o=>keepOps.has(o.op)),res},R,{depth:24,ops:2000000});
-        if(wk.bad) bad=true;
+        const O=csOps(joined);
+        if(O.bad) bad=true;/* its pictures stay as they are: what is drawn after the misread part is unknown */
+        else{
+          wk=optWalk({ops:O.filter(o=>keepOps.has(o.op)),res},R,{depth:24,ops:2000000});
+          if(wk.bad) bad=true;
+        }
       }
       if(bad){block(res,new Set());continue;}
       for(const [k,u] of wk.uses){if(!allUses.has(k)) allUses.set(k,[]);allUses.get(k).push(...u);}
@@ -814,6 +820,8 @@ const Shrink={
       for(const [k,v] of o.entries()){const x=L(v);if(x instanceof PDFNumber) r[k.decodeText()]=x.asNumber();}
       return r;
     };
+    /* a /Decode that maps every component to itself ([0 1], [0 1 0 1 0 1]) changes nothing: as if absent */
+    const idDecode=a=>a instanceof PDFArray&&a.size()>0&&a.size()%2===0&&a.asArray().every((x,i)=>num(x)===i%2);
     const describe=(st,sub)=>{
       const d=st.dict,g=k=>L(d.get(pNm(k)));
       const f=g('Filter'),filter=f==null?[]:f instanceof PDFArray?f.asArray().map(nm):[pName(f)];
@@ -822,7 +830,7 @@ const Shrink={
       if(c instanceof PDFName) cs=pName(c);
       else if(c instanceof PDFArray&&nm(c.asArray()[0])==='ICCBased'){const p=L(c.asArray()[1]);cs={icc:p instanceof PDFStream?num(p.dict.get(pNm('N'))):0};}
       const out={subtype:nm(d.get(pNm('Subtype'))),w:num(d.get(pNm('Width'))),h:num(d.get(pNm('Height'))),bpc:num(d.get(pNm('BitsPerComponent'))),
-        imageMask:g('ImageMask')?.asBoolean?.()===true,mask:d.has(pNm('Mask')),decode:d.has(pNm('Decode')),smaskInData:num(d.get(pNm('SMaskInData')))>0,
+        imageMask:g('ImageMask')?.asBoolean?.()===true,mask:d.has(pNm('Mask')),decode:d.has(pNm('Decode'))&&!idDecode(g('Decode')),smaskInData:num(d.get(pNm('SMaskInData')))>0,
         alternates:d.has(pNm('Alternates')),f:d.has(pNm('F')),cs,filter,parms:parm(d.get(pNm('DecodeParms'))),matte:d.has(pNm('Matte')),
         jpeg:filter.length===1&&filter[0]==='DCTDecode'&&st instanceof PDFRawStream?jpegScan(st.contents):null,smask:null};
       if(!sub){const m=g('SMask');if(m instanceof PDFStream) out.smask=describe(m,true);else if(m!=null&&!(m instanceof PDFName)) out.smask={subtype:'bad'};}

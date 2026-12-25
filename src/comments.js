@@ -104,8 +104,11 @@ function segsBetween(items,a,b){
   return out;
 }
 /* One quad per line of selected text, as [x1,y1, x2,y2, x3,y3, x4,y4] = top-left, top-right, bottom-left,
-   bottom-right in page units (the PDF QuadPoints order), plus the selected text itself */
-function quadsOf(items,segs,cov){
+   bottom-right in page units (the PDF QuadPoints order), plus the selected text itself.
+   X (optional, exactBoxes' provider; marking): a piece's boxes come from X.boxes(k, c0, c1) where it gives them (null: the estimate). A box with its glyphs'
+   offsets (vs) joins a line only when all of them are within 0.35 of the size of that line's baseline and the angles agree: the writer takes a glyph within
+   0.36 of the line, so a second run on a sloped line can't carry a word past it */
+function quadsOf(items,segs,cov,X){
   const L=[];
   let text='',pit=null,brk=false;
   /* cov (optional): Map(item index -> covered [c0, c1] ranges), the characters Edit text hides: left out of the quads and the text, and no quad runs across them */
@@ -155,15 +158,21 @@ function quadsOf(items,segs,cov){
       while(c1>c0&&!B.includes(c1)) c1--;
     }
     if(c1<=c0){pend=bk;continue;}
-    let u0=uAt(it,c0),u1=uAt(it,c1);
-    if(u1<u0) [u0,u1]=[u1,u0];
-    const t=it.uy-it.asc*it.size,b=it.uy+it.desc*it.size,q=L[L.length-1];
-    if(!bk&&q&&Math.abs(q.ang-it.ang)<1&&Math.abs(q.uy-it.uy)<0.35*Math.min(q.size,it.size)&&u0-q.u1<1.5*Math.max(q.size,it.size)&&u1>q.u0-0.5*it.size){
-      q.u0=Math.min(q.u0,u0);q.u1=Math.max(q.u1,u1);q.t=Math.min(q.t,t);q.b=Math.max(q.b,b);
-    }else L.push({ang:it.ang,uy:it.uy,size:it.size,u0,u1,t,b});
+    let boxes=X?.boxes(s.k,c0,c1);
+    if(!boxes){
+      let u0=uAt(it,c0),u1=uAt(it,c1);
+      if(u1<u0) [u0,u1]=[u1,u0];
+      boxes=[{u0,u1,uy:it.uy}];
+    }
+    boxes.forEach(({u0,u1,uy,vs},i)=>{
+      const t=uy-it.asc*it.size,b=uy+it.desc*it.size,q=L[L.length-1];
+      if(!(bk&&!i)&&q&&Math.abs(q.ang-it.ang)<1&&Math.abs(q.uy-uy)<0.35*Math.min(q.size,it.size)&&u0-q.u1<1.5*Math.max(q.size,it.size)&&u1>q.u0-0.5*it.size&&(!vs||(Math.abs(q.ang-it.ang)<=0.02&&vs.every(v=>Math.abs(v-q.uy)<=0.35*q.size+1e-9)))){
+        q.u0=Math.min(q.u0,u0);q.u1=Math.max(q.u1,u1);q.t=Math.min(q.t,t);q.b=Math.max(q.b,b);
+      }else L.push({ang:it.ang,uy,size:it.size,u0,u1,t,b});
+    });
   }
   const P=(q,u,v)=>rotVec(u,v,q.ang);
-  return {quads:L.map(q=>[...P(q,q.u0,q.t),...P(q,q.u1,q.t),...P(q,q.u0,q.b),...P(q,q.u1,q.b)]),text:text.replace(/\s+/g,' ').trim()};
+  return {quads:L.map(q=>[...P(q,q.u0,q.t),...P(q,q.u1,q.t),...P(q,q.u0,q.b),...P(q,q.u1,q.b)]),text:text.replace(/\s+/g,' ').trim(),lines:L.map(q=>{const [bx,by]=P(q,q.u0,q.uy);return {ang:q.ang,size:q.size,bx,by};})};
 }
 /* Box of a set of quads; the quads are stored relative to the box's top-left corner */
 function markupBox(quads){
@@ -703,7 +712,7 @@ Tools.add({id:'textbox',label:'Text box',icon:'textbox',key:'x',
   leave(){status('');},
   down(e,hit){
     if(e.button!==0) return;
-    if(TextEdit.on){if(TextEdit.on.el.contains(e.target)) return;TextEdit.done();}
+    if(TextEdit.on){if(TextEdit.on.el.contains(e.target)) return;TextEdit.done();hit=pageAtPoint(e.clientX,e.clientY);}/* done() may have replaced the page objects */
     if(!hit) return;
     const ob=e.target.closest?.('.ly-objs .ob'),hitObj=ob&&hit.p.objs.find(x=>x.id===ob.dataset.oid);
     if(hitObj?.type==='text'){e.preventDefault();editAt(hitObj,hit.p,e);return;}
@@ -1105,12 +1114,12 @@ const CmList={
         if(!has([e.by,e.txt,e.type,...e.re.flatMap(r=>[r.by,r.txt])])) continue;
         rows.push(this.row({ic:e.ic,color:e.color||'#868FA0',by:e.by||'Unknown author',at:e.at,quote:'',txt:e.txt,label:e.type,re:e.re,pid:p.id,ext:e.id}));
       }
-      if(rows.length){box.append(h('div','cm-pg',`Page ${i+1}`),...rows);n+=rows.length;}
+      if(rows.length){box.append(h('div',{class:'cm-pg',role:'presentation'},`Page ${i+1}`),...rows);n+=rows.length;}
     });
-    if(!n) box.append(h('p','empty',q?'No comments match your search.':FileCm.state==='loading'?'Looking for comments…':'No comments yet. Use the Annotate tools to add notes, highlights, shapes and drawings.'));
+    if(!n) box.append(h('p',{class:'empty',role:'presentation'},q?'No comments match your search.':FileCm.state==='loading'?'Looking for comments…':'No comments yet. Use the Annotate tools to add notes, highlights, shapes and drawings.'));
   },
   row(d){
-    return h('button',{type:'button',class:'cm-it'+(d.sel?' sel':'')+(d.ext?' ext':''),role:'listitem','data-p':d.pid,'data-o':d.oid||null,'data-x':d.ext||null,
+    return h('div',{class:'cm-li',role:'listitem'},h('button',{type:'button',class:'cm-it'+(d.sel?' sel':'')+(d.ext?' ext':''),'data-p':d.pid,'data-o':d.oid||null,'data-x':d.ext||null,
       title:d.ext?'This comment was already in the file, so it can’t be edited here. Press Delete or right-click to delete it.':null},
       h('span',{class:'cm-ic',style:{background:`color-mix(in srgb, ${d.color} 30%, transparent)`},html:icon(d.ic,'i s')}),
       h('span','cm-bd',
@@ -1121,7 +1130,7 @@ const CmList={
         d.re?.length?h('span',{class:'cm-res','aria-label':d.re.length===1?'1 reply':`${d.re.length} replies`},...d.re.map(r=>h('span','cm-r',
           h('span','cm-hd',h('span','cm-who',r.by||(d.ext?'Unknown author':'Guest')),h('span',{class:'cm-when',title:fmtFull(r.at)},fmtWhen(r.at))),
           h('span','cm-tx',r.txt)))):null,
-        d.ext?h('span','cm-sub','In the original file'):null));
+        d.ext?h('span','cm-sub','In the original file'):null)));
   },
   go(it){
     const pi=App.pages.findIndex(p=>p.id===it.dataset.p);

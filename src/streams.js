@@ -79,10 +79,28 @@ function csOps(src){
         const D=[];
         let u;
         while((u=csTok(src,i))&&!(u.k==='o'&&u.v==='ID')){i=u.e;D.push(u.k==='o'?{name:u.v}:u.v);}
-        let e=src.length;
-        if(u){/* the data starts one byte after ID and ends at an EI followed by what looks like content again */
-          const re=/[\0\t\n\f\r ]EI(?=[\0\t\n\f\r ]|$)/g;re.lastIndex=u.e;
-          for(let m;(m=re.exec(src));) if(!/[^\t\n\r\x20-\x7e]/.test(src.slice(m.index+3,m.index+40))){e=m.index+3;break;}
+        let e=src.length,found=false,ahx=null;
+        if(u){/* the data starts one byte after ID and ends at an EI followed by what looks like content again (PDF.js looks about 10 bytes ahead) */
+          ahx=/\/(?:F|Filter)\s*\[?\s*\/(AHx|ASCIIHexDecode|A85|ASCII85Decode)(?![^\s\/\[\]<>()%])/.exec(src.slice(a0,u.s));
+          const re=/(?:[\0\t\n\f\r ]|>)EI(?=[\0\t\n\f\r ]|$)/g;
+          /* an ASCIIHex or ASCII85 image ends at its marker ('>' or '~>'), and its EI may follow with no space */
+          let from=u.e;
+          if(ahx){const eod=src.indexOf(/^A85|^ASCII85/.test(ahx[1])?'~>':'>',u.e);if(eod>=0) from=eod;}
+          re.lastIndex=from;
+          for(let m;(m=re.exec(src));){
+            if(m[0][0]==='>'&&!ahx) continue;
+            if(!/[^\t\n\r\x20-\x7e]/.test(src.slice(m.index+m[0].length,m.index+m[0].length+10))){e=m.index+m[0].length;found=true;break;}
+          }
+        }
+        if(!found) ops.bad=true;
+        else if(!ahx){/* PDF.js needs no whitespace before EI (findDefaultInlineStreamEnd): where it ends the image first, the operations after it differ from what a viewer reads, so the stream is bad */
+          const pj=/EI(?=[\n\r ])/g;
+          pj.lastIndex=u.e;
+          for(let m;(m=pj.exec(src));){
+            if(m.index+2>=e) break;
+            const f=src.slice(m.index+3,m.index+13).replace(/\0(?!\0)/g,'');
+            if(!/[^\n\r\x20-\x7f]/.test(f)){ops.bad=true;break;}
+          }
         }
         ops.push({op:'BI',args:[csDict(D)],s:a0,e});i=e;
       }else ops.push({op:t.v,args,s:a0,e:t.e});
@@ -235,6 +253,14 @@ function csBackPoint(walk,firstI){
   }
   return best;
 }
+/* The most pixels a page saved as a picture because of a redaction may have: the phones' canvas limit, as in export and print */
+const rasterCap=(w,h,mobile)=>Math.sqrt((mobile?16e6:25e6)/(w*h));
+/* How many ems the glyphs of a run without widths could span along its line: one em a glyph, plus its Tc (and Tw for a one-byte code), and the TJ numbers.
+   two: a two-byte font; id2: its encoding is an Identity, UCS2 or UTF16 CMap, which is two bytes a glyph for sure (any other code is read as up to as many glyphs as bytes) */
+function csRunEm(rec,two,id2){
+  const fs=Math.abs(rec.fs)||12,n=two&&id2?rec.by/2:rec.by;
+  return Math.max(1,Math.ceil(n*(1+Math.abs(rec.tc||0)/fs+(two?0:Math.abs(rec.tw||0)/fs))+rec.adj/1000));
+}
 const csName=n=>'/'+String(n).replace(/[^\x21-\x7e]|[#()<>[\]{}/%]/g,c=>'#'+c.charCodeAt(0).toString(16).padStart(2,'0'));
 /* ===== Text in content streams (stage 4 part 5b) =====
    Glyphs are placed as the PDF places them: text state (Tc, Tw, Tz, TL, Tf, Ts) is part of the graphics state, Tm and the
@@ -248,18 +274,18 @@ function csText(ops,fontOf){
   const move=(tx,ty)=>{Tlm=mmul(Tlm,[1,0,0,1,tx,ty]);Tm=Tlm;lost=false;};
   const show=(i,parts)=>{
     const F=T.f!=null?fontOf(T.f):null,M=()=>mmul(mmul(C,Tm),[T.fs*T.h,0,0,T.fs,0,T.r]),m0=M();
-    const rec={i,F,fs:T.fs,th:T.h,start:[m0[0]*0.25+m0[2]*0.35+m0[4],m0[1]*0.25+m0[3]*0.35+m0[5]],o0:[m0[4],m0[5]],fn:T.f,tc:T.c,tw:T.w,tr:T.tr,lost,known:!!F,items:[]};
+    const rec={i,F,M:m0,by:0,adj:0,fs:T.fs,th:T.h,start:[m0[0]*0.25+m0[2]*0.35+m0[4],m0[1]*0.25+m0[3]*0.35+m0[5]],o0:[m0[4],m0[5]],fn:T.f,tc:T.c,tw:T.w,tr:T.tr,lost,known:!!F,items:[]};
     for(const p of parts){
-      if(typeof p==='number'){Tm=mmul(Tm,[1,0,0,1,-p/1000*T.fs*T.h,0]);rec.items.push({n:p});continue;}
+      if(typeof p==='number'){Tm=mmul(Tm,[1,0,0,1,-p/1000*T.fs*T.h,0]);rec.adj+=Math.abs(p);rec.items.push({n:p});continue;}
       const s=p?.str;
       if(s==null) continue;
-      if(!F){lost=true;continue;}
+      if(!F){lost=true;rec.by+=s.length;continue;}
       const step=F.two?2:1;
       for(let k=0;k+step<=s.length;k+=step){
         const b=s.slice(k,k+step),code=step===2?(b.charCodeAt(0)<<8)|b.charCodeAt(1):b.charCodeAt(0),w0=F.w(code),R=M();
         const adv=(w0*T.fs+T.c+(step===1&&code===32?T.w:0))*T.h;
         const G=(u,w)=>[R[0]*u+R[2]*w+R[4],R[1]*u+R[3]*w+R[5]];/* q: the glyph's box (0.85 em up, 0.25 down), PDF space */
-        rec.items.push({s:b,ws:F.ws?!!F.ws(code):(step===1&&(code===32||code===160)),adv,x:R[0]*w0/2+R[2]*0.35+R[4],y:R[1]*w0/2+R[3]*0.35+R[5],ox:R[4],oy:R[5],q:[...G(0,0.85),...G(w0,0.85),...G(0,-0.25),...G(w0,-0.25)]});
+        rec.items.push({s:b,ws:F.ws?!!F.ws(code):(step===1&&(code===32||code===160)),adv,x:R[0]*w0/2+R[2]*0.35+R[4],y:R[1]*w0/2+R[3]*0.35+R[5],ox:R[4],oy:R[5],gw:w0*Math.hypot(R[0],R[1]),em:Math.hypot(R[2],R[3]),q:[...G(0,0.85),...G(w0,0.85),...G(0,-0.25),...G(w0,-0.25)]});
         Tm=mmul(Tm,[1,0,0,1,adv,0]);
       }
     }
@@ -353,6 +379,16 @@ function stdFontName(n){
 /* A WinAnsi code as its character (0x80–0x9F differ from Latin-1) */
 const WIN_HI='\u20AC\u0081\u201A\u0192\u201E\u2026\u2020\u2021\u02C6\u2030\u0160\u2039\u0152\u008D\u017D\u008F\u0090\u2018\u2019\u201C\u201D\u2022\u2013\u2014\u02DC\u2122\u0161\u203A\u0153\u009D\u017E\u0178';
 const winChar=c=>c>=0x80&&c<=0x9F?WIN_HI[c-0x80]:String.fromCharCode(c);
+/* What a one-byte font without ToUnicode says, for the two encodings read as PDF.js reads them: code → its character, or null (a code below 32, a MacRoman code
+   above 126, one that /Differences renames); null for every other encoding. diffs: the /Differences array, a number sets the next code and each name takes one */
+function encReading(base,diffs){
+  const mac=base==='MacRomanEncoding';
+  if(!mac&&base!=='WinAnsiEncoding') return null;
+  const own=new Set();
+  let c=0;
+  for(const d of diffs||[]) if(typeof d==='number') c=d;else own.add(c++);
+  return code=>code<32||(mac&&code>126)||own.has(code)?null:winChar(code);
+}
 /* Where an edit changed a line: [a, b] = how many characters (UTF-16 units) at the start and at the end stayed the same.
    Both are snapped down to offsets that are cluster boundaries in the old and in the new text, so a kept start or end never
    cuts a cluster (a letter and the mark typed after it, a family with another member, a flag with another second half). */
@@ -515,6 +551,26 @@ function coveredChars(items,covers,lines){
   }
   return out;
 }
+/* A BDC operation's text (tag, inline property dictionary, BDC) without some keys of the dictionary: the text of /ActualText,
+   /Alt and /E is what a viewer reads in place of the glyphs, so redaction takes it out. null when no key was there. */
+function csDictWithout(txt,keys){
+  const cuts=[],j=txt.indexOf('<<');
+  if(j<0) return null;
+  let i=j+2,d=1,key=true,cut=-1;
+  const done=e=>{key=true;if(cut>=0){cuts.push([cut,e]);cut=-1;}};
+  for(let t;(t=csTok(txt,i));){
+    i=t.e;
+    if(t.k==='<<'||t.k==='['){d++;continue;}
+    if(t.k==='>>'||t.k===']'){d--;if(d<=0) break;if(d===1) done(t.e);continue;}
+    if(d!==1||t.k==='x'||t.k==='o') continue;
+    if(key){key=false;if(t.v?.name!=null&&keys.includes(t.v.name)) cut=t.s;}
+    else done(t.e);
+  }
+  if(!cuts.length) return null;
+  let out='',at=0;
+  for(const [a,b] of cuts){out+=txt.slice(at,a);at=b;}
+  return out+txt.slice(at);
+}
 /* ===== end of content streams ===== */
 
 /* Which pictures a page's content draws. streamText reads a stream (null when it can't be read); bareNames collects the Do names
@@ -522,6 +578,13 @@ function coveredChars(items,covers,lines){
    can't be read). inPlace's prune and PdfWriter.dropGone (the sweep after the page loop) share them. */
 const streamText=(ctx,x)=>{
   const {PDFRawStream,decodePDFRawStream}=PDFLib;
+  /* pdf-lib ignores /DecodeParms when it inflates: a stream with a predictor (or external data) can't be read as it is */
+  const {PDFDict,PDFArray}=PDFLib,L=d=>ctx.lookup(d),pred=d=>{d=L(d);return d instanceof PDFDict&&(L(d.get(pNm('Predictor')))?.asNumber?.()??0)>1;};
+  if(x?.dict){
+    if(x.dict.has(pNm('F'))) return null;
+    const dp=L(x.dict.get(pNm('DecodeParms')));
+    if(dp instanceof PDFArray?dp.asArray().some(pred):pred(dp)) return null;
+  }
   try{return latin1(x instanceof PDFRawStream?decodePDFRawStream(x).decode():x.getUnencodedContents?x.getUnencodedContents():x.getContents());}catch(e){return null;}
 };
 const bareNames=(ctx,res)=>{
@@ -536,7 +599,9 @@ const bareNames=(ctx,res)=>{
   for(const x of bare){
     const t=streamText(ctx,x);
     if(t==null) return null;
-    for(const o of csOps(t)) if(o.op==='Do'&&o.args[0]?.name!=null) out.add(o.args[0].name);
+    const O=csOps(t);
+    if(O.bad) return null;
+    for(const o of O) if(o.op==='Do'&&o.args[0]?.name!=null) out.add(o.args[0].name);
   }
   return out;
 };
@@ -569,6 +634,43 @@ Object.assign(PdfWriter.prototype,{
     const memo=new Map();
     return {two:false,w:code=>{if(!memo.has(code)){let w=0.5;try{w=E.widthOfTextAtSize(winChar(code),1);}catch(e){}memo.set(code,w);}return memo.get(code);}};
   },
+  /* encReading of a simple (Type1, TrueType or MMType1) font dictionary without /ToUnicode, its encoding given by name or as a /BaseEncoding; else null */
+  encDec(d){
+    const {PDFArray,PDFDict,PDFName}=PDFLib,ctx=this.doc.context;
+    if(d.get(pNm('ToUnicode'))!=null||!/^(Type1|TrueType|MMType1)$/.test(pName(d.get(pNm('Subtype'))))) return null;
+    const e=pLook(ctx,d.get(pNm('Encoding')));
+    if(e instanceof PDFName) return encReading(pName(e),null);
+    if(!(e instanceof PDFDict)) return null;
+    const diffs=(pLook(ctx,e.get(pNm('Differences')),PDFArray)?.asArray()||[]).map(x=>{const v=ctx.lookup(x);return v?.asNumber?v.asNumber():pName(v);});
+    return encReading(pName(pLook(ctx,e.get(pNm('BaseEncoding')))),diffs);
+  },
+  /* How a page saved as a picture because of a redaction is drawn when a picture of the page's own (a scan) fills at least half of it: at that picture's
+     own pixel size (the larger of a picture and its mask), at most 25 megapixels, as {S (scale), lossy (the picture was DCT or JPX)}; null otherwise, and
+     the page is drawn at the usual size */
+  async rasterScale(pg,p){
+    const {PDFArray,PDFDict}=PDFLib,ctx=this.doc.context,v=p.view,N=x=>ctx.lookup(x)?.asNumber?.()??0;
+    try{
+      const C=ctx.lookup(pg.node.get(pNm('Contents'))),L=C instanceof PDFArray?C.asArray():C?[C]:[];
+      const src=L.map(r=>{const t=streamText(ctx,ctx.lookup(r));if(t==null) throw new Error('unreadable');return t;}).join('\n'),ops=csOps(src);
+      if(ops.bad) return null;
+      const res=pLook(ctx,pg.node.get(pNm('Resources')),PDFDict),xo=res&&pLook(ctx,res.get(pNm('XObject')),PDFDict);
+      if(!xo) return null;
+      const dictOf=nm=>{const x=ctx.lookup(xo.get(pNm(nm)));return x?.dict&&pName(x.dict.get(pNm('Subtype')))==='Image'?x.dict:null;};
+      let best=null;
+      for(const d of csImages(ops,nm=>!!dictOf(nm))){
+        if(d.name==null) continue;
+        const a=Math.abs(d.C[0]*d.C[3]-d.C[1]*d.C[2]);
+        if(a<0.5*p.w*p.h||(best&&a<=best.a)) continue;
+        const D=dictOf(d.name),sizes=[D];
+        for(const k of ['SMask','Mask']){const m=ctx.lookup(D.get(pNm(k)));if(m?.dict) sizes.push(m.dict);}
+        const W=Math.max(...sizes.map(z=>N(z.get(pNm('Width'))))),H=Math.max(...sizes.map(z=>N(z.get(pNm('Height'))))),f=ctx.lookup(D.get(pNm('Filter')));
+        const fl=(f instanceof PDFArray?f.asArray().map(x=>pName(ctx.lookup(x))):[pName(f)]).filter(Boolean);
+        best={a,S:Math.max(W/Math.hypot(d.C[0],d.C[1]),H/Math.hypot(d.C[2],d.C[3])),lossy:fl.some(x=>/^(DCT|JPX)/.test(x))};
+      }
+      if(!best||!(best.S>0)) return null;
+      return {S:Math.min(best.S,rasterCap(p.w,p.h,MOBILE)),lossy:best.lossy};
+    }catch(e){return null;}
+  },
   /* A page's own content, rewritten where Folio changed it: each image taken out (found by where its Do or inline image
      lands) is dropped, or drawn again in place for the object it became, so it keeps its stacking; and the original text
      under text-edit covers is removed. Returns the ids of objects and covers drawn in place (drawBelow and drawFront leave them out);
@@ -580,20 +682,27 @@ Object.assign(PdfWriter.prototype,{
     const covers=p.objs.filter(o=>o.type==='patch'&&o.lines?.length&&o.rects?.length);
     let src;
     const MQ0=redOut(p).length;
+    /* nothing can be taken out of content that can't be read: a page with images taken out or redactions is saved as a picture */
+    const unreadable=()=>{
+      if(hid.length||MQ0||(!only&&CrInk.removed(p).length)) return null;
+      if(covers.length) this.notes.under+=covers.length;
+      return new Set();
+    };
     try{
       const C=ctx.lookup(pg.node.get(pNm('Contents'))),L=C instanceof PDFArray?C.asArray():C?[C]:[];
       src=L.map(r=>{const t=streamText(ctx,ctx.lookup(r));if(t==null) throw new Error('unreadable');return t;}).join('\n');
     }catch(e){
       console.warn('Folio: can’t read a page’s content',e);
-      /* nothing can be taken out of content that can't be read: a page with images taken out or redactions is saved as a picture */
-      if(hid.length||MQ0||(!only&&CrInk.removed(p).length)) return null;
-      if(covers.length) this.notes.under+=covers.length;
-      return new Set();
+      return unreadable();
     }
-    const ops=csOps(src),res0=pLook(ctx,pg.node.get(pNm('Resources')),PDFDict),xo0=res0&&pLook(ctx,res0.get(pNm('XObject')),PDFDict);
+    const ops=csOps(src);
+    /* an inline image whose end can't be confirmed: what follows it is unknown, so the page counts as unreadable */
+    if(ops.bad) return unreadable();
+    const res0=pLook(ctx,pg.node.get(pNm('Resources')),PDFDict),xo0=res0&&pLook(ctx,res0.get(pNm('XObject')),PDFDict);
     const isImg=nm=>{const x=xo0&&ctx.lookup(xo0.get(pNm(nm)));return pName(x?.dict?.get(pNm('Subtype')))==='Image';};
     const skip=new Set();
     let edits=[],xo=null,g=null,firstI=Infinity,owned=false,redDrop=false,bareKeep;
+    const reuse=new Set();/* names of pictures drawFront draws again from the original */
     /* the names the page's resource-less streams draw: null when one can't be read (looked up once) */
     const bareOf=()=>bareKeep===undefined?(bareKeep=bareNames(ctx,res0)):bareKeep;
     /* this page's own resources, so unused images can go without touching pages that share them (once) */
@@ -617,7 +726,14 @@ Object.assign(PdfWriter.prototype,{
       for(const {e,d} of hits){firstI=Math.min(firstI,d.i);
         const o=p.objs.find(x=>x.type==='image'&&x.from&&x.from.p===p.id&&x.from.id===e.id&&quadNear(x.from.q,e.q));
         /* deleted, moved to another page, or moved on this one: the original goes, drawFront puts the object above the content */
-        if(!o||fromFront(o)){edits.push([d.i,'']);if(o?.from?.patch) skip.add(o.from.patch);continue;}
+        if(!o||fromFront(o)){
+          edits.push([d.i,'']);if(o?.from?.patch) skip.add(o.from.patch);
+          /* its pixels weren't replaced: drawFront draws the page's own picture again (the original stream, not the screen's re-encoded copy),
+             so it stays in the page's resources. A stencil mask takes the colour of its place, so it is drawn from the asset */
+          const r=o&&!MQ0&&o.asset===o.from.asset&&d.name!=null?xo0?.get(pNm(d.name)):null,x=r instanceof PDFLib.PDFRef?ctx.lookup(r):null;
+          if(x?.dict&&pName(x.dict.get(pNm('Subtype')))==='Image'&&ctx.lookup(x.dict.get(pNm('ImageMask')))?.asBoolean?.()!==true){(this.origImg||=new Map()).set(o.id,{pg,ref:r});reuse.add(d.name);}
+          continue;
+        }
         const Ci=minv(d.C),same=o.asset===o.from.asset,a=same?null:App.assets.get(o.asset);
         if(!Ci) return null;
         const draw=same?(d.name!=null?csName(d.name)+' Do':src.slice(ops[d.i].s,ops[d.i].e)):a?g.xo((await this.image(a)).ref)+' Do':null;
@@ -628,7 +744,7 @@ Object.assign(PdfWriter.prototype,{
       }
     }
     /* applied redactions (redbox objects): what's under them leaves the file */
-    const MQ=redOut(p),hitsM=q=>MQ.some(m=>quadsHit(q,m));
+    const MK=redOutM(p),MQ=redOut(p),hitsM=q=>MQ.some(m=>quadsHit(q,m));
     let clip='';
     if(MQ.length){
       const used=new Set(edits.map(e=>e[0])),under=q=>MQ.some(m=>[0,2,4,6].every(k=>inQuad(m,{x:q[k],y:q[k+1]})));
@@ -669,7 +785,9 @@ Object.assign(PdfWriter.prototype,{
         if(!memo.has(nm)){
           const r=fonts?.get(pNm(nm)),d=pLook(ctx,r,PDFDict),F=this.fontWidths(d);
           /* whitespace by the font's ToUnicode when it has one (wsCode); without: code 32 or 160 of a one-byte font (csText) */
-          if(F&&r instanceof PDFLib.PDFRef){const T=this.toUni(r,d);if(T) F.ws=code=>wsCode(T,F.two,code);}
+          if(F&&r instanceof PDFLib.PDFRef){const T=this.toUni(r,d);if(T){F.ws=code=>wsCode(T,F.two,code);F.T=T;}}
+          /* without one, a WinAnsi or MacRoman font still says which characters its codes are (widen only: F.ws depends on F.T) */
+          if(F&&!F.two&&!F.T) F.dec=this.encDec(d);
           memo.set(nm,F);
         }
         return memo.get(nm);
@@ -688,10 +806,87 @@ Object.assign(PdfWriter.prototype,{
         }
         return tailMemo.get(nm);
       };
+      /* a glyph is taken out by a mark when the mark covers its centre or a third of it both ways (redGlyphHit). For a mark made from text, the third
+         counts only for a glyph on the line the mark was made from (a mark as tall as 1.5 em reaches the line below on tight leading); a glyph off that
+         line (another line, or another direction) goes only when the mark covers its middle (redGlyphMid), and only for a mark Find didn't place (a Mark
+         text drag: a mark with a line and without fq or an; a mark kept from v1.8.1 or earlier, or pasted on another page, has no line and is judged by
+         its shape). Find's marks (ex) don't need it: placed from the glyphs, all their glyphs are within 0.35 em of
+         their lines (quadsOf joins no further), and an anchored mark finds its glyphs by their text; and on a sloping line a box can stand 0.35 em off the
+         found word, where on tight leading it covers the middle of the next line's letters */
+      const glyphMarked=(it,loose,onlyRtl)=>{
+        const q=nq(it.q),ox=it.ox-v[0],oy=v[3]-it.oy,dx=it.q[2]-it.q[0],dy=-(it.q[3]-it.q[1]);
+        for(let j=0;j<MQ.length;j++){
+          if(onlyRtl&&!MK[j].rtl) continue;
+          if(MK[j].ln&&!redOnLine(MK[j].ln,ox,oy,dx,dy)){if(!MK[j].ex&&redGlyphMid(q,MQ[j])) return true;continue;}
+          if(loose?quadsHit(q,MQ[j]):redGlyphHit(q,MQ[j])) return true;
+        }
+        return false;
+      };
+      /* what the glyphs of a run stand for when it can't be known (no widths): the box its glyphs could fill, one em across, in view space; null for a run
+         without text. Vertical writing (Identity-V, or a CMap with WMode 1) runs down from its start. */
+      const unknownBox=rec=>{
+        const d=pLook(ctx,fonts?.get(pNm(rec.fn)),PDFDict),enc=d&&ctx.lookup(d.get(pNm('Encoding'))),t0=d&&pName(d.get(pNm('Subtype')))==='Type0';
+        const vert=!!d&&((pName(enc)||'').endsWith('-V')||(enc?.dict?.get&&(ctx.lookup(enc.dict.get(pNm('WMode')))?.asNumber?.()===1)));
+        const en=pName(enc)||'',n=csRunEm(rec,t0,/^Identity-[HV]$/.test(en)||/UCS2|UTF16/.test(en)),R=rec.M;
+        if(!rec.by) return null;
+        const [u0,u1,v0,v1]=vert?[-0.7,0.7,-n-0.1,0.4]:[-0.1,n+0.1,-0.4,1];
+        const P=(u,w)=>[R[0]*u+R[2]*w+R[4]-v[0],v[3]-(R[1]*u+R[3]*w+R[5])];
+        return [...P(u0,v1),...P(u1,v1),...P(u0,v0),...P(u1,v0)];
+      };
+      /* a mark made from right-to-left text: the screen's estimate of where a letter sits drifts along a line, so the glyphs it touches are taken out with
+         their whole words, found along the line the mark was made from, whichever operations wrote them. A word ends at a space glyph, or where the gap
+         from a glyph's own width to the next glyph's origin is over 0.15 em (PDF.js starts a new word at 0.102 em, so a word Find found never spans one).
+         A mark that has an anchor (Find's, rtlAnchor) names its own glyphs instead: the occurrence of its text under the item's span, decoded by the font's
+         ToUnicode (rtlPick), and only the words holding them are the mark's; any other right-to-left mark takes every word its box touches at all.
+         false when a taken word has a glyph whose run's spaces can't be known (a two-byte font without ToUnicode), or an anchored text is found fewer
+         times in the line than in the item (or not at all): the page is a picture. */
+      const widen=recs=>{
+        for(let j=0;j<MQ.length;j++){
+          const ln=MK[j].rtl&&MK[j].ln;
+          if(!ln) continue;
+          const r=ln[0]*Math.PI/180,ux=Math.cos(r),uy=Math.sin(r),G=[];
+          for(const rec of recs){
+            if(!rec.known) continue;
+            for(const it of rec.items){
+              if(it.s==null) continue;
+              const ox=it.ox-v[0],oy=v[3]-it.oy;
+              if(!redOnLine(ln,ox,oy,it.q[2]-it.q[0],-(it.q[3]-it.q[1]))) continue;
+              const code=rec.F.two?(it.s.charCodeAt(0)<<8)|it.s.charCodeAt(1):it.s.charCodeAt(0);
+              G.push({it,p:ox*ux+oy*uy,gw:it.gw,em:it.em,str:rec.F.T?.get(code)??rec.F.dec?.(code)??null,u:rec.F.two&&!rec.F.ws});
+            }
+          }
+          const an=MK[j].an;
+          let own=null;
+          if(an&&MK[j].t){
+            const B=an.b,e0=B[0]*ux+B[1]*uy,e1=B[2]*ux+B[3]*uy,ix=rtlPick(G,[Math.min(e0,e1),Math.max(e0,e1)],an,MK[j].t,typeof pdfjsLib!=='undefined'?pdfjsLib.normalizeUnicode:null);
+            if(!ix) return false;
+            own=new Set(ix.map(k=>G[k]));
+          }
+          G.sort((a,b)=>a.p-b.p);
+          const W=[];let cur=[],last=null;
+          const end=()=>{if(cur.length) W.push(cur);cur=[];};
+          for(const g of G){
+            /* dots, rules and hyphens of an anchored mark's line don't join words (a dotted line under a name would take the label beside it, and the
+               whole rule with it): only those inside the found text go, with it */
+            if(own&&!own.has(g)&&g.str!=null&&/^[._\-\u2010-\u2015\u2026\u00b7]+$/.test(g.str)) continue;
+            if(g.it.ws){end();last=null;continue;}
+            if(last&&g.p-(last.p+last.it.gw)>0.15*last.it.em) end();
+            cur.push(g);last=g;
+          }
+          end();
+          const q0=MQ[j];
+          for(const w of W) if(own?w.some(g=>own.has(g)):w.some(g=>quadsHit(nq(g.it.q),q0))){
+            if(w.some(g=>g.u)) return false;
+            for(const g of w) g.it._rx=true;
+          }
+        }
+        return true;
+      };
       const recs=csText(ops,fontOf),inl=new Map(),per=new Map();
-      if(!only) for(const c of covers){const x=p.objs.find(y=>y.type==='text'&&y.patch===c.id&&y.inl&&y.inl===inlKey(y)&&!/\n/.test(y.text||''));if(x) inl.set(c.id,x);}
+      if(!only) for(const c of covers){const x=p.objs.find(y=>{if(y.type!=='text'||y.patch!==c.id||!y.inl||y.inl!==inlKey(y)||/\n/.test(y.text||'')) return false;const turn=normDeg((y.rot||0)-(c.rot||0));return turn===0||!!c.ci&&turn<=0.5;/* as TextEdit.done keys it: a key stored for a turned edit would write it upright */});if(x) inl.set(c.id,x);}
       if(inl.size) for(const rec of recs) if(rec.known&&!rec.lost) for(const it of rec.items) if(it.s!=null){const c=pick(it.ox,it.oy,it.x,it.y,it.ws);if(c&&inl.has(c.id)){const P=per.get(c.id)||{ops:new Set(),n:0};P.ops.add(rec.i);if(!it.ws||!c.gm) P.n++;per.set(c.id,P);}}
       let g2=null;
+      if(MQ.length&&!widen(recs)) return null;
       for(const rec of recs){
         const o=ops[rec.i];
         let t=null;
@@ -705,7 +900,7 @@ Object.assign(PdfWriter.prototype,{
             let r=false;
             const c=covers.length?pick(it.ox,it.oy,it.x,it.y,it.ws):null;
             if(c){if(!it.ws||!c.gm) bump(c,1);it._c=c.id;r=true;}
-            else if(MQ.length>0&&hitsM(nq(it.q))){it._m=1;r=true;}
+            else if(MQ.length>0&&(it._rx||glyphMarked(it))){it._m=1;r=true;}
             dec.set(it,r);
             return r;
           };
@@ -719,7 +914,10 @@ Object.assign(PdfWriter.prototype,{
         }
         else{
           /* text in a font without widths that could reach a mark (same band, starting before its right edge): picture */
-          if(MQ.length){const sx=rec.o0[0]-v[0],sy=v[3]-rec.o0[1],e=3*Math.abs(rec.fs||12);if(rec.lost||band.some(b=>sx<=b[2]+e&&sy>=b[1]-e&&sy<=b[3]+e)) return null;}
+          if(MQ.length){
+            const sx=rec.o0[0]-v[0],sy=v[3]-rec.o0[1],e=3*Math.abs(rec.fs||12),ub=unknownBox(rec);
+            if(rec.lost||band.some(b=>sx<=b[2]+e&&sy>=b[1]-e&&sy<=b[3]+e)||(ub&&hitsM(ub))) return null;
+          }
           if(!rec.lost){const c=pick(rec.o0[0],rec.o0[1],...rec.start);if(c&&csSafe(ops,rec.i)){bump(c,o.args.reduce((n,a)=>n+(a?.str?.length||0),0)||1);t=csLead(o).trim();}}
         }
         if(t!=null) edits.push([rec.i,t]);
@@ -737,6 +935,27 @@ Object.assign(PdfWriter.prototype,{
       }
       /* covers whose text is gone aren't drawn, so lines close by stay whole; ones with nothing found keep their text (form XObjects, unknown fonts) */
       for(const c of covers){const n=cnt.get(c.id)||0;if(!n) this.notes.under++;else if(c.base?.length&&n>=Math.max(1,coverCount(c))) skip.add(c.id);}
+    }
+    /* a page with applied marks loses the text a viewer reads in place of its glyphs: /ActualText, /Alt and /E of every marked-content
+       property list, inline or named in /Properties (the page's own copy of those lists) */
+    if(MQ.length){
+      const used=new Set(edits.map(e=>e[0])),KEYS=['ActualText','Alt','E'],names=new Set();
+      ops.forEach((o,i)=>{
+        if(o.op!=='BDC'||used.has(i)) return;
+        if(o.args[1]?.name!=null){names.add(o.args[1].name);return;}
+        const t=csDictWithout(src.slice(o.s,o.e),KEYS);
+        if(t!=null) edits.push([i,t]);
+      });
+      const props=names.size&&pLook(ctx,res0?.get(pNm('Properties')),PDFDict);
+      if(props){
+        const bad=[...names].filter(n=>{const d=pLook(ctx,props.get(pNm(n)),PDFDict);return d&&KEYS.some(k=>d.has(pNm(k)));});
+        if(bad.length){
+          own();
+          const P=props.clone(ctx);
+          for(const n of bad){const d=pLook(ctx,props.get(pNm(n)),PDFDict).clone(ctx);for(const k of KEYS) d.delete(pNm(k));P.set(pNm(n),d);}
+          pg.node.get(pNm('Resources')).set(pNm('Properties'),P);
+        }
+      }
     }
     /* the back zone goes inside the content, under the first image taken out and above what the page painted before it (csBackPoint);
        where no clean place exists, or the transform there can't be undone (singular), the writer puts it after the content.
@@ -771,7 +990,7 @@ Object.assign(PdfWriter.prototype,{
     if(xo){
       const gone=new Set(edits.map(e=>ops[e[0]]).filter(o=>o.op==='Do'&&o.args[0]?.name!=null).map(o=>o.args[0].name));
       if(gone.size){
-        const keep=new Set(csOps(out).filter(o=>o.op==='Do').map(o=>o.args[0]?.name)),bk=bareOf();
+        const keep=new Set([...reuse,...csOps(out).filter(o=>o.op==='Do').map(o=>o.args[0]?.name)]),bk=bareOf();
         if(bk){
           for(const n of bk) keep.add(n);
           for(const [k,r] of xo.entries()){const n=k.decodeText();if(gone.has(n)&&!keep.has(n)&&isImg(n)){xo.delete(k);if(r instanceof PDFLib.PDFRef) this.redAdd(r);}}
@@ -911,7 +1130,7 @@ Object.assign(PdfWriter.prototype,{
         const fp=(own&&this.picCopy?.get(r.tag))||this.picFp(d,ctx);
         if(fp) L.set(k.decodeText(),fp);
       }
-      if(L.size&&text!=null) for(const rec of csText(csOps(text),nm=>L.has(nm)?{two:false,w:()=>0,ws:()=>false}:null)){
+      if(L.size&&text!=null&&!csOps(text).bad) for(const rec of csText(csOps(text),nm=>L.has(nm)?{two:false,w:()=>0,ws:()=>false}:null)){
         const fp=rec.fn!=null?L.get(rec.fn):null;
         if(!fp||rec.lost||!rec.known) continue;
         const M=this.picClr||(this.picClr=new Map());
@@ -967,7 +1186,7 @@ Object.assign(PdfWriter.prototype,{
       const L=new Map();
       listed(res,L);
       if(L.size){
-        if(text==null) for(const t of L.values()) D(t).all=true;
+        if(text==null||csOps(text).bad) for(const t of L.values()) D(t).all=true;
         else for(const rec of csText(csOps(text),nm=>L.has(nm)?{two:false,w:()=>0,ws:()=>false}:null)){
           const t=rec.fn!=null?L.get(rec.fn):null;
           if(t==null) continue;
@@ -1021,8 +1240,9 @@ Object.assign(PdfWriter.prototype,{
       const C=ctx.lookup(node.get(pNm('Contents'))),L=C instanceof PDFLib.PDFArray?C.asArray():C?[C]:[];
       let t='',bad=false;
       for(const r of L){const u=streamText(ctx,ctx.lookup(r));if(u==null){bad=true;break;}t+=u+'\n';}
-      if(bad) continue;
-      const used=new Set(csOps(t).filter(o=>o.op==='Tf').map(o=>o.args[0]?.name));
+      const O=bad?null:csOps(t);
+      if(bad||O.bad) continue;
+      const used=new Set(O.filter(o=>o.op==='Tf').map(o=>o.args[0]?.name));
       const del=listed.filter(k=>!used.has(k.decodeText()));
       if(!del.length) continue;
       const res=res0.clone(ctx),nf2=fonts.clone(ctx);
@@ -1105,8 +1325,9 @@ Object.assign(PdfWriter.prototype,{
       let drawn=null;
       if(listed.length||forms.some(f=>f.hit)){
         const t=text(),bk=bareNames(ctx,res0);
-        if(t!=null&&bk){
-          drawn=new Set(csOps(t).filter(o=>o.op==='Do').map(o=>o.args[0]?.name));
+        const O=t!=null&&bk?csOps(t):null;
+        if(O&&!O.bad){
+          drawn=new Set(O.filter(o=>o.op==='Do').map(o=>o.args[0]?.name));
           for(const n of bk) drawn.add(n);
           /* pictures and forms (that reach a recorded picture) listed but not drawn by this owner */
           const del=[...listed,...forms.filter(f=>f.hit).map(f=>f.k)].filter(k=>!drawn.has(k.decodeText()));
@@ -1149,6 +1370,20 @@ FrameView.prototype.seeCovers=function(c){
    the file (inPlace: glyphs touching a mark dropped, images under one dropped, everything clipped out of the marks);
    a page where that can't be done is saved as a picture with the boxes burned in. */
 const redOut=p=>(p?.objs||[]).filter(o=>o.type==='redbox').flatMap(redQuads);
+/* redOut with what each quad knows of the text it was made from: {q, ln (its line: angle, size, a baseline point; null for a mark without a line: one drawn as an
+   area (Mark area, or a drag that starts off text), one on a text object's part, or one moved, resized or turned before Apply; a Mark text drag keeps
+   its lines; a mark kept from v1.8.1 or earlier, or pasted on another page, has none), rtl, an and t (a right-to-left Find mark's anchor and text, for a
+   one-quad mark that still has its line), ex (the mark was placed by Find: from the glyphs, with Find's estimate kept as fq, or anchored by its text,
+   an; a mark with a line and without fq or an is a Mark text drag)} */
+const redOutM=p=>(p?.objs||[]).filter(o=>o.type==='redbox').flatMap(o=>{const Q=redQuads(o),L=redLines(o),A=Q.length===1&&L[0]&&o.an&&o.txt;return Q.map((q,i)=>({q,ln:L[i],rtl:!!o.rtl,ex:!!(o.fq||o.an),...(A?{an:o.an,t:o.txt}:{})}));});
+/* For pictures: the whole text line of every anchored right-to-left mark (its item's two ends along the baseline, a quarter of the size past each; the size
+   above the baseline and 0.45 of it below). Its box sits where Find's estimate put it, which can miss the word itself, and a picture has no glyphs to take
+   out: the line is burned in too. A page saved in place takes the found glyphs out instead. */
+const redOutLines=p=>redOutM(p).filter(m=>m.an&&m.ln).map(({an,ln})=>{
+  const r=ln[0]*Math.PI/180,ux=Math.cos(r),uy=Math.sin(r),size=ln[1],B=an.b,e0=B[0]*ux+B[1]*uy,e1=B[2]*ux+B[3]*uy,h=B[0]*uy-B[1]*ux;
+  const lo=Math.min(e0,e1)-0.25*size,hi=Math.max(e0,e1)+0.25*size,P=(a,b)=>[a*ux+b*uy,a*uy-b*ux];/* a along the line, b toward the ascenders */
+  return [...P(lo,h+size),...P(hi,h+size),...P(lo,h-0.45*size),...P(hi,h-0.45*size)];
+});
 const redHit=(p,quads)=>{const M=redOut(p);return M.length>0&&quads.some(q=>M.some(m=>quadsHit(q,m)));};
 ObjTypes.redbox={
   label:'redaction',noSelect:true,fixed:true,
@@ -1163,22 +1398,28 @@ ObjTypes.redbox={
 };
 Object.assign(Redact,{
   async apply(){
+    /* Redact.markHits makes the marks only when every page is placed: applying now would leave the found text in */
+    if(Find.locked()) return;/* the wait toast, one at a time */
     const {n,pg}=this.count();
     if(!n){toast('Mark text or areas first, with Mark text or Mark area.');return;}
-    const ok=await Dialog.confirm('Apply redactions?',`${plural(n,'marked area')} on ${plural(pg,'page')} will be blacked out. What’s underneath (text, images, drawings, comments, links and form fields) is taken out of the file when you save, and the rest of each page stays as it is, text included. Objects you added that touch a mark are deleted, except text found with Find, which loses only the marked words.`,'Apply','danger');
+    /* the form fields a mark overlaps for real (2 pt or more both ways) go with it: named before anything is applied */
+    const gone0=new Set((App.clean.gone||[]).map(x=>x.id)),fl=[];
+    for(const p of App.pages){const marks=p.objs.filter(o=>o.type==='redact');if(!marks.length) continue;for(const a of await this.annsHit(p,marks)) if(a.field&&!gone0.has(a.id)&&!fl.includes(a.name)) fl.push(a.name);}
+    const nm=s=>{s=String(s||'(unnamed)');return s.length>40?s.slice(0,39)+'…':s;},fnote=fl.length?` This also removes ${plural(fl.length,'form field')}: ${fl.slice(0,5).map(nm).join(', ')}${fl.length>5?` and ${fl.length-5} more`:''}.`:'';
+    const ok=await Dialog.confirm('Apply redactions?',`${plural(n,'marked area')} on ${plural(pg,'page')} will be blacked out. What’s underneath (text, images, comments, links and form fields) is taken out of the file when you save, and the rest of each page stays as it is, text included. The PDF’s own drawings under a mark are hidden but stay in the file. Objects you added that touch a mark are deleted, except text found with Find, which loses only the marked words.${fnote}`,'Apply','danger');
     if(!ok) return;
     Busy.start('Applying redactions');
-    let done=0;
+    let done=0,nfl=0;
     try{
       History.push('Apply redactions');
-      for(const p of App.pages){const marks=p.objs.filter(o=>o.type==='redact');if(!marks.length) continue;await this.mark(p,this.cutText(p,marks));done++;}
+      for(const p of App.pages){const marks=p.objs.filter(o=>o.type==='redact');if(!marks.length) continue;nfl+=(await this.mark(p,this.cutText(p,marks)))||0;done++;}
     }catch(e){console.warn('redact',e);toast('Redaction couldn’t be applied to every page. Undo and try again.',{kind:'err'});}
     finally{this.cut=null;Busy.end();}
     Sel.clear();markDirty();FileCm.repaint();Viewer.build();requestAnimationFrame(redactAll);
-    toast(`Redacted ${plural(done,'page')}`,{action:{label:'Undo',run:()=>History.undoNow()}});
+    toast(`Redacted ${plural(done,'page')}${nfl?` and ${plural(nfl,'form field')}`:''}`,{action:{label:'Undo',run:()=>History.undoNow()}});
   },
   /* Marks made from text in an object you added (ot: [object id, a, b, text]) cut those characters out of it and go; the rest are returned.
-     A mark whose object, text or place no longer matches is applied like one drawn by hand. All are checked before anything is cut. */
+     A mark whose object, text or place no longer matches is applied like a mark without `ot` (an area, a Mark text drag, a Find mark of the page's own text). All are checked before anything is cut. */
   cutText(p,marks){
     const cuts=new Map(),done=new Set();
     for(const mk of marks){
@@ -1200,7 +1441,7 @@ Object.assign(Redact,{
     if(!done.size) return marks;
     const rest=marks.filter(x=>!done.has(x)),RQ=rest.flatMap(redQuads),restHit=q=>RQ.some(m=>quadsHit(q,m));
     for(const [o,R] of cuts){
-      /* the characters that stay, where they are now: under another mark (drawn by hand, or one that no longer resolves) the object is deleted here */
+      /* the characters that stay, where they are now: under another mark (one without `ot`, or one that no longer resolves) the object is deleted here */
       const R2=typeof mathFor==='function'&&mathFor(o)?mathWiden(o.text,R):R;/* a hit inside a formula takes the whole formula (math.js) */
       const sp=cutSpans(o.text,R2),keep=[];let at=0;
       for(const [x,y] of sp){if(x>at) keep.push([at,x]);at=y;}
@@ -1218,17 +1459,33 @@ Object.assign(Redact,{
   async mark(p,marks){
     const Q=marks.flatMap(redQuads),hit=q=>Q.some(m=>quadsHit(q,m));
     p.objs=p.objs.filter(o=>['redact','redbox','patch'].includes(o.type)||!(this.cut?.has(o)?false:hit(objQuad(o))))
-      .map(o=>o.type==='redact'?{id:uid('o'),type:'redbox',x:o.x,y:o.y,w:o.w,h:o.h,rot:o.rot||0,...(o.q?{q:o.q}:{})}:o);
-    if(p.src==null) return;
+      .map(o=>o.type==='redact'?{id:uid('o'),type:'redbox',x:o.x,y:o.y,w:o.w,h:o.h,rot:o.rot||0,...(o.q?{q:o.q}:{}),...(o.ln?{ln:o.ln}:{}),...(o.lb?{lb:o.lb}:{}),...(o.fq?{fq:o.fq}:{}),...(o.fl?{fl:o.fl}:{}),...(RTL_RE.test(o.txt||'')?{rtl:1,...(o.an&&o.txt?{an:o.an,txt:o.txt}:{})}:{})}:o);
+    if(p.src==null) return 0;
+    const G=App.clean.gone=[...(App.clean.gone||[])],have=new Set(G.map(x=>x.id));
+    let nfl=0;
+    for(const a of await this.annsHit(p,marks)){
+      if(have.has(a.id)) continue;
+      have.add(a.id);G.push({id:a.id,src:p.src,si:p.si,rect:a.field?null:a.rect,...(a.field?{field:true}:{})});
+      if(a.field) nfl++;
+    }
+    return nfl;
+  },
+  /* The file's annotations under a page's marks: [{id, rect, field, name}]. A link or comment goes when a mark touches its box; a form field only when a mark
+     overlaps its rectangle by 2 pt (or the whole of a smaller one) both ways, so padding that grazes a field leaves it. */
+  async annsHit(p,marks){
+    if(p.src==null) return [];
+    const Q=marks.flatMap(redQuads);
     let anns=[];
     try{anns=await (await App.sources.get(p.src).pdf.getPage(p.si+1)).getAnnotations({intent:'display'});}catch(e){}
-    const v=p.view,G=App.clean.gone=[...(App.clean.gone||[])],have=new Set(G.map(x=>x.id));
+    const v=p.view,out=[];
     for(const a of anns){
       if(!a.rect||!a.id) continue;
-      const [x1,y1,x2,y2]=a.rect,X0=Math.min(x1,x2)-v[0],X1=Math.max(x1,x2)-v[0],Y0=v[3]-Math.max(y1,y2),Y1=v[3]-Math.min(y1,y2),id=p.src+':'+a.id;
-      if(have.has(id)||!hit([X0,Y0,X1,Y0,X0,Y1,X1,Y1])) continue;
-      have.add(id);G.push({id,src:p.src,si:p.si,rect:a.subtype==='Widget'?null:a.rect,...(a.subtype==='Widget'?{field:true}:{})});
+      const [x1,y1,x2,y2]=a.rect,X0=Math.min(x1,x2)-v[0],X1=Math.max(x1,x2)-v[0],Y0=v[3]-Math.max(y1,y2),Y1=v[3]-Math.min(y1,y2),B=[X0,Y0,X1,Y0,X0,Y1,X1,Y1],fld=a.subtype==='Widget';
+      const need=[Math.min(2,X1-X0),Math.min(2,Y1-Y0)];
+      if(!Q.some(m=>quadsHit(B,m)&&(!fld||(o=>o[0]>=need[0]-1e-9&&o[1]>=need[1]-1e-9)(quadRectOverlap(m,[X0,Y0,X1,Y1]))))) continue;
+      out.push({id:p.src+':'+a.id,rect:a.rect,field:fld,name:a.fieldName});
     }
+    return out;
   }
 });
 /* What's under the boxes can't be selected, edited or taken out of the page */
@@ -1375,6 +1632,7 @@ function lineRefine(C,p,m){
 function inkColor(d,W,H,x0,x1,bg){
   const at=(x,y)=>(y*W+x)*4,px=k=>[d[k],d[k+1],d[k+2]],dist=(p,q)=>Math.abs(p[0]-q[0])+Math.abs(p[1]-q[1])+Math.abs(p[2]-q[2]);
   const a0=Math.max(0,x0),a1=Math.min(W,x1),n0=Math.max(0,x0-4),n1=Math.min(W,x1+4);
+  inkColor.back=bg;/* what the character sits on, read by charColors */
   if(a1<=a0) return null;
   const hex=c=>'#'+c.map(v=>Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,'0')).join('');
   const all=[...Array(H).keys()],lum=c=>0.2126*c[0]+0.7152*c[1]+0.0722*c[2];
@@ -1392,6 +1650,7 @@ function inkColor(d,W,H,x0,x1,bg){
     const ys=all.filter(y=>{for(let x=n0;x<n1;x++) if(dist(px(at(x,y)),c)<=24) return true;return false;}),Q=pick(c,ys);
     if(Q&&dist(Q.c,bg)>24&&lum(c)>lum(Q.c)){S=c;B=c;P=Q;break;}
   }
+  inkColor.back=B;
   if(!P) return null;
   let res;
   if(flat(P.x,P.y)) res=P.c;
@@ -1414,7 +1673,8 @@ function inkColor(d,W,H,x0,x1,bg){
    non-space character it replaces, else the nearest before it, else the nearest after. An insertion takes the colour before it.
    Small text near black: a stroke thinner than a pixel is never covered in full, so an l, an i or a full stop reads as a
    lighter, tinted version of its ink (#472737 for an l of 13 pt black Helvetica at 71%). When the text is small (em, the font
-   size in canvas pixels, under 12) and the strongest colour among the characters of that character's word (the most unlike bg,
+   size in canvas pixels, under 12, or up to 14 when each character's own background is known: cols.bgs, what it sits on, which
+   the strongest colour and the reading are measured against instead of the page colour) and the strongest colour among the characters of that character's word (the most unlike bg,
    the page colour around the line) is within 40 of black in every channel, a character whose colour is black part of the way
    from bg (each channel 55% to 110% of the way, within 35% of each other) gives that strongest colour: black or a near-black within 40
    of it for black text, the word's own darkest reading (it can be one letter misread darker in another hue) for dark navy,
@@ -1426,7 +1686,7 @@ function editColorAt(t0,a,b,cols,bg,em){
   for(let j=Math.min(a,n)-1;j>=0&&i<0;j--) if(ok(j)) i=j;
   for(let j=Math.max(n-b,0);j<n&&i<0;j++) if(ok(j)) i=j;
   if(i<0) return null;
-  return (bg&&em<12&&thinBlack(t0,i,cols,bg))||cols[i];
+  return (bg&&(cols.bgs?em<=14:em<12)&&thinBlack(t0,i,cols,bg))||cols[i];
 }
 /* the strongest colour of the word around character i (a hex string) when character i reads as a lighter version of it, else null */
 function thinBlack(t0,i,cols,bg){
@@ -1434,11 +1694,12 @@ function thinBlack(t0,i,cols,bg){
   let s=i,e=i;
   while(s>0&&!/\s/.test(t0[s-1])) s--;
   while(e<t0.length-1&&!/\s/.test(t0[e+1])) e++;
+  const own=j=>cols.bgs?.[j]||bg;/* each letter is measured against what it sits on (a highlight), not the page colour around the line */
   let N=null,nh=null,nd=-1;
-  for(let j=s;j<=e;j++) if(cols[j]){const c=h(cols[j]),d=Math.abs(c[0]-bg[0])+Math.abs(c[1]-bg[1])+Math.abs(c[2]-bg[2]);if(d>nd){N=c;nh=cols[j];nd=d;}}
+  for(let j=s;j<=e;j++) if(cols[j]){const c=h(cols[j]),g=own(j),d=Math.abs(c[0]-g[0])+Math.abs(c[1]-g[1])+Math.abs(c[2]-g[2]);if(d>nd){N=c;nh=cols[j];nd=d;}}
   if(!N||Math.max(...N)>40) return null;
-  const C=h(cols[i]),t=[];
-  for(let c=0;c<3;c++){if(bg[c]>=48) t.push((bg[c]-C[c])/bg[c]);else if(C[c]>48) return null;}
+  const C=h(cols[i]),t=[],gi=own(i);
+  for(let c=0;c<3;c++){if(gi[c]>=48) t.push((gi[c]-C[c])/gi[c]);else if(C[c]>48) return null;}
   if(!t.length) return null;
   const lo=Math.min(...t),hi=Math.max(...t);
   return lo>=0.55&&hi<=1.1&&hi-lo<=0.35?nh:null;
@@ -1452,8 +1713,8 @@ function charColors(v,l,C){
   if(X1<=X0||Y1<=Y0) return null;
   charColors.s=s;/* the scale read last: the edit colour rows read it through __fx (a module page can't wrap this function) */
   const W=X1-X0,H=Y1-Y0,d=c.getContext('2d').getImageData(X0,Y0,W,H).data,bg=(sampleLine(v,l).bg.match(/[0-9a-f]{2}/gi)||['ff','ff','ff']).map(x=>parseInt(x,16));
-  const r=C.map(ch=>/\s/.test(ch.ch)?null:inkColor(d,W,H,Math.floor(ch.x0*s)-X0,Math.ceil(ch.x1*s)-X0,bg));
-  r.bg=bg;r.em=l.size*s;
+  const back=[],r=C.map(ch=>{if(/\s/.test(ch.ch)){back.push(null);return null;}const c=inkColor(d,W,H,Math.floor(ch.x0*s)-X0,Math.ceil(ch.x1*s)-X0,bg);back.push(inkColor.back);return c;});
+  r.bg=bg;r.bgs=back;r.em=l.size*s;
   return r;
 }
 {
@@ -1520,7 +1781,8 @@ function keepLine(o,p,t0){
       if(S.fromPdf){o.inlA=[o.x,o.y];o.inlS=same?styleKey(o):null;}/* where it was, and its style if the session kept the PDF's own */
       else if(o.inlA&&o.inlS===undefined){const O=JSON.parse(S.orig);o.inlS=same&&O.inl&&O.inl===inlKey(O)?styleKey(o):null;}/* an edit from before v1.1.4: its style only if it was still inlinable when the session began and the session kept it; null otherwise, so no later session adopts a restyled one */
       /* written into the original operation only while the size, color, font and so on are still the PDF's own */
-      if(o.inlA&&Math.abs(o.x-o.inlA[0])<0.01&&Math.abs(o.y-o.inlA[1])<0.01&&styleKey(o)===o.inlS) o.inl=inlKey(o);
+      const cv=S.p.objs.find(x=>x.id===o.patch),turn=normDeg((o.rot||0)-(cv?.rot||0));/* and not turned since: writing into the operation can't turn it. keepLine levels its cover (ci), so a kept line's own tilt, up to 0.5 degrees, is no turn */
+      if(o.inlA&&(turn===0||!!cv?.ci&&turn<=0.5)&&Math.abs(o.x-o.inlA[0])<0.01&&Math.abs(o.y-o.inlA[1])<0.01&&styleKey(o)===o.inlS) o.inl=inlKey(o);
       else delete o.inl;
     };
     if(r&&typeof r.then==='function') r.then(after);else after();

@@ -34,7 +34,14 @@ function permP(o){
 /* and back */
 function permOf(P){
   const b=n=>!!(P&(1<<(n-1))),e=(b(4)?8:0)|(b(6)?32:0)|(b(9)?256:0)|(b(11)?1024:0);
-  return {print:b(3)?(b(12)?'high':'low'):'none',edit:e===1320?'any':e===288?'comment':e===256?'fill':e===1024?'pages':e===0?'none':'any',copy:b(5)};
+  /* the changes choice whose bits are the largest subset of the file's: never one that allows more than the file does */
+  let edit='none',best=-1;
+  for(const [c,m] of [['any',1320],['comment',288],['fill',256],['pages',1024],['none',0]]){
+    if(m&~e) continue;
+    const n=[8,32,256,1024].filter(x=>m&x).length;
+    if(n>best){best=n;edit=c;}
+  }
+  return {print:b(3)?(b(12)?'high':'low'):'none',edit,copy:b(5)};
 }
 /* the 16 bytes /Perms encrypts: P, then T (the metadata is encrypted too) and adb */
 function permsBlock(P,r4){const b=new Uint8Array(16);for(let i=0;i<4;i++) b[i]=(P>>>(8*i))&255;b.fill(255,4,8);b.set([84,97,100,98],8);b.set(r4.slice(0,4),12);return b;}
@@ -138,6 +145,15 @@ const objKey=(key,num,gen,aes)=>md5(catB(key,new Uint8Array([num&255,(num>>8)&25
 const restricts=P=>[3,4,5,6,9,11,12].some(n=>!(P&(1<<(n-1))));
 function pwLimits(o){
   const L=[];
+  if(o.lock&&o.P!=null){
+    /* the author's own flags, as they are */
+    const b=n=>!!(o.P&(1<<(n-1)));
+    if(!b(3)) L.push('no printing');else if(!b(12)) L.push('printing in low quality only');
+    const ed=[[4,'editing'],[6,'comments'],[9,'filling in forms'],[11,'inserting, deleting or turning pages']].filter(([n])=>!b(n)).map(x=>x[1]);
+    if(ed.length===4) L.push('no changes');else if(ed.length) L.push('no '+bkList(ed));
+    if(!b(5)) L.push('no copying');
+    return bkList(L)||'nothing limited';
+  }
   if(o.print==='none') L.push('no printing');else if(o.print==='low') L.push('printing in low quality only');
   const e={comment:'only comments, filling in forms and signing',fill:'only filling in forms and signing',pages:'only inserting, deleting and turning pages',none:'no changes'}[o.edit];
   if(e) L.push(e);
@@ -188,14 +204,18 @@ const secIn=c=>({...c,...Object.fromEntries(SEC_B.map(k=>[k,hexB(c[k])]))});
 async function pdfEncrypt(bytes,pw,st,copy=null){
   const {PDFDocument,PDFName,PDFNumber,PDFString,PDFHexString,PDFDict,PDFArray,PDFStream,PDFRawStream,PDFWriter}=PDFLib;
   const doc=await PDFDocument.load(bytes,{updateMetadata:false}),ctx=doc.context;
-  const P=copy?copy.sec.P:st.restrict?permP(st):-4;
+  const P=copy?copy.sec.P:st.P!=null?st.P:st.restrict?permP(st):-4;
   const K=copy?{key:copy.key,O:copy.sec.O,U:copy.sec.U,OE:copy.sec.OE,UE:copy.sec.UE,Perms:copy.sec.Perms}:await r6Keys(pwBytes(st.open?pw.user:''),pwBytes(st.restrict?pw.owner:pw.user),P);
   const ck=await aesKey(K.key),H=b=>PDFHexString.of(pdfHex(b));
   doc.catalog.set(PDFName.of('Extensions'),ctx.obj({ADBE:{BaseVersion:'1.7',ExtensionLevel:8}}));/* AES-256 as Acrobat X writes it */
   const walk=async o=>{
     if(o instanceof PDFString||o instanceof PDFHexString) return H(await aesStr(ck,o.asBytes()));
     if(o instanceof PDFArray){for(let i=0;i<o.size();i++){const v=o.get(i),n=await walk(v);if(n!==v) o.set(i,n);}}
-    else if(o instanceof PDFDict){for(const [k,v] of o.entries()){const n=await walk(v);if(n!==v) o.set(k,n);}}
+    else if(o instanceof PDFDict){
+      /* a signature's /Contents stays in clear, as pdfDecrypt (and qpdf) leave it */
+      const sig=o.has(PDFName.of('ByteRange'))||o.get(PDFName.of('Type'))===PDFName.of('Sig');
+      for(const [k,v] of o.entries()){if(sig&&k===PDFName.of('Contents')) continue;const n=await walk(v);if(n!==v) o.set(k,n);}
+    }
     return o;
   };
   for(const [ref,o] of ctx.enumerateIndirectObjects()){
@@ -358,13 +378,27 @@ const Protect={
       if(!ok){toast('That isn’t the file’s permissions password.');lp.select();return;}
       lock=false;unlocked=lp.value;o1.value=lp.value;sync();toast('Unlocked: the limits can be changed now.');
     });
+    /* Enter in the Unlock field presses Unlock, not the dialog's Protect (ahead of the dialog's own key handler) */
+    const lpKey=e=>{if(e.key==='Enter'&&e.target===lp&&!e.isComposing){e.preventDefault();e.stopImmediatePropagation();ub.click();}};
+    document.addEventListener('keydown',lpKey,true);
     show.addEventListener('change',()=>{for(const i of [u1,u2,o1,lp]) i.type=show.checked?'text':'password';});
+    /* the choices as they stand, and whether they leave the protection as it is (the guard asks too: one password for both is fine then) */
+    const mkSt=()=>{
+      const st={open:tOpen.checked,restrict:tRes.checked,print:lock?P0.print:print,edit:lock?P0.edit:esel.value,copy:lock?P0.copy:cp.checked};
+      if(lock){st.lock=true;if(P0.P!=null) st.P=P0.P;if(P0.chk) st.chk=P0.chk;if(P0.from==='source'&&(!st.open||u1.value===pu)&&st.open===P0.open) st.from='source';}
+      /* the file's own flags stay while the three choices still give them (they may be ones none of the choices can say) */
+      if(st.restrict&&P0.P!=null){const o=permOf(P0.P);if(!lock&&(st.print===o.print&&st.edit===o.edit&&st.copy===o.copy)) st.P=P0.P;}
+      return st;
+    };
+    const strip=o=>o&&JSON.stringify({...o,from:undefined,chk:undefined});
+    const sameOf=st=>strip(st)===strip(App.protect)&&(!st.open||u1.value===pu)&&(!st.restrict||lock||o1.value===po);
+    const sameNow=()=>sameOf(mkSt());
     const act={label:'Protect',kind:'primary',value:'on',guard:async()=>{
       const op=tOpen.checked,rs=tRes.checked&&!lock,no=(t,i)=>{toast(t);i.focus();return false;};
       if(op&&!u1.value) return no('Type a password.',u1);
       if(op&&u1.value!==u2.value) return no('The two passwords don’t match.',u2);
       if(rs&&!o1.value) return no('Type a permissions password.',o1);
-      if(rs&&op&&o1.value===u1.value) return no('Use a different permissions password: the open password would lift the limits.',o1);
+      if(rs&&op&&o1.value===u1.value&&!sameNow()) return no('Use a different permissions password: the open password would lift the limits.',o1);
       return true;}};
     const rm={label:'Remove protection',value:'off',kind:'danger'};
     const sync=()=>{
@@ -379,20 +413,25 @@ const Protect={
       h('label','chk pw-t-open',tOpen,h('span',null,'Require a password to open it')),oBox,
       h('label','chk pw-t-res',tRes,h('span',null,'Limit printing, changes and copying')),rBox,lBox,
       h('label','chk pw-show',show,h('span',null,'Show the passwords')),
-      h('p','set-note','Downloads, extracted pages and split files are encrypted with AES-256, which current PDF readers open. Folio doesn’t keep the passwords: once this document is reopened, it asks for them again before a download.'));
-    const v=await Dialog.open({title:again?'Type the passwords again':'Protect with a password',body,cls:'pw',
-      actions:[{label:'Cancel',value:null},...(App.protect?[rm]:[]),act],init:()=>{sync();(tOpen.checked?u1:lock?lp:o1).focus();}});
+      h('p','set-note','Downloads, extracted pages and split files are encrypted with AES-256, which current PDF readers open. Folio doesn’t keep the passwords. Folio’s copy of the file in this browser follows the protection (edits and pictures kept in storage aren’t encrypted). A reopened document asks for them before a download only when Folio can’t reuse the file’s own encryption.'));
+    /* the first field to type in (Dialog.open would otherwise focus the first checkbox) */
+    (tOpen.checked?u1:lock?lp:o1).setAttribute('autofocus','');
+    let v;
+    try{v=await Dialog.open({title:again?'Type the passwords again':'Protect with a password',body,cls:'pw',
+      actions:[{label:'Cancel',value:null},...(App.protect?[rm]:[]),act],init:sync});}
+    finally{document.removeEventListener('keydown',lpKey,true);}
     if(v==='off'){History.push('Remove password');App.protect=null;await this.store();markDirty();this.ui();toast('Protection removed: this document and its downloads open without a password.');return 'off';}
     if(v!=='on') return null;
-    const st={open:tOpen.checked,restrict:tRes.checked,print:lock?P0.print:print,edit:lock?P0.edit:esel.value,copy:lock?P0.copy:cp.checked};
-    if(lock){st.lock=true;if(P0.chk) st.chk=P0.chk;if(P0.from==='source'&&(!st.open||u1.value===pu)&&st.open===P0.open) st.from='source';}
-    const strip=o=>o&&JSON.stringify({...o,from:undefined,chk:undefined});
-    const same=strip(st)===strip(App.protect)&&(!st.open||u1.value===pu)&&(!st.restrict||lock||o1.value===po);
+    const st=mkSt(),same=sameOf(st);
     if(strip(st)!==strip(App.protect)){History.push(App.protect?'Change password':'Password');markDirty();}
-    App.protect=st;App.pw={user:st.open?u1.value:'',owner:st.restrict?(lock?(App.pw?.owner||rndPw()):(unlocked&&!o1.value?unlocked:o1.value)):u1.value};
+    App.protect=st;
+    /* nothing changed: the passwords (and the file's own encryption, App.pw.copy) stay as they are */
+    if(same&&!again&&App.pw){this.ui();return 'on';}
+    App.pw={user:st.open?u1.value:'',owner:st.restrict?(lock?(App.pw?.owner||rndPw()):(unlocked&&!o1.value?unlocked:o1.value)):u1.value};
     this.ui();
     if((!same||again)&&st.from!=='source'&&await this.store()) markDirty();
-    if(!again) toast(st.open?'Password set: this document and its downloads ask for it.':'Limits set: downloads keep them.');
+    const mine=!!App.sources.get(App.primary);/* a document with no PDF of its own (blank, from pictures) keeps no protected copy: only downloads ask */
+    if(!again) toast(st.open?(mine?'Password set: this document and its downloads ask for it.':'Password set: downloads ask for it.'):'Limits set: downloads keep them.');
     return 'on';
   },
   /* a document opened from a protected PDF keeps its protection on downloads: the choices now, from what PDF.js reports;
@@ -402,7 +441,7 @@ const Protect={
     if(!src?.encrypted||App.protect) return;
     const P=src.P??-4,restrict=restricts(P),open=src.password!=null;
     if(!open&&!restrict) return;
-    App.protect={open,restrict,...permOf(P),...(restrict?{lock:true}:{}),from:'source'};App.pw=null;
+    App.protect={open,restrict,...permOf(P),...(restrict?{lock:true,P}:{}),from:'source'};App.pw=null;
     this.ui();
     Decrypt.of(src).then(()=>this.adopt(src));
   },
@@ -413,6 +452,7 @@ const Protect={
     const D=src?.decd,st=App.protect;
     if(!D?.auth||App.primary!==src.id||!st||App.pw) return;
     const typed=src.password||'',own=D.auth==='owner',user=own?(D.user??null):typed;
+    if(st.restrict&&st.P==null&&(st.lock||st.from==='source')){const P=D.sec?.P??src.P;if(P!=null){st.P=P|0;Object.assign(st,permOf(st.P));}}/* a record kept before v1.9.1: the file's own flags, and the choices they give */
     if(own&&st.lock){delete st.lock;delete st.chk;}/* the file's own permissions password: its limits are the user's to change */
     else if(st.lock&&!st.chk&&D.sec) st.chk=secOut(D.sec);
     /* an AES-256 file's own encryption can serve downloads while the protection is unchanged: no password to ask for */
@@ -481,11 +521,20 @@ const Protect={
 /* Download, Extract and Split write protected files; Split protects each part */
 {
   const b0=Out.build,p0=Out.parts,fail=e=>{console.error(e);toast('The PDF couldn’t be encrypted: '+(e?.message||e),{kind:'err'});};
-  Out.build=async function(...a){const r=await b0.apply(this,a);if(r&&this.lock==='build'){try{r.bytes=await Protect.seal(r.bytes);}catch(e){fail(e);return null;}}return r;};
-  Out.parts=async function(...a){const out=await p0.apply(this,a);if(out&&this.lock==='parts'){try{for(const f of out) f.data=await Protect.seal(f.data);}catch(e){fail(e);return null;}}return out;};
+  /* the lock was decided for one document: a build of another (a tab switched to meanwhile) must not be downloaded unsealed */
+  const moved=o=>{if(o.lockDoc&&o.lockDoc!==App.docId){toast('Switching documents stopped the download.');return true;}return false;};
+  Out.build=async function(...a){if(moved(this)) return null;const r=await b0.apply(this,a);if(r&&this.lock==='build'){try{r.bytes=await Protect.seal(r.bytes);}catch(e){fail(e);return null;}}return r;};
+  Out.parts=async function(...a){if(moved(this)) return null;const out=await p0.apply(this,a);if(out&&this.lock==='parts'){try{for(const f of out) f.data=await Protect.seal(f.data);}catch(e){fail(e);return null;}}return out;};
   for(const [k,m] of [['save','build'],['extract','build'],['split','parts']]){
     const f0=Out[k];
-    Out[k]=async function(...a){if(this.busy||!(await Protect.ready())) return;this.lock=App.protect?m:null;try{return await f0.apply(this,a);}finally{this.lock=null;}};
+    /* single-flight: the flag is set before any await, and only the call that set it clears it and the lock (a second Save during
+       the first one's reading would otherwise clear the lock while the first build still runs, and download unsealed bytes) */
+    Out[k]=async function(...a){
+      if(this.busy||this.entering) return;
+      this.entering=true;
+      try{if(!(await Protect.ready())) return;this.lock=App.protect?m:null;this.lockDoc=App.docId;return await f0.apply(this,a);}
+      finally{this.lock=null;this.lockDoc=null;this.entering=false;}
+    };
   }
 }
 Actions.add({id:'protect',label:'Password',icon:'lock',compact:true,on:()=>App.pages.length>0,run:()=>Protect.dialog()});
@@ -511,5 +560,12 @@ bus.on('reset',()=>{App.protect=null;App.pw=null;Protect.ui();});
 }
 bus.on('doc',()=>{const s=App.sources.get(App.primary);if(App.protect&&!App.pw&&s?.encrypted) Decrypt.of(s).then(()=>Protect.adopt(s));});
 /* a document that asks for a password shows no thumbnail on the home page (its first page would give it away) */
-Lib.hideThumb=()=>{const s=App.sources.get(App.primary);return !!(s?.encrypted&&s.password!=null);};
+Lib.hideThumb=()=>{
+  const s=App.sources.get(App.primary);
+  if(s?.encrypted&&s.password!=null) return true;
+  if(App.protect?.open&&!s) return true;/* no PDF of its own to encrypt: the first page would give it away */
+  /* page 1's file, or any file stored with an open password, would ask for it when reopened */
+  for(const x of App.sources.values()) if(x.encrypted&&x.password!=null) return true;
+  return false;
+};
 bus.on('doc',()=>Protect.ui());

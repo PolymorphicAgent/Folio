@@ -4,11 +4,11 @@
    message an uncaught error in Folio's own code brings up) open one form: a kind (a problem or an idea), what happened,
    optional steps and email, and an opt-in for technical details (Folio's build, the browser, system and window, the
    last few errors). "Show what's sent" shows the report in full, exactly as it would go; documents never go with it.
-   Until the backend exists (part 3) the report is copied or downloaded, and an unsent report is kept as a draft
-   (folio:fbDraft) until then. */
+   The report goes to Folio's own server (server/feedback.js, a Node service on the same origin) when the page has one;
+   otherwise, or when sending fails, it is copied or downloaded. An unsent report is kept as a draft (folio:fbDraft). */
 Object.assign(ICONS,{feedback:'<path d="M4.5 5.5h15v10h-8.25L7 19v-3.5H4.5z"/><path d="M8.5 9.25h7M8.5 12.25h4.5"/>'});
 /* Folio's version as reports name it: each version's branch sets it before merging (roadmap.md) */
-const FOLIO_BUILD='v1.8.1';
+const FOLIO_BUILD='v1.9.1';
 
 /* ===== Feedback report (pure, unit-tested) ===== */
 const FB_LIM={text:5000,steps:3000,email:200,errors:5,frames:6};
@@ -79,7 +79,7 @@ function fbDetails(E){
   const sc=s=>fbScrub(s,E.names||[],E.fonts||[]);
   return {build:E.build,browser:fbBrowser(E.ua),system:fbSystem(E.ua),window:`${E.w}×${E.h} at ${Math.round((E.dpr||1)*100)/100}×`,
     language:E.lang||'unknown',secure:E.secure?'yes':'no',where:E.where,touch:E.touch?'yes':'no',
-    errors:(E.errors||[]).map(e=>({at:fbClock(e.t),kind:e.kind,msg:sc(e.msg),frames:(e.frames||[]).map(sc),n:e.n||1}))};
+    errors:(E.errors||[]).map(e=>({at:fbClock(e.t),kind:e.kind,msg:sc(e.msg).slice(0,500),frames:(e.frames||[]).map(s=>sc(s).slice(0,300)),n:e.n||1}))};
 }
 function fbReport(f,d){
   const kind=f?.kind==='idea'?'idea':'problem';

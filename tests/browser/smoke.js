@@ -4,6 +4,11 @@ const E=require(path.join(__dirname,'..','testenv'));
 const PW=require(path.join(E.HERE,'node_modules','playwright')),{chromium}=PW;
 /* the browser under test (FOLIO_BROWSER: chromium, the default, firefox or webkit); what needs Chromium (page.pdf(), forced dark, the clipboard grant) checks CHROMIUM and is named in the final 'skipped:' line when it doesn't run */
 const BN=E.BROWSER,CHROMIUM=BN==='chromium';
+/* what a feedback report names for the engine under test (Chrome, Firefox, Safari) and the system a user agent shows (v1.9.1 T2) */
+const FBN={chromium:'Chrome',firefox:'Firefox',webkit:'Safari'}[BN],fbSysOf=ua=>/Windows/.test(ua)?'Windows':/Mac OS X|Macintosh/.test(ua)?'macOS':/Linux|X11/.test(ua)?'Linux':'unknown';
+/* Firefox (Playwright's build) loses the pointerup of a drag that ends outside the window, so a drag's end is kept inside the viewport (v1.9.1 T3): inVp(x,y,w,h) clamps a point to a w x h window */
+/* synthetic paste events (v1.9.1 T10): Firefox's ClipboardEvent constructor drops the DataTransfer (event.clipboardData is a fresh empty one, not null), so each one below sets clipboardData itself on every engine */
+const inVp=(x,y,w,h)=>[Math.min(Math.max(x,2),w-2),Math.min(Math.max(y,2),h-2)];
 /* Python without a shell (S-infra-36): PYX([script or '-c', code, args...]) gives the output as a string */
 const PYX=(a,o)=>E.py(a,o);
 /* screenshots only with SHOTS=1, into SHOTS_DIR (default tests/.cache/shots in the main checkout) (S-infra-39) */
@@ -28,6 +33,10 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   pg.on('pageerror',e=>errs.push(e.message));
   /* v1.7.0 F5: font matching runs on every PDF edit; the sections written before it check fonts, Helvetica and undo counts, so they run with matching off (window.__folioNoMatch; a wrapper of b.newPage and b.newContext, so pages opened either way get it), and the font matching sections clear it */
   {const npM=b.newPage.bind(b),ncM=b.newContext.bind(b),offM=()=>{window.__folioNoMatch=true;};b.newPage=async(...a)=>{const q=await npM(...a);await q.addInitScript(offM);return q;};b.newContext=async(...a)=>{const c=await ncM(...a);await c.addInitScript(offM);return c;};await pg.addInitScript(offM);}
+  /* Firefox fires a spurious 'cancel' on a file input when the chooser closes with files set (v1.9.1 T1): stop it at the document, so the pages' own cancel handlers see only a real cancel */
+  if(BN==='firefox'){const iniK=()=>document.addEventListener('cancel',e=>{if(e.target&&e.target.type==='file') e.stopImmediatePropagation();},true);const npK=b.newPage.bind(b),ncK=b.newContext.bind(b);b.newPage=async(...a)=>{const q=await npK(...a);await q.addInitScript(iniK);return q;};b.newContext=async(...a)=>{const c=await ncK(...a);await c.addInitScript(iniK);return c;};await pg.addInitScript(iniK);}
+  /* Playwright's Windows WebKit drops the text a copy or cut event sets (setData in the handler), so a paste event after it finds nothing: a shim remembers the last text/plain setData and gives it back where getData finds nothing, so the page clipboard rows run on the real copy and paste handlers there (the real clipboard of Safari is the user's to test) (v1.9.1 T11) */
+  if(BN==='webkit'){const iniW=()=>{if(window.__wkShim) return;window.__wkShim=1;let held='';const ps=DataTransfer.prototype.setData,pgd=DataTransfer.prototype.getData;DataTransfer.prototype.setData=function(t,v){if(t==='text/plain') held=v;return ps.apply(this,arguments);};DataTransfer.prototype.getData=function(t){const r=pgd.apply(this,arguments);return (r===''&&t==='text/plain')?held:r;};};const npW=b.newPage.bind(b),ncW=b.newContext.bind(b);b.newPage=async(...a)=>{const q=await npW(...a);await q.addInitScript(iniW);return q;};b.newContext=async(...a)=>{const c=await ncW(...a);await c.addInitScript(iniW);return c;};await pg.addInitScript(iniW);}
   const ev=(f,a)=>pg.evaluate(f,a),wait=ms=>pg.waitForTimeout(ms),K=k=>pg.keyboard.press(k);
   /* a tool of the strip by id: its own button, or its split button's menu (Shapes, Measure) */
   const SPLIT_LABEL={rect:'Rectangle',ellipse:'Ellipse',line:'Line',arrow:'Arrow',mdist:'Distance',mperim:'Perimeter',marea:'Area',mscale:'Scale'};
@@ -261,7 +270,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await ppCopy();
     await eP(()=>{const t=__f.Clip.stamp;navigator.clipboard.writeText(t).catch(()=>{});});
     const snap=()=>eP(()=>({h:__f.History.undo.length,n:__f.App.pages.map(p=>p.objs.length)}));
-    const sendPaste=()=>eP(()=>{const dt=new DataTransfer();dt.setData('text/plain',__f.Clip.stamp);document.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));});
+    const sendPaste=()=>eP(()=>{const dt=new DataTransfer();dt.setData('text/plain',__f.Clip.stamp);document.dispatchEvent((()=>{const e=new ClipboardEvent('paste',{bubbles:true,cancelable:true});return Object.defineProperty(e,'clipboardData',{value:dt});})());});
     const g0=await snap();await sendPaste();await wP(300);const g1=await snap();
     ok('the paste listener pastes (control for the guard checks)',g1.h===g0.h+1&&g1.n.reduce((a,c)=>a+c)>g0.n.reduce((a,c)=>a+c),[g0,g1]);
     await eP(()=>__f.Org.show());
@@ -309,9 +318,9 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     /* a synthetic Ctrl+Shift+V keydown and, in the same evaluate (so the 100 ms fallback can't run between), a paste event; text 'STAMP' is Folio's stamp, a string is that text, null an empty paste */
     const pqSynth=o=>eQ(o=>{const d=document.querySelector('#desk');d.focus();
       const k=new KeyboardEvent('keydown',{key:'V',ctrlKey:true,shiftKey:true,bubbles:true,cancelable:true,repeat:!!o.repeat});d.dispatchEvent(k);
-      if(o.paste){const dt=new DataTransfer();if(o.text!=null) dt.setData('text/plain',o.text==='STAMP'?__f.Clip.stamp:o.text);document.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));}
+      if(o.paste){const dt=new DataTransfer();if(o.text!=null) dt.setData('text/plain',o.text==='STAMP'?__f.Clip.stamp:o.text);document.dispatchEvent((()=>{const e=new ClipboardEvent('paste',{bubbles:true,cancelable:true});return Object.defineProperty(e,'clipboardData',{value:dt});})());}
       return k.defaultPrevented;},o);
-    const pqPasteEv=text=>eQ(text=>{const dt=new DataTransfer();if(text!=null) dt.setData('text/plain',text==='STAMP'?__f.Clip.stamp:text);document.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));},text);
+    const pqPasteEv=text=>eQ(text=>{const dt=new DataTransfer();if(text!=null) dt.setData('text/plain',text==='STAMP'?__f.Clip.stamp:text);document.dispatchEvent((()=>{const e=new ClipboardEvent('paste',{bubbles:true,cancelable:true});return Object.defineProperty(e,'clipboardData',{value:dt});})());},text);
     const pqSnap=()=>eQ(()=>({h:__f.History.undo.length,n:__f.App.pages.map(p=>p.objs.length),ids:__f.App.pages.map(p=>p.objs.map(o=>o.id).join())}));
     const pqCenterOk=(s,q,t=0.5)=>near(s.cx,q.x,t)&&near(s.cy,q.y,t);
 
@@ -430,7 +439,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       /* a new key press ends the swallow: after the fallback, a separate Ctrl+V pastes */
       await pqSynth({});await wQ(300);const hB=(await pqState(0)).hist;
       await eQ(()=>{const d=document.querySelector('#desk');d.focus();d.dispatchEvent(new KeyboardEvent('keydown',{key:'v',ctrlKey:true,bubbles:true,cancelable:true}));
-        const dt=new DataTransfer();dt.setData('text/plain',__f.Clip.stamp);document.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));});
+        const dt=new DataTransfer();dt.setData('text/plain',__f.Clip.stamp);document.dispatchEvent((()=>{const e=new ClipboardEvent('paste',{bubbles:true,cancelable:true});return Object.defineProperty(e,'clipboardData',{value:dt});})());});
       await wQ(300);
       ok('a Ctrl+V right after the fallback paste is not swallowed',(await pqState(0)).hist===hB+1,hB);
       /* the keydown arms nothing for a later Ctrl+V once the swallow window has passed */
@@ -525,13 +534,13 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       await eQ(()=>{const f=__f,fi=__fi,p=f.App.pages[0],o=fi.mkText(p,'hello',true);p.objs.push(o);f.objsChanged(p);fi.TextEdit.start(o,p,{caret:0});});await wQ(250);
       await same('Ctrl+Shift+V keydown and a paste event during a text edit change no object and no history',async()=>{
         await eQ(()=>{const t=document.activeElement,k=new KeyboardEvent('keydown',{key:'V',ctrlKey:true,shiftKey:true,bubbles:true,cancelable:true});t.dispatchEvent(k);
-          const dt=new DataTransfer();dt.setData('text/plain',__f.Clip.stamp);t.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));});});
+          const dt=new DataTransfer();dt.setData('text/plain',__f.Clip.stamp);t.dispatchEvent((()=>{const e=new ClipboardEvent('paste',{bubbles:true,cancelable:true});return Object.defineProperty(e,'clipboardData',{value:dt});})());});});
       await eQ(()=>__fi.TextEdit.done());await wQ(200);
       await same('Ctrl+Shift+V while Organize shows changes nothing',async()=>{await eQ(()=>__f.Org.show());await wQ(500);await pqSynth({paste:true,text:'STAMP'});await wQ(100);await eQ(()=>__f.Org.hide());await wQ(400);});
       await same('Ctrl+Shift+V while the home page shows changes nothing',async()=>{await eQ(()=>__f.Home.show());await wQ(400);await pqSynth({paste:true,text:'STAMP'});await wQ(100);await eQ(()=>__f.Home.hide());await wQ(300);});
       await same('Ctrl+Shift+V while a dialog is open changes nothing',async()=>{
         await eQ(()=>{__f.Dialog.open({title:'Test',body:document.createTextNode('x')});});await wQ(400);
-        await eQ(()=>{const k=new KeyboardEvent('keydown',{key:'V',ctrlKey:true,shiftKey:true,bubbles:true,cancelable:true});document.body.dispatchEvent(k);const dt=new DataTransfer();dt.setData('text/plain',__f.Clip.stamp);document.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));});
+        await eQ(()=>{const k=new KeyboardEvent('keydown',{key:'V',ctrlKey:true,shiftKey:true,bubbles:true,cancelable:true});document.body.dispatchEvent(k);const dt=new DataTransfer();dt.setData('text/plain',__f.Clip.stamp);document.dispatchEvent((()=>{const e=new ClipboardEvent('paste',{bubbles:true,cancelable:true});return Object.defineProperty(e,'clipboardData',{value:dt});})());});
         await eQ(()=>{while(__f.Dialog.stack.length){document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));break;}});await wQ(300);});
     }
     if(CHROMIUM){
@@ -550,14 +559,15 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       ok('the Ctrl+Shift+V fallback with a picture on the clipboard places it at the pointer',e2.t==='image'&&near(e2.cx,mB.x,0.5)&&near(e2.cy,mB.y,0.5)&&e2.h===hB+1,[e2,mB]);
     }else skips.push('Paste at the pointer: Ctrl+Shift+V clipboard checks (Chromium only)');
     await pQ.close();
-    /* without clipboard permission: an empty paste text asks, is refused, says so and pastes nothing */
-    {
+    /* without clipboard permission: an empty paste text asks, is refused, says so and pastes nothing (Chromium only: navigator.clipboard.read() never settles in Firefox without a real prompt, v1.9.1 T10) */
+    if(!CHROMIUM) skips.push('Paste at the pointer: Ctrl+Shift+V without clipboard permission (Chromium only)');
+    else{
       const pN=await pqOpen();
       const eN=(f,a)=>pN.evaluate(f,a);
       await eN(()=>{const f=__f,p=f.App.pages[0];p.objs.push({id:'pn_a',type:'shape',shape:'rect',fill:'#22aa55',x:60,y:80,w:90,h:50,rot:0});f.objsChanged(p);f.Sel.set(p.id,['pn_a']);f.copySel();});
       const n0=await eN(()=>({h:__f.History.undo.length,n:__f.App.pages.map(p=>p.objs.length)}));
       await eN(()=>{const d=document.querySelector('#desk');d.focus();d.dispatchEvent(new KeyboardEvent('keydown',{key:'V',ctrlKey:true,shiftKey:true,bubbles:true,cancelable:true}));
-        document.dispatchEvent(new ClipboardEvent('paste',{clipboardData:new DataTransfer(),bubbles:true,cancelable:true}));});
+        document.dispatchEvent((()=>{const dt=new DataTransfer(),e=new ClipboardEvent('paste',{bubbles:true,cancelable:true});return Object.defineProperty(e,'clipboardData',{value:dt});})());});
       await pN.waitForTimeout(900);
       const n1=await eN(()=>({h:__f.History.undo.length,n:__f.App.pages.map(p=>p.objs.length),toast:[...document.querySelectorAll('#toasts .toast')].map(t=>t.textContent)}));
       ok('Ctrl+Shift+V with an empty paste text and no clipboard permission says so and pastes nothing',n1.h===n0.h&&JSON.stringify(n1.n)===JSON.stringify(n0.n)&&n1.toast.some(t=>/Press (Ctrl\+|⌘)V to paste a picture\./.test(t)),[n0,n1]);
@@ -893,13 +903,13 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   await fnd('grew twenty percent');await wFnd(300);
   await SHOT(pFnd,'shot-find-across-edit-1400.png');await shotsFnd('find-across-edit');
   /* marking a hit across the PDF text and an edit: a mark for each part, the edit's by its characters */
-  await eFnd(()=>{__f.History.push('x');__f.Redact.markHits();});
+  await eFnd(async()=>{__f.History.push('x');await __f.Redact.markHits();});/* v1.9.1 fix round 8: marking reads the page's glyphs first, so it is awaited (here and below) */
   const mkF=await eFnd(()=>__f.App.pages[0].objs.filter(o=>o.type==='redact').map(o=>({ot:o.ot||null,txt:o.txt})));
   ok('a hit across the PDF text and an edit gives a mark for the PDF part and one for the edit\u2019s characters (ot)',mkF.length===2&&mkF.filter(m=>m.ot).length===1&&mkF.find(m=>m.ot).ot[3]==='nty'&&/twe/.test(mkF.find(m=>!m.ot).txt),mkF);
   await eFnd(()=>{__f.History.undoNow();__f.Find.close();});await wFnd(300);
   /* a hit that ends inside the edit: the PDF part becomes a black box, the edit keeps what wasn't marked */
   const hF7=(await fnd('wen')).filter(h=>h.pg===0);
-  await eFnd(()=>{__f.Redact.markHits();});
+  await eFnd(async()=>{await __f.Redact.markHits();});
   const preF7=await eFnd(()=>{const p=__f.App.pages[0],o=p.objs.find(x=>x.type==='text');return {o:[o.x,o.y,o.w,o.h,o.text,o.pad],tq:__f.textQuads(o,0,3),mk:p.objs.filter(x=>x.type==='redact').map(m=>({ot:m.ot,x:m.x,y:m.y,w:m.w,h:m.h,q:m.q}))};});
   await eFnd(()=>{__f.Redact.apply();});await pFnd.waitForSelector('.dlg footer .btn.danger');await pFnd.click('.dlg footer .btn.danger');
   await pFnd.waitForFunction(()=>!__f.App.pages[0].objs.some(o=>o.type==='redact'),null,{timeout:20000});await wFnd(600);
@@ -983,7 +993,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   /* marked words in a text box */
   const idA=await eFnd2(()=>{const p=__f.App.pages[0],t={id:'alp1',type:'text',text:'alpha bravo alpha charlie',font:'sans',size:14,color:'#000000',align:'left',lh:1.2,pad:2,rot:0,auto:true,x:100,y:640,w:100,h:20},L=__f.layoutText(t);t.w=L.W;t.h=L.H;__f.History.push('Add text');p.objs.push(t);__f.objsChanged(p);return t.id;});
   const hG3=await fnd2('alpha');
-  await eFnd2(()=>{__f.History.push('Mark for redaction');__f.Redact.markHits();});
+  await eFnd2(async()=>{__f.History.push('Mark for redaction');await __f.Redact.markHits();});
   const mG=await eFnd2(()=>__f.App.pages[0].objs.filter(o=>o.type==='redact').map(o=>o.ot));
   ok('Find finds the same word twice in a text box, and marks both by their characters',hG3.length===2&&hG3.every(h=>h.pg===0&&h.o===1)&&mG.length===2&&mG.every(t=>t&&t[0]===idA&&t[3]==='alpha'),[hG3,mG]);
   await eFnd2(()=>{__f.Find.close();__f.Pages.duplicate([__f.App.pages[0]]);});
@@ -1011,7 +1021,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const mkG=async(hand,pad=0,txt='alpha bravo alpha charlie',small=false)=>{
     await eFnd2(a=>{const p=__f.App.pages[0],t={id:'alp2',type:'text',text:a.txt,font:'sans',size:14,color:'#000000',align:'left',lh:1.2,pad:2,rot:0,auto:true,x:100,y:700,w:100,h:20},L=__f.layoutText(t);t.w=L.W;t.h=L.H;if(a.small){t.auto=false;t.w=3;t.h=__f.layoutText(t).H;}__f.History.push('Add text');p.objs.push(t);__f.objsChanged(p);},{txt,small});
     await fnd2('alpha');
-    await eFnd2(([h,pad,small])=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id==='alp2');f.History.push('Mark');f.Redact.markHits();f.Find.close();
+    await eFnd2(async([h,pad,small])=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id==='alp2');f.History.push('Mark');await f.Redact.markHits();f.Find.close();
       const w=o.text.indexOf(h),q=f.textQuads(o,w,w+h.length)[0],xs=[q[0],q[2],q[4],q[6]],ys=[q[1],q[3],q[5],q[7]],x0=Math.min(...xs),y0=Math.min(...ys);
       const x1=Math.max(...xs);p.objs.push({id:'hm10',type:'redact',x:small?x1-4:x0-pad,y:y0,w:small?4:x1-x0+2*pad,h:Math.max(...ys)-y0,rot:0});f.objsChanged(p);},[hand,pad,small]);
     const pre=await eFnd2(()=>__f.App.pages[0].objs.filter(o=>o.type==='redact').filter(o=>o.ot).length);
@@ -1080,7 +1090,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     R.close=await go(()=>F.close());await new Promise(r=>setTimeout(r,300));
     return R;});
   ok('Mark for redaction marks nothing when the query changes while it waits',stH3.type.n===0,stH3);
-  ok('Mark for redaction marks nothing, and says nothing, when the bar is closed while it waits',stH3.close.n===0&&!/result|No results|Still/.test(stH3.close.st),stH3);
+  ok('Mark for redaction marks nothing when the bar is closed by script while it waits, and says the search changed (the close button and Esc are refused then: v1.9.1 round 10)',stH3.close.n===0&&stH3.close.st==='The search changed. Mark the results again.',stH3);
   await fnd2('zqxmark');await wFnd2(300);
   const stH4=await eFnd2(async()=>{const f=__f,F=f.Find,p=f.App.pages[0],o=p.objs.find(x=>x.id==='zq'+p.id),nm=()=>f.App.pages.reduce((n,q)=>n+q.objs.filter(x=>x.type==='redact').length,0),id0=f.App.docId;
     /* a real switch: hold markHits' search on a gate, open a second document, release, and count the marks in both */
@@ -1587,7 +1597,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     /* the real path, with a hidden one-page selection: a sidebar click selects page 1, then the Crop tool crops page 2 */
     {
       const cdrag=async i=>{await eC(n=>__f.goToPage(n),i);await wC(400);const r=await eC(n=>{const v=__f.Viewer.views.get(__f.App.pages[n].id),b=v.pg.getBoundingClientRect();return [b.left,b.top,b.width,b.height];},i);
-        await pC.mouse.move(r[0]+r[2]*0.2,r[1]+r[3]*0.2);await pC.mouse.down();await pC.mouse.move(r[0]+r[2]*0.7,r[1]+r[3]*0.7,{steps:6});await pC.mouse.up();await wC(400);};
+        await pC.mouse.move(r[0]+r[2]*0.2,r[1]+r[3]*0.2);await pC.mouse.down();await pC.mouse.move(...inVp(r[0]+r[2]*0.7,r[1]+r[3]*0.7,1500,900),{steps:6});await pC.mouse.up();await wC(400);};
       await eC(()=>{const p=__f.App.pages[0];p.crop=null;__f.PageSel.clear();__f.Viewer.build();});await wC(400);
       await pC.click('#thumbs .thumb >> nth=0');await wC(200);
       ok('a sidebar click selects one page, which the sidebar does not mark',await eC(()=>__f.PageSel.ids.size===1&&!document.querySelector('#thumbs .thumb.sel')));
@@ -1818,7 +1828,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await pT.keyboard.press('Escape');await wT(100);
     await eT(()=>__f.goToPage(0));await wT(150);
     const rT=await eT(()=>{const r=__f.Viewer.views.get(__f.App.pages[0].id).wrap.getBoundingClientRect();return [r.left,r.top,r.width,r.height];});
-    await pT.mouse.move(rT[0]+rT[2]*0.2,rT[1]+rT[3]*0.7);await pT.mouse.down();await pT.mouse.move(rT[0]+rT[2]*0.5,rT[1]+rT[3]*0.85,{steps:6});await pT.mouse.up();await wT(150);
+    await pT.mouse.move(...inVp(rT[0]+rT[2]*0.2,rT[1]+rT[3]*0.7,1500,900));await pT.mouse.down();await pT.mouse.move(...inVp(rT[0]+rT[2]*0.5,rT[1]+rT[3]*0.85,1500,900),{steps:6});await pT.mouse.up();await wT(150);
     const shT=await eT(()=>__f.App.pages[0].objs.filter(o=>o.type==='shape').pop());
     ok('the next shape takes the outline, fill, thickness and opacity',!!shT&&shT.fill==='#F2C200'&&shT.sw===4&&shT.opacity===0.5&&shT.stroke==='#C62828',shT);
     /* lines and the arrow share one style; Highlight has its own colors and no thickness */
@@ -1981,8 +1991,8 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     ok('a stylus hovering shows the ring',!!await ringK());
     /* strokes stay inside the page */
     await eK(()=>{__f.setZoom(1);__f.goToPage(0);});await wK(400);
-    const strokeK=async(fr,to)=>{const r=await pgK();await pK.mouse.move(r.l+r.w*fr[0],r.t+r.h*fr[1]);await pK.mouse.down();
-      await pK.mouse.move(r.l+r.w*to[0],r.t+r.h*to[1],{steps:8});await pK.mouse.up();await wK(150);};
+    const strokeK=async(fr,to)=>{const r=await pgK();await pK.mouse.move(...inVp(r.l+r.w*fr[0],r.t+r.h*fr[1],1500,900));await pK.mouse.down();
+      await pK.mouse.move(...inVp(r.l+r.w*to[0],r.t+r.h*to[1],1500,900),{steps:8});await pK.mouse.up();await wK(150);};
     const boxK=pi=>eK(async pi=>{const p=__f.App.pages[pi],o=p.objs.filter(x=>x.type==='ink').pop(),c=p.crop||{x:0,y:0,w:p.w,h:p.h};
       const r=await __f.Out.build(__f.App.pages,'t'),L=window.PDFLib,d=await L.PDFDocument.load(r.bytes),pg=d.getPage(pi);
       let rect=null;const an=pg.node.Annots();for(let i=0;an&&i<an.size();i++){const o2=an.lookup(i);if(o2.get(L.PDFName.of('Subtype'))?.toString()==='/Ink') rect=o2.get(L.PDFName.of('Rect')).asArray().map(n=>n.asNumber());}
@@ -2273,7 +2283,10 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       const f=__f,res=[],p0=f.App.pages[0],tick=ms=>new Promise(r=>setTimeout(r,ms));
       const mk=(p,id,P,mod)=>{const o={id,type:'ink',color:'#c62828',sw:4,paths:[],x:0,y:0,w:1,h:1,rot:0,ann:{by:'T',at:1,txt:''}};p.objs.push(o);f.setInk(o,P);f.History.push('x');if(mod) mod(o);f.objsChanged(p);return o;};
       const chk=(name,p,o)=>{
-        const v=f.Viewer.views.get(p.id),el=v.omap.get(o.id),vis=el._svg.querySelectorAll('path')[1].getBoundingClientRect(),z=v.zoom();
+        const v=f.Viewer.views.get(p.id),el=v.omap.get(o.id),pth=el._svg.querySelectorAll('path')[1],z=v.zoom();
+        /* the path's box from getBBox() mapped through getScreenCTM() (its four corners): getBoundingClientRect() of an SVG path differs by up to 2 px between engines (v1.9.1 T4) */
+        const bb=pth.getBBox(),m=pth.getScreenCTM(),qs=[[bb.x,bb.y],[bb.x+bb.width,bb.y],[bb.x,bb.y+bb.height],[bb.x+bb.width,bb.y+bb.height]].map(([x,y])=>({x:m.a*x+m.c*y+m.e,y:m.b*x+m.d*y+m.f})),
+          vis={left:Math.min(...qs.map(q=>q.x)),right:Math.max(...qs.map(q=>q.x)),top:Math.min(...qs.map(q=>q.y)),bottom:Math.max(...qs.map(q=>q.y))};vis.width=vis.right-vis.left;
         /* the browser's rectangle of a turned path is that of its turned box (the box of the points, in the drawing's own frame), so compare with that */
         const us=o.paths.flatMap(P=>P.map((q,i)=>i%2?o.y+q*o.h:o.x+q*o.w)),ux=us.filter((_,i)=>i%2===0),uy=us.filter((_,i)=>i%2),cx=o.x+o.w/2,cy=o.y+o.h/2,a=(o.rot||0)*Math.PI/180,cs=[];
         for(const X of [Math.min(...ux),Math.max(...ux)]) for(const Y of [Math.min(...uy),Math.max(...uy)]){const dx=X-cx,dy=Y-cy;cs.push(f.nativeToClient(v,cx+dx*Math.cos(a)-dy*Math.sin(a),cy+dx*Math.sin(a)+dy*Math.cos(a)));}
@@ -3567,42 +3580,47 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await rubC(0,[[30,600],[90,600]]);
     ok('EBN1: a rub far from the file’s comments touches none',await goneN()===g2F&&await stepF()===s2F);
     /* EBN3: a list still loading. (a) a drag running when it arrives tests the path so far */
-    const slowB=ms=>eF(ms=>{const F=__f.FileCm,l0=F.load.bind(F);F.reset();F.load=()=>new Promise(r=>setTimeout(r,ms)).then(()=>{F.load=l0;return l0();});},ms);
-    await slowB(700);
-    await rubC(0,[[420,355],[430,357]],true);await wF(150);
-    const early=await outF();await wF(1000);
+    /* the list load waits on a gate the row opens (no fixed delay to race): window.__fcOpen is set once a rub asks for the list, __fcDone once it has arrived */
+    const slowB=()=>eF(()=>{const F=__f.FileCm,l0=F.load.bind(F);F.reset();let pr=null;window.__fcOpen=null;window.__fcDone=false;window.__fcUngate=()=>{F.load=l0;window.__fcOpen?.();};F.load=()=>pr||(pr=new Promise(r=>{window.__fcOpen=r;}).then(()=>{F.load=l0;return l0();}).then(v=>{window.__fcDone=true;return v;}));});
+    /* a gate that never comes is a failed row, not a crash of the rest of the part */
+    const gateAsked=()=>pF.waitForFunction(()=>!!window.__fcOpen,null,{timeout:20000}).then(()=>true,async e=>{ok('the gated list load: a rub asks for the list',false,e.message);await eF(()=>window.__fcUngate());return false;});/* ungated, so a later FileCm.load() does not wait for good */
+    const gateOpen=async()=>{if(!await gateAsked()) return;await eF(()=>window.__fcOpen());await pF.waitForFunction(()=>window.__fcDone,null,{timeout:20000}).catch(e=>ok('the gated list load: the released list arrives',false,e.message));};
+    await slowB();
+    await rubC(0,[[420,355],[430,357]],true);await gateAsked();await wF(150);
+    const early=await outF();await gateOpen();await pF.waitForFunction(()=>document.querySelectorAll('.er-fc').length===1,null,{timeout:20000}).catch(()=>{});
     const late=await outF();
     await ptrC('pointerup',0,430,357);await wF(250);
     ok('EBN3: a drag still running when the list arrives outlines what its path touched, and drops it on release',early===0&&late===1&&await goneN()>g2F,[early,late,await goneN(),g2F]);
     await eF(()=>__f.History.undoNow());await wF(300);
     /* (b) released before it arrives: nothing dropped, and a toast says so */
-    await slowB(500);
-    await rubC(0,[[420,355],[430,357]]);await wF(900);
+    await slowB();
+    await rubC(0,[[420,355],[430,357]]);await gateOpen();await pF.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/still loading/.test(t.textContent)),null,{timeout:20000}).catch(()=>{});
     ok('EBN3: a drag released before the list arrives drops nothing and says so',await goneN()===g2F&&await eF(()=>[...document.querySelectorAll('.toast')].some(t=>/still loading/.test(t.textContent))));
     /* EF1: a cancelled drag (Escape) says nothing when the list arrives; a drag released and followed at once by a second rub doesn't toast mid-rub */
     const clrT=()=>eF(()=>document.querySelectorAll('.toast').forEach(t=>t.remove()));
     const stillT=()=>eF(()=>[...document.querySelectorAll('.toast')].some(t=>/still loading/.test(t.textContent)));
-    await wF(800);await clrT();await slowB(500);
-    await rubC(0,[[420,355],[430,357]],true);await wF(100);
-    await eF(()=>window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true})));await wF(1000);
+    await wF(800);await clrT();await slowB();
+    await rubC(0,[[420,355],[430,357]],true);await gateAsked();await wF(100);
+    await eF(()=>window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true})));await gateOpen();await wF(400);
     ok('EF1: a drag cancelled with Escape before the list arrives shows no toast',!await stillT()&&await goneN()===g2F&&await outF()===0);
-    await eF(()=>__f.FileCm.load());await clrT();await slowB(500);
+    await eF(()=>__f.FileCm.load());await clrT();await slowB();
     await rubC(0,[[420,355],[430,357]]);
-    await ptrC('pointerdown',0,420,355);await ptrC('pointermove',0,430,357);await wF(1200);
+    await ptrC('pointerdown',0,420,355);await ptrC('pointermove',0,430,357);await gateOpen();await wF(300);
     const midRub=await stillT();
     await ptrC('pointerup',0,430,357);await wF(300);
     ok('EF1: a drag released and followed at once by a second rub shows no toast during the second',!midRub,midRub);
     await eF(()=>__f.History.undoNow());await wF(300);await clrT();
     await eF(()=>__f.FileCm.load());
     /* EG3: two quick rubs, both released before the list arrives, show one toast */
-    await clrT();const g3F=await goneN();await eF(()=>{const F=__f.FileCm,l0=F.load.bind(F);F.reset();let pr=null;F.load=()=>pr||(pr=new Promise(r=>setTimeout(r,3000)).then(()=>{F.load=l0;return l0();}));});/* one slow load both rubs wait on, long enough that both are released first */
-    await rubC(0,[[420,355],[430,357]]);await rubC(0,[[420,355],[430,357]]);await wF(2500);
+    await clrT();const g3F=await goneN();await slowB();/* one gated load both rubs wait on: both are released before the row opens it */
+    await rubC(0,[[420,355],[430,357]]);await rubC(0,[[420,355],[430,357]]);await gateOpen();await pF.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/still loading/.test(t.textContent)),null,{timeout:20000}).catch(()=>{});await wF(400);
     const lateN=await eF(()=>[...document.querySelectorAll('.toast')].filter(t=>/still loading/.test(t.textContent)).length);
     ok('EG3: two rubs released before the list arrives show one still-loading toast',lateN===1&&await goneN()===g3F,[lateN,g3F,await goneN(),g2F]);
     await clrT();await eF(()=>__f.FileCm.load());
     await pF.close();
-    /* RR3: a record from before v1.3.2 (thumbV 2) whose page 1 has deleted file comments is drawn again when opened; one with nothing to redraw is left alone */
-    {
+    /* RR3: a record from before v1.3.2 (thumbV 2) whose page 1 has deleted file comments is drawn again when opened; one with nothing to redraw is left alone (not on WebKit: Playwright's Windows build cannot store the library's Blob thumbnail, v1.9.1 T12) */
+    if(BN==='webkit') skips.push('step D RR3: a library record from before v1.3.2 (WebKit cannot store a Blob in IndexedDB)');
+    else{
       const pTv=await b.newPage({viewport:{width:1400,height:1000}});pTv.on('pageerror',e=>errs.push(e.message));
       await pTv.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
       const eTv=(f,a)=>pTv.evaluate(f,a);
@@ -3756,6 +3774,9 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     ok('CE13: a drag released before the list arrives removes nothing and says to rub again',await stepsCi()===u4Ci&&inkCi(await pxCi(0,crCi.S0.probe))&&await eCi(()=>[...document.querySelectorAll('.toast')].some(t=>/still loading/.test(t.textContent))));
     ok('CE13b: the late-list toast is the one sentence for comments and ink',await eCi(()=>[...document.querySelectorAll('.toast')].some(t=>t.textContent==='Rub again: the page was still loading.')));
     /* the home page's thumbnail follows erased ink: the library redraws it when page 1's removed strokes change (R2) */
+    /* (not on WebKit: no library record can exist there, v1.9.1 T12) */
+    if(BN==='webkit') skips.push('CE16: the library thumbnail after erasing Chrome ink (WebKit cannot store a Blob in IndexedDB)');
+    else{
     const libCi=()=>pCi.waitForFunction(()=>__f.Lib.ver===__f.Lib.saved&&!__f.Lib.busy&&!__f.Lib.t,null,{timeout:12000}).catch(()=>{});
     await eCi(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());__f.markDirty();});await libCi();
     const libThCi=()=>eCi(async()=>{const e=await __f.LibDB.tx(['docs'],'readonly',S=>S.docs.get(__f.App.docId));return {k:__f.Lib.thumbKey,len:e?.thumb?.size||0};});
@@ -3765,6 +3786,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await eCi(()=>__f.History.undoNow());await libCi();
     const lt2Ci=await libThCi();
     ok('CE16: erasing a Chrome stroke on page 1 redraws the library thumbnail, and undo redraws it again',!!lt0Ci.k&&lt1Ci.k!==lt0Ci.k&&lt2Ci.k===lt0Ci.k&&lt1Ci.len>0,[lt0Ci,lt1Ci,lt2Ci]);
+    }
     await pCi.close();
   }
   /* ----- Saving after erasing Chrome's ink (C7, C8): the strokes' paths leave the content and the file ----- */
@@ -3775,7 +3797,13 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     const openCs=async(file,np=2)=>{await pCs.goto('http://127.0.0.1:'+HP+'/index.html');await pCs.waitForFunction(()=>window.__f);
       const [fc]=await Promise.all([pCs.waitForEvent('filechooser'),pCs.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(file);
       await pCs.waitForFunction(n=>__f.App.pages.length===n&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,np,{timeout:15000});await eCs(()=>Promise.all(__f.App.pages.map(p=>__f.CrInk.load(p))));};
-    const saveCs=async(name)=>{const [dl]=await Promise.all([pCs.waitForEvent('download',{timeout:30000}),pCs.click('#top [data-act="save"]')]);const f=path.join(D7,name);await dl.saveAs(f);await pCs.waitForTimeout(300);return f;};
+    /* the save's own toast is read as soon as it shows, before the slow file checks: a toast lives 3.4 s (9 s with a note), and older toasts are marked first so they don't count */
+    let csToast='';
+    let csSeen=false;
+    const saveCs=async(name)=>{await eCs(()=>document.querySelectorAll('.toast').forEach(t=>{t.dataset.csOld='1';}));
+      /* the wait for the toast starts before the click, with the download: a toast that never shows is seen */
+      const [dl,seen]=await Promise.all([pCs.waitForEvent('download',{timeout:30000}),pCs.waitForFunction(()=>{const t=[...document.querySelectorAll('.toast:not([data-cs-old])')].filter(x=>/^Saved/.test(x.textContent));return t.length?t.map(x=>x.textContent).join(' | '):false;},null,{timeout:15000}).then(h=>h.jsonValue(),()=>null),pCs.click('#top [data-act="save"]')]);const f=path.join(D7,name);await dl.saveAs(f);csSeen=seen!=null;
+      csToast=seen??await eCs(()=>[...document.querySelectorAll('.toast:not([data-cs-old])')].map(t=>t.textContent).join(' | '));return f;};
     const ptTxt=pt=>`${pt[0].toFixed(2)} ${pt[1].toFixed(2)} m`,tl=(pt,pg)=>[pg,pt[0]-2,792-pt[1]-2,pt[0]+2,792-pt[1]+2];
     const pxs=['S0','S1','S2','D1','D2'].map(k=>tl(crCs[k].probe,0)).concat([tl(crCs.S3.probe,1)]);/* pages 1 and 2 are unrotated for pdfium's px only on page 1: page 2 is checked by its stroke list */
     const orig=facts(srcCs,{ink:1,cs:1,find:[ptTxt(crCs.S1.p0)],px:pxs.slice(0,5)});
@@ -3788,11 +3816,11 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await eCs(()=>{const f=__f,[a,c]=f.App.pages;f.History.push('Erase');f.CrInk.take(a,f.CrInk.peek(a).filter(s=>s.k===1));f.CrInk.take(c,f.CrInk.peek(c));f.Pages.duplicate([a]);});
     await pCs.waitForTimeout(500);
     const f1=await saveCs('crink-erased.pdf'),F1=facts(f1,{cs:1,ink:1,find:[ptTxt(crCs.S1.p0),ptTxt(crCs.S0.p0),ptTxt(crCs.S3.p0)],px:pxs.slice(0,5)});
-    const toastCs=await eCs(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
+    const toastCs=csToast,seenCs=csSeen;
     const nearCs=(a,b2)=>Math.abs(a[0]-b2[0])<0.05&&Math.abs(a[1]-b2[1])<0.05;
     ok('CS2: page 1 keeps S0, S2 (under its cm) and loses S1; page 2 loses S3; the copy of page 1 lost S1 too',F1.n===3&&F1.ink[0].length===2&&nearCs(F1.ink[0][0][1],crCs.S0.p0)&&nearCs(F1.ink[0][1][1],crCs.S2.p0)&&F1.ink[2].length===0&&F1.ink[1].length===2,F1.ink);
     ok('CS3: S1’s and S3’s coordinates are in no stream of the file (the old content stream is gone), S0’s still are',!F1.found.includes(ptTxt(crCs.S1.p0))&&!F1.found.includes(ptTxt(crCs.S3.p0))&&F1.found.includes(ptTxt(crCs.S0.p0)),F1.found);
-    ok('CS4: pdfium’s render has no ink at S1’s pixel and keeps the others (S0, S2, D1, D2); the text stays text; no picture, no note',F1.px[1][0]>=250&&[0,2,3,4].every(i=>F1.px[i][0]<250)&&/Ink as Chrome saves it/.test(F1.text[0])&&F1.images===0&&!/picture/.test(toastCs),[F1.px,toastCs]);
+    ok('CS4: pdfium’s render has no ink at S1’s pixel and keeps the others (S0, S2, D1, D2); the text stays text; no picture, no note',F1.px[1][0]>=250&&[0,2,3,4].every(i=>F1.px[i][0]<250)&&/Ink as Chrome saves it/.test(F1.text[0])&&F1.images===0&&seenCs&&/^Saved/.test(toastCs)&&!/picture/.test(toastCs),[F1.px,toastCs,seenCs]);
     const tokCs=(t,o)=>t.split(/\s+/).filter(x=>x===o).length;
     ok('CS5: the saved page’s content is the original with only S1’s path taken out (its m, 47 l, h and f; the marks, q, Q, colors and gs stay)',(()=>{const o=orig.cs[0].join('\n'),n=F1.cs[0].join('\n'),d=x=>tokCs(o,x)-tokCs(n,x);
       return d('m')===1&&d('l')===crCs.S1.n-1&&d('h')===1&&d('f')===1&&tokCs(n,'EMC')===tokCs(o,'EMC')&&tokCs(n,'BMC')===tokCs(o,'BMC')&&tokCs(n,'rg')===tokCs(o,'rg')&&n.includes('/GS1 gs');})(),F1.cs[0].join('').slice(0,300));
@@ -3809,8 +3837,8 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await openCs(srcCs);
     await eCs(()=>{const f=__f,p=f.App.pages[0];f.History.push('Erase');f.CrInk.take(p,f.CrInk.peek(p).filter(s=>s.k===1));f.App.clean.ink[0].k=f.CrInk.peek(p).length;});
     const f3=await saveCs('crink-picture.pdf'),F3=facts(f3,{px:pxs.slice(0,5).map(r=>[0,...r.slice(1)])});
-    const toast3=await eCs(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
-    ok('CS8: when the stroke can’t be found in the content the page is saved as a picture, the note says so and S1 is not in it',F3.images>=1&&/saved as a picture/.test(toast3)&&F3.px[1][0]>=250&&[0,2,3,4].every(i=>F3.px[i][0]<250),[F3.images,toast3,F3.px]);
+    const toast3=csToast,seen3=csSeen;
+    ok('CS8: when the stroke can’t be found in the content the page is saved as a picture, the note says so and S1 is not in it',F3.images>=1&&seen3&&/saved as a picture/.test(toast3)&&F3.px[1][0]>=250&&[0,2,3,4].every(i=>F3.px[i][0]<250),[F3.images,toast3,seen3,F3.px]);
     await pCs.close();
   }
   /* ----- The user's real files (v1.3.2, S1): the word "Test" in Opera's PDF pen (Chrome's ink) and in Edge's (standard Ink annotations with Popups) ----- */
@@ -4784,7 +4812,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const [fc21t]=await Promise.all([p14t.waitForEvent('filechooser'),p14t.click('#hmain .tile[data-act="open"]')]);
   await fc21t.setFiles(path.join(D7,'test.pdf'));await p14t.waitForFunction(()=>__f.App.pages.length===2);
   await p14t.evaluate(async()=>{const p=__f.App.pages[0],o={id:'otx1',type:'text',text:'ZEBRAWORD kept ZEBRAWORD stays',font:'sans',size:14,color:'#000000',align:'left',lh:1.2,pad:2,rot:0,auto:true,x:100,y:600,w:100,h:20},L=__f.layoutText(o);o.w=L.W;o.h=L.H;__f.History.push('Add text');p.objs.push(o);__f.objsChanged(p);
-    const F=__f.Find;F.open();F.inp.value='ZEBRAWORD';await F.run();__f.History.push('Mark');__f.Redact.markHits();__f.Redact.apply();});
+    const F=__f.Find;F.open();F.inp.value='ZEBRAWORD';await F.run();__f.History.push('Mark');await __f.Redact.markHits();__f.Redact.apply();});
   await p14t.waitForSelector('.dlg footer .btn.danger');await p14t.click('.dlg footer .btn.danger');
   await p14t.waitForFunction(()=>!__f.App.pages[0].objs.some(o=>o.type==='redact'),null,{timeout:20000});await p14t.waitForTimeout(500);
   const [dl21t]=await Promise.all([p14t.waitForEvent('download',{timeout:30000}),p14t.click('#top [data-act="save"]')]);
@@ -5151,7 +5179,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    /* that end edge is the é's end by pfx's design (a cluster's whole width sits on its first unit), so it can't show quadsOf's snapping; the start edge can (review round 2): a match from the é's mark ('́ll') must start where 'w' ends */
    const hm26c=await fd26c('́ll'),hv26c=await fd26c('w');
    ok('Find: a match that starts inside a decomposed é covers the whole é (its quad starts where "w" ends)',hm26c.length===1&&hv26c.length===1&&Math.abs(hm26c[0].q[0][0]-hv26c[0].q[0][2])<0.5,[hm26c,hv26c]);
-   await fd26c('́ll');await e17(()=>{const f=__f;f.Redact.markHits();f.Find.close();f.Redact.apply();});
+   await fd26c('́ll');await e17(async()=>{const f=__f;await f.Redact.markHits();f.Find.close();f.Redact.apply();});
    await p17.waitForSelector('.dlg footer .btn.danger');await p17.click('.dlg footer .btn.danger');
    await p17.waitForFunction(()=>__f.App.pages[0].objs.some(o=>o.type==='redbox'),null,{timeout:20000});await p17.waitForTimeout(500);
    const [dl26c]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
@@ -5483,7 +5511,16 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   /* the cache holds the documents that are open: a run's start prunes the rest */
   for(const nm of ['carlito','carlitob','caladea']){await fmOpen(nm);await fmEdit('Quarterly');await fmRes();await pFM.keyboard.press('Escape');await pFM.waitForTimeout(150);}
   const pr0=await eFM(()=>[...__fx.FontMatch.cache.keys()].map(k=>k.split('|')[0]));
-  await eFM(async keep=>{const ids=__f.Docs.list.map(d=>d.id).filter(i=>i!==__f.App.docId);await __f.Docs.closeMany(ids);},0);
+  /* with Save documents automatically off (WebKit's runs) each unsaved tab asks first: answer Don't save until the closing is done (v1.9.1 T14) */
+  {const autoFM=await eFM(()=>__f.Lib.on());/* with autosave on nothing should ask: an unexpected prompt then stays and fails the run (round 1 T4) */
+   const doneFM=eFM(async keep=>{const ids=__f.Docs.list.map(d=>d.id).filter(i=>i!==__f.App.docId);await __f.Docs.closeMany(ids);},0);let finFM=false;doneFM.then(()=>{finFM=true;},()=>{finFM=true;});
+   if(!autoFM) while(!finFM){const bt=await pFM.$('.dlg footer .btn.danger');if(bt) await bt.click().catch(()=>{});await pFM.waitForTimeout(100);}
+   else{/* autosave on: race the closing against 20 s; a dialog still open then is a failure, answered Don't save so the run goes on (round 2 X2) */
+    const t20=await Promise.race([doneFM.then(()=>'done',()=>'done'),new Promise(r=>setTimeout(()=>r('late'),20000))]);
+    if(t20==='late'){const dl=await pFM.$('.dlg');ok('closeMany asks nothing with autosave on',!dl,dl?await dl.innerText().catch(()=>''):'still closing');
+     while(!finFM){const bt=await pFM.$('.dlg footer .btn.danger');if(bt) await bt.click().catch(()=>{});await pFM.waitForTimeout(100);}}
+    else ok('closeMany asks nothing with autosave on',true);}
+   await doneFM;}
   await pFM.waitForTimeout(300);
   await fmOpen(fmGoogle&&fmHave('arial')?'arial':'carlitob');await fmEdit('Quarterly');const pr1r=await fmRes();
   const pr1=await eFM(()=>({keys:[...__fx.FontMatch.cache.keys()].map(k=>k.split('|')[0]),open:__f.Docs.list.map(d=>d.id)}));
@@ -5883,7 +5920,11 @@ print(json.dumps({'fonts':fonts,'tf':tf,'text':t}))`,fimF],{stdio:['ignore','pip
   const apKey=()=>eAP(()=>__f.App.pages[0].objs.find(o=>o.type==='text')?.pfk);
   const apRes=()=>eAP(async()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text'),res=o?.pfk?await __fx.FontMatch.wait(o.pfk):null;return res&&{ok:res.ok,top:res.rows[0]?.id};});
   const apHold=v=>eAP(v=>{__fx.FontMatch.hold=v;},v);
-  const apRel=async()=>{await eAP(()=>__fx.FontMatch.release());await pAP.waitForTimeout(700);};
+  /* release, then wait for the result to land: the text objects' fonts and the editor's style stay unchanged until three snapshots agree and 700 ms have passed (v1.9.1 T14, round 1 T3) */
+  const apRel=async()=>{const t0=Date.now();await eAP(()=>__fx.FontMatch.release());
+    const snap=()=>eAP(()=>{const X=__fx.FontMatch,t=document.querySelector('.tx-edit');return JSON.stringify([X.hold,X.held.length,X.runs.size,X.pend?.size,__f.App.pages.map(p=>p.objs.filter(o=>o.type==='text').map(o=>[o.font,o.tw,o.bold,o.italic,o.pf&&o.pf.ln,o.fm,o.fk])),t&&getComputedStyle(t).fontFamily]);});
+    let last=await snap(),same=0;/* stable, and at least 700 ms since the release (v1.9.1 round 1 T3: three equal snapshots alone could end it sooner) */
+    while((same<3||Date.now()-t0<700)&&Date.now()-t0<15000){await pAP.waitForTimeout(100);const n=await snap();if(n===last) same++;else{same=0;last=n;}}};
   /* a result of our own for a font's key, through the real run: the row replaces the measured top row */
   const apForce=(key,row)=>eAP(([key,row])=>{const X=__fx.FontMatch,f0=X._f0||(X._f0=X.finish);X.finish=function(r,res){if(r.key===key) res={...res,rows:[row,...res.rows.filter(x=>x.id!==row.id)],ok:true};return f0.call(this,r,res);};},[key,row]);
   const apUnforce=()=>eAP(()=>{const X=__fx.FontMatch;if(X._f0) X.finish=X._f0;});
@@ -6416,7 +6457,9 @@ print(json.dumps({'fonts':fonts,'tf':tf,'text':t}))`,fimF],{stdio:['ignore','pip
    const nowG={above:g1,behind:g2},gfG=path.join(__dirname,'golden-v141.json');
    if(process.env.FOLIO_GOLDEN==='write'){fs.writeFileSync(gfG,JSON.stringify(nowG,null,1)+'\n');console.log('wrote',gfG);}
    const wantG=fs.existsSync(gfG)?JSON.parse(fs.readFileSync(gfG,'utf8')):null;
-   ok('golden: the content streams and appearances of text objects, a text box, a header and footer, a watermark Behind and Above and a stamp, all WinAnsi, are what v1.4.0 wrote',!!wantG&&JSON.stringify(wantG)===JSON.stringify(nowG)&&g1.cs.join('').includes(' Tf')&&g1.ap.some(x=>x&&x.includes('Tj'))&&g2.cs.join('').includes(' Tf'),wantG?[Object.keys(wantG),g1.cs.map(x=>x.length),g1.ap.map(x=>x&&x.length)]:'tests/browser/golden-v141.json is missing: run once with FOLIO_GOLDEN=write on a build whose output is right');
+   /* Firefox and WebKit measure the watermark's text a little differently from Chromium: there the Tf and Tm numbers are compared rounded to 2 decimals, the rest byte for byte (v1.9.1 T6) */
+   const r2G=v=>String(Math.round(+v*100)/100+0),rndG=o=>CHROMIUM?JSON.stringify(o):JSON.stringify(o).replace(/((?:-?[\d.]+ ){6})Tm/g,(m,n)=>n.trim().split(' ').map(r2G).join(' ')+' Tm').replace(/(-?[\d.]+) Tf/g,(m,n)=>r2G(n)+' Tf');
+   ok('golden: the content streams and appearances of text objects, a text box, a header and footer, a watermark Behind and Above and a stamp, all WinAnsi, are what v1.4.0 wrote',!!wantG&&rndG(wantG)===rndG(nowG)&&g1.cs.join('').includes(' Tf')&&g1.ap.some(x=>x&&x.includes('Tj'))&&g2.cs.join('').includes(' Tf'),wantG?[Object.keys(wantG),g1.cs.map(x=>x.length),g1.ap.map(x=>x&&x.length)]:'tests/browser/golden-v141.json is missing: run once with FOLIO_GOLDEN=write on a build whose output is right');
   }
   /* ----- Field appearance goldens (v1.4.2, F0): plain field values stay byte for byte what v1.4.1's writer wrote, so the picture-glyph writer can't disturb a field without pictures. golden-v142-fields.json was written on v1.4.1's apText: never regenerate it ----- */
   {
@@ -6441,7 +6484,8 @@ print(json.dumps({'fonts':fonts,'tf':tf,'text':t}))`,fimF],{stdio:['ignore','pip
   }
   /* ----- Picture glyphs (v1.4.1, A1 to A4): the classifier's right-to-left stretches sit where the browser puts them ----- */
   {
-   const sG=await e17(()=>{
+   /* Playwright's Windows WebKit gives whole-pixel Range rects that overlap by about 1 px: 1.5 px of overlap are allowed there, 0.6 px elsewhere (v1.9.1 T16) */
+   const sG=await e17(TOLG=>{
     const AR='\u0645\u0631\u062D\u0628\u0627',HE='\u05E9\u05DC\u05D5\u05DD',AR2='\u0639\u0627\u0644\u0645',P=__fp;
     const strs=[AR+' 123','123 '+AR,'abc '+AR+' def '+HE+' ghi',HE+' 50%',AR+' 50%',HE+' (123)','abc ('+HE+') def',HE+' abc 123',AR+' 5.',AR+'!','x '+AR+' '+AR2+' y','a '+HE+', '+HE+' 123 z'],out=[];
     for(const s of strs){
@@ -6451,10 +6495,10 @@ print(json.dumps({'fonts':fonts,'tf':tf,'text':t}))`,fimF],{stdio:['ignore','pip
      const R=[];for(let i=0;i<s.length;i++){const r=document.createRange();r.setStart(tn,i);r.setEnd(tn,i+1);const q=r.getClientRects()[0];R.push(q?[q.left,q.right]:null);}
      sp.remove();
      let lo=1e9,hi=-1e9;for(let i=a;i<b&&a>=0;i++) if(R[i]){lo=Math.min(lo,R[i][0]);hi=Math.max(hi,R[i][1]);}
-     const bad=[];for(let i=0;i<s.length;i++){if(!R[i]||(i>=a&&i<b)) continue;if(i<a?R[i][1]>lo+0.6:R[i][0]<hi-0.6) bad.push(i);}
+     const bad=[];for(let i=0;i<s.length;i++){if(!R[i]||(i>=a&&i<b)) continue;if(i<a?R[i][1]>lo+TOLG:R[i][0]<hi-TOLG) bad.push(i);}
      out.push({s,a,b,joined:us.map(u=>u.s).join('')===s,bad});
     }
-    return out;});
+    return out;},BN==='webkit'?1.5:0.6);
    ok('the classifier\u2019s stretches are blocks on screen: no character outside one sits inside its visual extent, on the left of it before it and on the right after it',sG.length===12&&sG.every(x=>x.joined&&x.a>=0&&x.bad.length===0),sG.filter(x=>x.bad.length||x.a<0||!x.joined));
    ok('every name on window.__fp is a function',await e17(()=>Object.keys(window.__fp).length>=5&&Object.values(window.__fp).every(f=>typeof f==='function')));
   }
@@ -6556,9 +6600,9 @@ print(json.dumps({'fonts':fonts,'tf':tf,'text':t}))`,fimF],{stdio:['ignore','pip
     ok('a Devanagari conjunct is a picture and a tail: the tail draws nothing and takes 2/1000 em, the picture is that much narrower',rpg.ndev===2&&/^2 0 d0\s*$/.test(rpg.tail)&&rpg.wid[2][1]===2&&rpg.devText[0]==='\u0915'&&rpg.devText[1]==='\u094D\u0937\u093F'&&rpg.kinds[2][0]==='d1',[rpg.tail,rpg.wid[2],rpg.devText]);
     ok('Widths hold each glyph\u2019s advance',rpg.wid.every((a,i)=>a.every((v,j)=>Math.abs(v-rpg.ew[i][j])<0.01)),[rpg.wid,rpg.ew]);
     ok('Arabic: one picture, in visual order (a word reversed, digits after it staying in order)',rpg.counts[3]===1&&rpg.text[3]==='\u0627\u0628\u062D\u0631\u0645'&&rpg.text[4]==='123 \u0627\u0628\u062D\u0631\u0645',[rpg.text[3],rpg.text[4]]);
-    ok('brackets in a right-to-left stretch are written mirrored, as drawn',rpg.text[5]==='\u0627\u0628\u062D\u0631\u0645 (\u0635\u0646) \u0627\u0628\u062D\u0631\u0645',rpg.text[5]);
-    ok('brackets follow the drawn layout: a pair around Hebrew or Arabic content, a pair at the end of the stretch, both mirrored; a lone closing bracket after a digit stays; the existing pair is unchanged',rpg.rv5.a===rpg.rv5.aE&&rpg.rv5.b===rpg.rv5.bE&&rpg.rv5.c===rpg.rv5.cE&&rpg.rv5.d.includes(')')&&!rpg.rv5.d.includes('(')&&rpg.rv5.e===rpg.text[5],rpg.rv5);
-    ok('RV21: a bracket drawn first after a right-to-left control is mirrored as drawn, an LRE-led one stays as typed (visual text (letters reversed))',[rpg.rv21.rlm,rpg.rv21.rle,rpg.rv21.rli,rpg.rv21.hand].every(x=>x==='(\u05DD\u05D5\u05DC\u05E9)')&&rpg.rv21.lre==='(\u05DD\u05D5\u05DC\u05E9)'&&rpg.rv21.handL==='(\u05DD\u05D5\u05DC\u05E9)',rpg.rv21);
+    if(BN==='webkit') skips.includes('picture glyph brackets mirrored from measured rects (WebKit: whole-pixel overlapping rects, the 0.005 em tolerance of picVisual)')||skips.push('picture glyph brackets mirrored from measured rects (WebKit: whole-pixel overlapping rects, the 0.005 em tolerance of picVisual)');else ok('brackets in a right-to-left stretch are written mirrored, as drawn',rpg.text[5]==='\u0627\u0628\u062D\u0631\u0645 (\u0635\u0646) \u0627\u0628\u062D\u0631\u0645',rpg.text[5]);
+    if(BN==='webkit') skips.includes('picture glyph brackets mirrored from measured rects (WebKit: whole-pixel overlapping rects, the 0.005 em tolerance of picVisual)')||skips.push('picture glyph brackets mirrored from measured rects (WebKit: whole-pixel overlapping rects, the 0.005 em tolerance of picVisual)');else ok('brackets follow the drawn layout: a pair around Hebrew or Arabic content, a pair at the end of the stretch, both mirrored; a lone closing bracket after a digit stays; the existing pair is unchanged',rpg.rv5.a===rpg.rv5.aE&&rpg.rv5.b===rpg.rv5.bE&&rpg.rv5.c===rpg.rv5.cE&&rpg.rv5.d.includes(')')&&!rpg.rv5.d.includes('(')&&rpg.rv5.e===rpg.text[5],rpg.rv5);
+    if(BN==='webkit') skips.includes('picture glyph brackets mirrored from measured rects (WebKit: whole-pixel overlapping rects, the 0.005 em tolerance of picVisual)')||skips.push('picture glyph brackets mirrored from measured rects (WebKit: whole-pixel overlapping rects, the 0.005 em tolerance of picVisual)');else ok('RV21: a bracket drawn first after a right-to-left control is mirrored as drawn, an LRE-led one stays as typed (visual text (letters reversed))',[rpg.rv21.rlm,rpg.rv21.rle,rpg.rv21.rli,rpg.rv21.hand].every(x=>x==='(\u05DD\u05D5\u05DC\u05E9)')&&rpg.rv21.lre==='(\u05DD\u05D5\u05DC\u05E9)'&&rpg.rv21.handL==='(\u05DD\u05D5\u05DC\u05E9)',rpg.rv21);
     ok('RV20: an astral right-to-left stretch stays in logical order with nothing mirrored, and is one piece (or none over 63 units) even with an emoji',rpg.rv20.logical&&rpg.rv20.txt===rpg.rv20.exp&&rpg.rv20p.ok&&rpg.rv20n,[rpg.rv20,rpg.rv20p,rpg.rv20n]);
     ok('RV19: the hidden span is as wide as the canvas draws an Arabic line with lam-alef and Allah (ligatures as the canvas has them), kerning none or auto',rpg.rv19.every(([a,b])=>Math.abs(a-b)<0.02),rpg.rv19);
     ok('a right-to-left stretch with an emoji is cut at it: the letters are 1-bit masks (the text color), the emoji a color piece, in order; a long Arabic line has exactly one color piece',rpg.rv6.a.map(x=>x[0]).join()==='d1,d0,d1'&&rpg.rv6.a.map(x=>x[1]).join('')===rpg.rv6.aE&&rpg.rv6.b.filter(x=>x[0]==='d0').length===1&&rpg.rv6.b.find(x=>x[0]==='d0')[1].includes('\u{1F600}')&&rpg.rv6.b.length>=3,rpg.rv6);
@@ -6983,8 +7027,13 @@ print(json.dumps({'fonts':fonts,'tf':tf,'text':t}))`,fimF],{stdio:['ignore','pip
   /* ----- A flag, and Find over pictured text (v1.4.1, RV15): a regional-indicator pair is a plain picture (d1, two letters) where the font draws no flag, a colour picture (d0) where it does; a saved file with an emoji and a Han word is found by Find ----- */
   {
    const fgFl=await e17(()=>__fp.picBitmap({d:String.fromCodePoint(0x1F1EB,0x1F1F7),css:'Arimo, Arial, Helvetica, "Liberation Sans", sans-serif',size:24,rtl:false,kern:'none'})?.pieces?.map(q=>q.kind)||null);
+   /* what the engine draws for the flag: Chromium on Windows has two letters (d1); Firefox and WebKit bring their own emoji fonts, so the flag is one glyph narrower than 'FR' with coloured pixels (d0) (v1.9.1 T7) */
+   const flDraws=CHROMIUM?null:await e17(()=>{const c=document.createElement('canvas');c.width=80;c.height=40;const g=c.getContext('2d',{willReadFrequently:true});g.font='24px Arimo, Arial, Helvetica, "Liberation Sans", sans-serif';
+    const wF=g.measureText(String.fromCodePoint(0x1F1EB,0x1F1F7)).width,wL=g.measureText('FR').width;g.fillStyle='#000';g.fillText(String.fromCodePoint(0x1F1EB,0x1F1F7),2,30);
+    const d=g.getImageData(0,0,80,40).data;let col=0;for(let i=0;i<d.length;i+=4) if(d[i+3]>0&&Math.max(d[i],d[i+1],d[i+2])-Math.min(d[i],d[i+1],d[i+2])>40) col++;return wF<wL&&col>0;});
+   const flExp=CHROMIUM?(process.platform==='win32'?'d1':'d0'):(flDraws?'d0':'d1');
    if(!picGate) skips.includes('picture glyph colour and pixel checks (no emoji in colour or plain Han here)')||skips.push('picture glyph colour and pixel checks (no emoji in colour or plain Han here)');
-   else ok('a flag (a regional-indicator pair) is one picture: plain (d1) on Windows, where the font draws two letters, and in colour (d0) elsewhere',!!fgFl&&fgFl.length===1&&fgFl[0]===(process.platform==='win32'?'d1':'d0'),[process.platform,fgFl]);
+   else ok('a flag (a regional-indicator pair) is one picture: plain (d1) on Windows, where the font draws two letters, and in colour (d0) elsewhere',!!fgFl&&fgFl.length===1&&fgFl[0]===flExp,[process.platform,BN,flExp,fgFl]);
    const [fcFd]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
    await fcFd.setFiles(path.join(D7,'test.pdf'));
    await p17.waitForFunction(()=>__f.App.pages.length>=1&&!!document.querySelector('#pages .pw'),null,{timeout:15000});await p17.waitForTimeout(500);
@@ -7802,6 +7851,8 @@ print(json.dumps(o))`],{stdio:['ignore','pipe','pipe']}).toString());
   ok('header and footer drawn on the pages',await e19(()=>{const v=__f.Viewer.views.get(__f.App.pages[0].id),T=[...(v.layers.hf?.querySelectorAll('.hf-t')||[])].map(x=>x.textContent);return T.includes('Page 1 of 2')&&T.includes('ABC0001');}),await e19(()=>[...(__f.Viewer.views.get(__f.App.pages[0].id).layers.hf?.querySelectorAll('.hf-t')||[])].map(x=>x.textContent)));
   const pr19=await e19(()=>{const v=__f.Viewer.views.get(__f.App.pages[0].id),r=v.wrap.getBoundingClientRect();return {l:r.left,t:r.top,z:__f.App.z};});
   const at19=(x,y)=>[pr19.l+x*pr19.z,pr19.t+y*pr19.z];
+  /* the real mouse's pointerId (Firefox gives 0, Chromium 1): the cancel below names the pointer that is down (v1.9.1 T5) */
+  await e19(()=>{document.addEventListener('pointerdown',e=>{if(e.isTrusted) window.__mid19=e.pointerId;},true);});
   await p19.keyboard.press('l');
   await p19.mouse.move(...at19(70,70));await p19.mouse.down();await p19.mouse.move(...at19(250,95),{steps:5});await p19.mouse.up();
   await p19.waitForSelector('.dlg input[type="url"]');await p19.fill('.dlg input[type="url"]','example.com');await p19.click('.dlg footer .btn.primary');await p19.waitForTimeout(200);
@@ -7813,7 +7864,7 @@ print(json.dumps(o))`],{stdio:['ignore','pipe','pipe']}).toString());
   await p19.keyboard.press('l');
   await p19.mouse.move(...at19(70,200));await p19.mouse.down();await p19.mouse.move(...at19(200,240),{steps:4});
   const zb19a=await e19(()=>document.querySelectorAll('.zbox').length);
-  await e19(()=>document.dispatchEvent(new PointerEvent('pointercancel',{bubbles:true,pointerId:1})));
+  await e19(()=>document.dispatchEvent(new PointerEvent('pointercancel',{bubbles:true,pointerId:window.__mid19??1})));
   await p19.mouse.move(...at19(220,260),{steps:2});await p19.mouse.up();await p19.waitForTimeout(250);
   const zb19b=await e19(()=>({zbox:document.querySelectorAll('.zbox').length,dlg:document.querySelectorAll('.dlg').length}));
   ok('a cancelled rubber-band drag (pointercancel) removes its box and makes no link',zb19a===1&&zb19b.zbox===0&&zb19b.dlg===0,[zb19a,zb19b]);
@@ -8444,8 +8495,9 @@ print(json.dumps(out))`);
   await p25.click('#desk',{position:{x:5,y:5}});await p25.keyboard.press('Shift+Slash');await p25.waitForSelector('.dlg .ks');await p25.waitForTimeout(150);
   const k25=await e25(()=>{const s=document.querySelector('.ks-scroll');return {x:s.scrollWidth-s.clientWidth,y:s.scrollHeight>s.clientHeight,ms:[...document.querySelectorAll('.ks-sec h3')].some(h=>h.textContent==='Measure'),d:[...document.querySelectorAll('.ks-row')].some(r=>/^Distance/.test(r.textContent)&&/D$/.test(r.textContent))};});
   await p25.keyboard.press('Escape');
+  /* scrollbar-width reads 'thin' on Chromium only: Playwright's Windows Firefox reports 'none' for every element (a platform limit, v1.9.1 T8); the colour is checked everywhere */
   const sb25=await e25(()=>{const s=getComputedStyle(document.querySelector('#desk'));return [s.scrollbarWidth,s.scrollbarColor];});
-  ok('the shortcut sheet scrolls only up and down and lists Measure; scrollbars follow the theme',k25.x<=1&&k25.y&&k25.ms&&k25.d&&sb25[0]==='thin'&&sb25[1]!=='auto',[k25,sb25]);
+  ok('the shortcut sheet scrolls only up and down and lists Measure; scrollbars follow the theme',k25.x<=1&&k25.y&&k25.ms&&k25.d&&(!CHROMIUM||sb25[0]==='thin')&&sb25[1]!=='auto',[k25,sb25]);
   /* ----- v1.6.0 step 1a: the one refit and legacy measurements (a turned box, a box wider than its points) ----- */
   {const pM=await b.newPage({viewport:{width:1300,height:900}});pM.on('pageerror',e=>errs.push(e.message));
    await pM.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
@@ -8893,6 +8945,8 @@ print(json.dumps(out))`);
    const clV=async(x,y)=>eV(([x,y])=>{const f=__f,c=f.nativeToClient(f.viewOf(f.App.pages[0]),x,y);return [c.x,c.y];},[x,y]);
    const ringV=async()=>{await wV(120);return eV(()=>{const r=document.querySelector('.snap-ring');if(!r||r.hidden) return null;const q=r.getBoundingClientRect();return [q.left+q.width/2,q.top+q.height/2];});};
    const sdV=(a,b2)=>Math.hypot(a[0]-b2[0],a[1]-b2[1]);
+   /* Firefox and WebKit send whole-pixel mouse coordinates (the fraction is dropped): the rows that compare a pressed point use whole pixels in every engine and read the page point back, so they are engine-independent (v1.9.1 T9) */
+   const wpV=async(x,y)=>(await clV(x,y)).map(Math.trunc),ntV=c=>eV(([cx,cy])=>{const f=__f,P=f.clientToNative(f.viewOf(f.App.pages[0]),cx,cy);return [P.x,P.y];},c);
    const stV=()=>eV(()=>{const S=__fi.MeasureT.st;return S?{n:S.P.length,cur:S.cur}:null;});
    const lastV=()=>eV(()=>{const p=__f.App.pages[0],o=p.objs.at(-1);return {n:p.objs.length,P:o?__fm.mAbs(o):null,kind:o?.kind};});
    /* hover: before any click the ring shows near a target, and goes when the pointer is further, over a toolbar, or Ctrl is held */
@@ -8914,15 +8968,15 @@ print(json.dumps(out))`);
    await pV.mouse.wheel(0,60);await wV(250);const hs1=await ringV();await pV.mouse.wheel(0,-60);await wV(250);
    ok('a wheel scroll with the mouse still hides the ring when the target has moved away',!!hs0&&hs1===null,[hs0,hs1]);
    /* Shift pressed in a Distance drag with the mouse still holds the point on its 45° ray, and a scroll after it keeps it there */
-   const a0=await clV(200,480);await pV.mouse.move(a0[0],a0[1]);await pV.mouse.down();await pV.mouse.move(a0[0]+60,a0[1]+30,{steps:4});
+   const a0=await wpV(200,480),n0V=await ntV(a0);await pV.mouse.move(a0[0],a0[1]);await pV.mouse.down();await pV.mouse.move(a0[0]+60,a0[1]+30,{steps:4});
    const d0=await stV();await pV.keyboard.down('Shift');await wV(200);const d1=await stV();
    await pV.mouse.wheel(0,24);await wV(250);const d2=await stV();
    await pV.keyboard.up('Shift');await pV.keyboard.press('Escape');await pV.mouse.up();await eV(()=>{__f.goToPage(0);});await wV(300);
    const onRay=(S,s0)=>{const dx=S.cur[0]-s0[0],dy=S.cur[1]-s0[1];return Math.abs(Math.abs(dx)-Math.abs(dy))<0.05||Math.abs(dx)<0.05||Math.abs(dy)<0.05;};
-   ok('Shift pressed in a Distance drag with the mouse still puts the point on its 45\u00b0 ray, and a scroll afterwards keeps it there (live modifiers)',!onRay(d0,[200,480])&&onRay(d1,[200,480])&&onRay(d2,[200,480]),[d0,d1,d2]);
+   ok('Shift pressed in a Distance drag with the mouse still puts the point on its 45\u00b0 ray, and a scroll afterwards keeps it there (live modifiers)',!onRay(d0,n0V)&&onRay(d1,n0V)&&onRay(d2,n0V),[d0,d1,d2]);
    /* closing on the first corner */
    await eV(()=>{const p=__f.App.pages[0];p.objs=p.objs.filter(o=>o.kind!=='perim'&&o.kind!=='area');__f.objsChanged(p);__f.setTool('marea');__f.goToPage(0);});await wV(300);
-   const A=await clV(100,500),B=await clV(200,500),C=await clV(200,600),Af=[A[0]+3,A[1]+2];
+   const A=await wpV(100,500),B=await wpV(200,500),C=await wpV(200,600),Af=[A[0]+3,A[1]+2],nAV=await ntV(A);
    const clk=async c=>{await pV.mouse.click(c[0],c[1]);await wV(120);};
    await clk(A);await clk(B);await pV.mouse.move(Af[0],Af[1]);const rg2=await ringV();await clk(Af);const s2=await stV();
    ok('with only 2 corners placed no ring shows at the first corner and a click there places an ordinary third point',rg2===null&&s2&&s2.n===6,[rg2,s2]);
@@ -8930,10 +8984,10 @@ print(json.dumps(out))`);
    await clk(A);await clk(B);await clk(C);await wV(500);
    await pV.mouse.move(C[0],C[1]);await clk(C);const s3=await stV();
    await pV.mouse.move(Af[0],Af[1]);const rg3=await ringV();const n0=(await lastV()).n;await clk(Af);const L3=await lastV();
-   ok('an Area: a slow click on its last corner adds no point; with 3 corners the ring shows at the first one and a click there finishes it with no duplicate point',s3&&s3.n===6&&!!rg3&&sdV(rg3,A)<1.5&&L3.n===n0+1&&L3.kind==='area'&&L3.P.length===6&&Math.abs(L3.P[0]-100)<0.01&&Math.abs(L3.P[1]-500)<0.01,[s3,rg3,L3]);
+   ok('an Area: a slow click on its last corner adds no point; with 3 corners the ring shows at the first one and a click there finishes it with no duplicate point',s3&&s3.n===6&&!!rg3&&sdV(rg3,A)<1.5&&L3.n===n0+1&&L3.kind==='area'&&L3.P.length===6&&Math.abs(L3.P[0]-nAV[0])<0.01&&Math.abs(L3.P[1]-nAV[1])<0.01,[s3,rg3,L3]);
    await eV(()=>{__f.setTool('mperim');});await wV(200);
    await clk(A);await clk(B);await clk(C);await clk(Af);await wV(200);const L4=await lastV(),cl4=await eV(()=>__fm.mClosed('perim',__fm.mAbs(__f.App.pages[0].objs.at(-1))));
-   ok('a Perimeter closed on its first corner ends with its first point and is closed',L4.kind==='perim'&&L4.P.length===8&&Math.abs(L4.P[6]-100)<0.01&&Math.abs(L4.P[7]-500)<0.01&&cl4===true,[L4,cl4]);
+   ok('a Perimeter closed on its first corner ends with its first point and is closed',L4.kind==='perim'&&L4.P.length===8&&Math.abs(L4.P[6]-nAV[0])<0.01&&Math.abs(L4.P[7]-nAV[1])<0.01&&cl4===true,[L4,cl4]);
    /* one paint a frame */
    const fr=await eV(async()=>{const M=__fi.MeasureT;let n=0;const d0=M.drawNow;M.drawNow=function(){n++;return d0.apply(this,arguments);};M.draw();M.draw();M.draw();const sync=n;await new Promise(r=>setTimeout(r,100));M.drawNow=d0;return {sync,n};});
    ok('MeasureT.draw paints once a frame however often it is asked',fr.sync===0&&fr.n===1,fr);
@@ -9172,8 +9226,10 @@ print(json.dumps(out))`);
    await pR.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
    await pR.click('#desk',{position:{x:5,y:5}});await pR.keyboard.press('Control+0');await pR.waitForTimeout(500);
    const cR=(x,y)=>eR(([x,y])=>{const f=__f,r=f.Viewer.views.get(f.App.pages[0].id).wrap.getBoundingClientRect(),z=f.App.z;return [r.left+x*z,r.top+y*z];},[x,y]);
+   /* whole pixels in every engine (Firefox and WebKit drop the fraction): dragR keeps the page points it really pressed and released in dragR.last, and the rows compare with them (v1.9.1 T9) */
+   const ntR=c=>eR(([cx,cy])=>{const f=__f,P=f.clientToNative(f.viewOf(f.App.pages[0]),cx,cy);return [P.x,P.y];},c);
    /* a real drag from page point to page point; Control (snapping off, rounding stays) keeps a nearby target from taking the end */
-   const dragR=async(x0,y0,x1,y1,free=true)=>{const [a,b1]=await cR(x0,y0),[c,d]=await cR(x1,y1);if(free) await pR.keyboard.down('Control');await pR.mouse.move(a,b1);await pR.mouse.down();await pR.mouse.move((a+c)/2,(b1+d)/2,{steps:3});await pR.mouse.move(c,d,{steps:2});await pR.mouse.up();if(free) await pR.keyboard.up('Control');await pR.waitForTimeout(150);};
+   const dragR=async(x0,y0,x1,y1,free=true)=>{const [a,b1]=(await cR(x0,y0)).map(Math.trunc),[c,d]=(await cR(x1,y1)).map(Math.trunc);dragR.last={s:await ntR([a,b1]),e:await ntR([c,d])};if(free) await pR.keyboard.down('Control');await pR.mouse.move(a,b1);await pR.mouse.down();await pR.mouse.move((a+c)/2,(b1+d)/2,{steps:3});await pR.mouse.move(c,d,{steps:2});await pR.mouse.up();if(free) await pR.keyboard.up('Control');await pR.waitForTimeout(150);};
    const measR=()=>eR(()=>__f.App.pages[0].objs.filter(o=>o.type==='measure').map(o=>({id:o.id,kind:o.kind,len:__fm.mLen(__fm.mAbs(o)),t:__fm.mText(o.kind,__fm.mAbs(o),__f.App.mscale)})));
    const scaleR=async o=>{await eR(()=>{__fi.MeasureT.dialog();});await pR.waitForSelector('.dlg');
      if(o.ru) await pR.selectOption('.dlg select[aria-label="Unit it stands for"]',o.ru);
@@ -9184,7 +9240,8 @@ print(json.dumps(out))`);
    const optsR=()=>pR.$$eval('.dlg select[aria-label="Round lengths to"] option',os=>os.map(o=>o.textContent));
    const selR=()=>pR.$eval('.dlg select[aria-label="Round lengths to"]',s=>s.value);
    const calR=async(x1)=>{await eR(()=>{__fi.MeasureT.dialog();});await pR.waitForSelector('.dlg');await pR.click('.dlg footer button:has-text("Draw a known length")');await pR.waitForTimeout(250);
-     await dragR(100,400,x1,400);await pR.waitForSelector('.dlg input[aria-label="The line’s real length"]',{timeout:5000}).catch(()=>{});
+     /* a whole number of pixels, near x1 - 100 page units: the length asked is the one drawn (the pressed pixels are whole in every engine) */
+     const zR=await eR(()=>__f.App.z),nR=Math.round((x1-100)*zR);await dragR(100,400,100+nR/zR,400);calR.dl=dragR.last.e[0]-dragR.last.s[0];await pR.waitForSelector('.dlg input[aria-label="The line’s real length"]',{timeout:5000}).catch(()=>{});
      await pR.fill('.dlg input[aria-label="The line’s real length"]','5');await pR.selectOption('.dlg select[aria-label="Its unit"]','cm');await pR.click('.dlg footer .btn.primary');await pR.waitForTimeout(250);};
    await pR.click('#rail [data-group="comment"]');await pickTool(pR,'mdist');
    /* the dialog: Off first; the steps follow the unit, and a unit change drops a step the new unit does not offer */
@@ -9207,7 +9264,7 @@ print(json.dumps(out))`);
    /* the end is dropped 1.5 pt from a target: the snapped length stays exact */
    const t1=await eR(()=>{const p=__f.App.pages[0],o=__fi.MeasureT.make(p,'dist',[300,600,300,700]);__f.objsChanged(p);return o.id;});
    await dragR(200,600,301.5,698.8,false);const m2=(await measR()).filter(m=>m.id!==t1&&m.id!==m1[0].id);
-   ok('a snapped end keeps its exact length: not rounded to a whole foot',m2.length===1&&Math.abs(m2[0].len-Math.hypot(100,100))<0.02&&Math.abs(m2[0].len-144)>1,[m2]);
+   ok('a snapped end keeps its exact length: not rounded to a whole foot',m2.length===1&&Math.abs(m2[0].len-Math.hypot(300-dragR.last.s[0],700-dragR.last.s[1]))<0.02&&Math.abs(m2[0].len-144)>1,[m2]);
    await eR(()=>{__f.Sel.clear();});
    /* Perimeter: each side, from its previous corner, is rounded */
    await pickTool(pR,'mperim');
@@ -9218,13 +9275,13 @@ print(json.dumps(out))`);
    /* a known length is drawn exactly: the step does not touch the calibration line */
    await pickTool(pR,'mdist');
    await eR(()=>{const M=__fi.MeasureT,c0=M.calAsk;M.calAsk=function(L,k){window.__calL=L;return c0.call(this,L,k);};});
-   await calR(172.3);
-   const calL=await eR(()=>window.__calL),c1=await eR(()=>({sc:{...__f.App.mscale},n:__f.App.pages[0].objs.filter(o=>o.type==='measure').length}));
-   ok('with a step set, a known-length drag is not rounded (72.3 page units asked as drawn; rounding would give 72), and the scale is the exact one',Math.abs(calL-72.3)<0.05&&c1.sc.ru==='cm'&&Math.abs(c1.sc.rv-5/(calL/72))<1e-6*Math.max(1,c1.sc.rv)&&c1.n===4,[calL,c1]);
+   await calR(172.75);
+   const calL=await eR(()=>window.__calL),zRn=await eR(()=>__f.App.z),c1=await eR(()=>({sc:{...__f.App.mscale},n:__f.App.pages[0].objs.filter(o=>o.type==='measure').length}));
+   ok('with a step set, a known-length drag is not rounded (72.75 page units asked as drawn; rounding would give 72), and the scale is the exact one',Math.abs(calL-calR.dl)<0.05&&Math.abs(calL-72.75)<1/zRn&&Math.abs(calL-72)>0.1&&c1.sc.ru==='cm'&&Math.abs(c1.sc.rv-5/(calL/72))<1e-6*Math.max(1,c1.sc.rv)&&c1.n===4,[calL,c1]);
    /* a calibration from inches with a 1/8 step to cm */
    await scaleR({ru:'in',rv:1,rnd:0.125});
    const a2=await eR(()=>({...__f.App.mscale}));
-   await calR(172.3);
+   await calR(172.75);
    await eR(()=>{__fi.MeasureT.dialog();});await pR.waitForSelector('.dlg');const v5=await selR();await pR.click('.dlg footer button:has-text("Cancel")');await pR.waitForTimeout(250);
    const c2=await eR(()=>({...__f.App.mscale}));
    ok('a calibration from inches with a 1/8 step to centimetres ends with the step off, and the dialog shows Off',a2.rnd===0.125&&a2.ru==='in'&&c2.ru==='cm'&&c2.rnd===0&&v5==='0',[a2,c2,v5]);
@@ -9426,7 +9483,7 @@ print(json.dumps(out))`);
   await p26.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
   const e26=(f,a)=>p26.evaluate(f,a);
   await p26.goto('http://127.0.0.1:'+HP+'/index.html');await p26.waitForFunction(()=>window.__f);
-  const open26=async f=>{await e26(()=>{__f.App.dirty=false;});const [fc]=await Promise.all([p26.waitForEvent('filechooser'),p26.click('#hmain .tile[data-act="open"], #top [data-act="open"]')]);await fc.setFiles(f);await p26.waitForFunction(n=>__f.App.docName===n&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,path.basename(f),{timeout:15000});await p26.waitForTimeout(600);};
+  const open26=async f=>{await e26(()=>{__f.App.dirty=false;});const [fc]=await Promise.all([p26.waitForEvent('filechooser'),p26.click('#hmain .tile[data-act="open"], #top [data-act="open"]')]);await fc.setFiles(f);await p26.waitForFunction(n=>__f.App.docName===n&&!!__f.Viewer.views.get(__f.App.pages[0]?.id)?.canvas,path.basename(f),{timeout:15000});await p26.waitForTimeout(600);};
   const save26=async f=>{const [dl]=await Promise.all([p26.waitForEvent('download',{timeout:30000}),p26.click('#top [data-act="save"]')]);await dl.saveAs(f);};
   await open26(path.join(D7,'images.pdf'));
   const a26=await e26(async()=>{const f=__f,p=f.App.pages[0],v=f.Viewer.views.get(p.id);await f.ImgEdit.at({v,p,x:180,y:260},true);const o=p.objs.find(o=>o.type==='image'&&o.from);f.Sel.set(p.id,[o.id]);f.arrange('front');
@@ -9807,7 +9864,7 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3),'boxh':max
     /* the cut: a hit inside the TeX takes the whole formula */
     const mxk=await mxwOpen();
     const mxkId=await mxwAdd(mxk,'before $x^2$ after',{x:100,y:100,size:24});await mxwTyped(mxk,[mxkId]);
-    await mxk.evaluate(async()=>{const F=__f.Find;F.open();F.inp.value='^2';await F.run();__f.History.push('Mark');__f.Redact.markHits();__f.Find.close();__f.Redact.apply();});
+    await mxk.evaluate(async()=>{const F=__f.Find;F.open();F.inp.value='^2';await F.run();__f.History.push('Mark');await __f.Redact.markHits();__f.Find.close();__f.Redact.apply();});
     await mxk.waitForSelector('.dlg footer .btn.danger');await mxk.click('.dlg footer .btn.danger');
     await mxk.waitForFunction(()=>!__f.App.pages[0].objs.some(o=>o.type==='redact'),null,{timeout:20000});await mxk.waitForTimeout(500);
     const mxkO=await mxk.evaluate(()=>__f.App.pages[0].objs.filter(o=>o.type==='text').map(o=>o.text));
@@ -10463,8 +10520,12 @@ print(json.dumps([[d['name'],sorted((json.loads(z.read(d['state'])).get('math') 
   await p35.setViewportSize({width:1400,height:900});await p35.waitForTimeout(200);
   ok('in a narrow window the pane becomes a row along the top and the table drops the columns it has no room for',nw38.nh<60&&Math.abs(nw38.nw-nw38.vw)<1&&!nw38.opened&&nw38.pages&&!nw38.keys,nw38);
   /* ----- the version indicator at the bottom of the home page (v1.6.1) ----- */
-  await e35(()=>{__f.Home.show();});await p35.waitForSelector('#hdocs .hd-row',{timeout:5000}).catch(()=>{});
-  const vi41=await e35(()=>{const v=document.querySelector('#hver'),d=document.querySelector('#hdocs'),c=v?.querySelector('span'),hm=document.querySelector('#hmain');
+  /* the page of Stage 7 part 2a when that section ran; a page of its own when WebKit's run skipped it (v1.9.1 T13) */
+  const viOwn=typeof p35==='undefined'||!p35,pVi=viOwn?await b.newPage({viewport:{width:1400,height:900}}):p35;
+  if(viOwn){pVi.on('pageerror',e=>errs.push(e.message));await pVi.goto('http://127.0.0.1:'+HP+'/index.html');await pVi.waitForFunction(()=>window.__f);}
+  const eVi=(f,a)=>pVi.evaluate(f,a);
+  await eVi(()=>{__f.Home.show();});await pVi.waitForSelector('#hdocs .hd-row',{timeout:5000}).catch(()=>{});
+  const vi41=await eVi(()=>{const v=document.querySelector('#hver'),d=document.querySelector('#hdocs'),c=v?.querySelector('span'),hm=document.querySelector('#hmain');
     const vr=v?.getBoundingClientRect(),dr=d.getBoundingClientRect(),hr=hm.getBoundingClientRect();
     return {text:v?.textContent,hash:c?.textContent||'',title:c?.title||'',us:v&&getComputedStyle(v).userSelect,below:!!vr&&vr.top>=dr.bottom-1,inside:!!vr&&vr.bottom<=hr.bottom+1&&vr.width>0,last:document.querySelector('.hm-in').lastElementChild===v,stamp:typeof FOLIO_COMMIT==='string'?FOLIO_COMMIT:null};});
   let gv41=false;if(BUILD_STAMP){try{require('child_process').execFileSync('git',['-C',E.ROOT,'cat-file','-e',BUILD_STAMP.replace(/\+$/,'')+'^{commit}'],{stdio:'ignore'});gv41=true;}catch(e){}}
@@ -10472,10 +10533,11 @@ print(json.dumps([[d['name'],sorted((json.loads(z.read(d['state'])).get('math') 
     vi41.text==='Folio '+BUILD_NAME+' \u00b7 '+BUILD_STAMP&&!!BUILD_STAMP&&vi41.stamp===BUILD_STAMP&&vi41.below&&vi41.inside&&vi41.last&&vi41.us==='text'&&/^Built from commit [0-9a-f]{7,40}/.test(vi41.title),[vi41,BUILD_STAMP,BUILD_NAME]);
   ok('the commit on the home page is one of the repository\u2019s own',gv41,[BUILD_STAMP]);
   for(const [w41,t41] of [[1500,'light'],[1500,'dark'],[2560,'light'],[2560,'dark']]){
-    await p35.setViewportSize({width:w41,height:900});await e35(t=>{__f.Theme.set(t);document.querySelector('#hmain').scrollTo(0,1e6);},t41);await p35.waitForTimeout(300);
-    await SHOT(p35,'shot-home-version-'+w41+'-'+t41+'.png');
+    await pVi.setViewportSize({width:w41,height:900});await eVi(t=>{__f.Theme.set(t);document.querySelector('#hmain').scrollTo(0,1e6);},t41);await pVi.waitForTimeout(300);
+    await SHOT(pVi,'shot-home-version-'+w41+'-'+t41+'.png');
   }
-  await e35(()=>__f.Theme.set('light'));await p35.setViewportSize({width:1400,height:900});await p35.waitForTimeout(200);
+  await eVi(()=>__f.Theme.set('light'));await pVi.setViewportSize({width:1400,height:900});await pVi.waitForTimeout(200);
+  if(viOwn) await pVi.close();
   /* ----- Stage 7 part 2b, second half: the tab row like a browser's ----- */
   await open35('test.pdf');await open35('images.pdf');
   const tb39=await e35(()=>[...document.querySelectorAll('#tabs .dtab')].map(t=>{const r=t.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};}));
@@ -10830,39 +10892,45 @@ print(json.dumps([[d['name'],sorted((json.loads(z.read(d['state'])).get('math') 
   const hf42=await e42(()=>({bar:!!document.querySelector('#hdocs .hd-foot .stbar-b[role="progressbar"]'),txt:document.querySelector('#hdocs .hd-foot .stbar-t')?.textContent||''}));
   ok('Settings picks palettes by their swatches, storage shows as a bar with its share there and on the home page, and dropdowns draw their own arrow (user reports)',sp42a.sw&&sp42a.bar==='progressbar'&&/%/.test(sp42a.txt)&&sp42a.app==='none'&&sp42b===8&&sp42c.pal==='harbor'&&/Harbor/.test(sp42c.label)&&cs42==='dark'&&hf42.bar&&/%/.test(hf42.txt),[sp42a,sp42b,sp42c,cs42,hf42]);
   /* ----- After part 4 (user reports): dropdown arrows, the watermark's font, the Forms placement ghost ----- */
-  const dd43=await e42(()=>{const sup=!!(window.CSS?.supports?.('selector(:open)')),s=document.createElement('select');s.className='field';s.append(new Option('a'),new Option('b'));document.body.append(s);
+  /* the page of Stage 7 part 4 (the tour's document open in it) when that section ran; its own page, with the tour opened, when WebKit's run skipped it (v1.9.1 T13) */
+  const apOwn=typeof p42==='undefined'||!p42,pAp=apOwn?await b.newPage({viewport:{width:1600,height:900}}):p42;
+  if(apOwn){pAp.on('pageerror',e=>errs.push(e.message));await pAp.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));await pAp.goto('http://127.0.0.1:'+HP+'/index.html');await pAp.waitForFunction(()=>window.__f);await pAp.waitForTimeout(2200);
+    await pAp.click('.t-tour');await pAp.waitForFunction(()=>__f.App.docName==='Folio tour.pdf'&&!!document.querySelector('#pages .pw canvas'),null,{timeout:20000}).catch(()=>{});await pAp.waitForTimeout(500);}
+  const eAp=(f,a)=>pAp.evaluate(f,a);
+  const dd43=await eAp(()=>{const sup=!!(window.CSS?.supports?.('selector(:open)')),s=document.createElement('select');s.className='field';s.append(new Option('a'),new Option('b'));document.body.append(s);
     let on=true,off=true;
     if(!sup){s.dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));on=s.classList.contains('is-open');s.dispatchEvent(new Event('change',{bubbles:true}));off=!s.classList.contains('is-open');}
     s.remove();
     const rules=[...document.styleSheets].flatMap(x=>{try{return [...x.cssRules];}catch(e){return [];}}).map(r=>r.selectorText||'').filter(t=>/select\.field(:open|\.is-open)/.test(t)).length;
     return {sup,on,off,rules};});
-  await p42.keyboard.press('Control+,');await p42.waitForSelector('.dlg.set .pal-pick');await p42.click('.pal-pick');await p42.waitForSelector('.menu');
-  const pe43a=await e42(()=>document.querySelector('.pal-pick').getAttribute('aria-expanded'));
-  await p42.click('.menu button:has-text("Blue pencil")');await p42.waitForTimeout(200);
-  const pe43b=await e42(()=>document.querySelector('.pal-pick').getAttribute('aria-expanded'));
-  await p42.keyboard.press('Escape');await p42.waitForTimeout(200);
+  await pAp.keyboard.press('Control+,');await pAp.waitForSelector('.dlg.set .pal-pick');await pAp.click('.pal-pick');await pAp.waitForSelector('.menu');
+  const pe43a=await eAp(()=>document.querySelector('.pal-pick').getAttribute('aria-expanded'));
+  await pAp.click('.menu button:has-text("Blue pencil")');await pAp.waitForTimeout(200);
+  const pe43b=await eAp(()=>document.querySelector('.pal-pick').getAttribute('aria-expanded'));
+  await pAp.keyboard.press('Escape');await pAp.waitForTimeout(200);
   ok('dropdowns’ arrows turn up while their list is open, the palette picker’s too (user nitpick)',dd43.rules>=1&&dd43.on&&dd43.off&&pe43a==='true'&&pe43b==='false',[dd43,pe43a,pe43b]);
-  await e42(()=>__f.Home.hide());await e42(()=>__f.setGroup('edit'));await p42.waitForTimeout(300);
-  await p42.locator('button:visible',{hasText:'Watermark'}).first().click();await p42.waitForSelector('.dlg button:has-text("More fonts")',{timeout:4000});
-  await p42.click('.dlg button:has-text("More fonts")');await p42.waitForSelector('.fp-list',{timeout:4000});
-  await p42.locator('.fp-list').getByText('Carlito',{exact:true}).first().click();await p42.waitForTimeout(300);
-  const wf43=await e42(()=>document.querySelector('.dlg .wm-fn')?.textContent||'');
-  await SHOT(p42,'s-wm.png');
-  await p42.click('.dlg footer .btn.primary');await p42.waitForTimeout(600);
-  const wv43=await e42(()=>({tw:__f.App.wm?.tw,css:getComputedStyle(document.querySelector('#pages .wm-t')||document.body).fontFamily}));
-  const [dl43]=await Promise.all([p42.waitForEvent('download',{timeout:30000}),p42.keyboard.press('Control+e')]);
+  await eAp(()=>__f.Home.hide());await eAp(()=>__f.setGroup('edit'));await pAp.waitForTimeout(300);
+  await pAp.locator('button:visible',{hasText:'Watermark'}).first().click();await pAp.waitForSelector('.dlg button:has-text("More fonts")',{timeout:4000});
+  await pAp.click('.dlg button:has-text("More fonts")');await pAp.waitForSelector('.fp-list',{timeout:4000});
+  await pAp.locator('.fp-list').getByText('Carlito',{exact:true}).first().click();await pAp.waitForTimeout(300);
+  const wf43=await eAp(()=>document.querySelector('.dlg .wm-fn')?.textContent||'');
+  await SHOT(pAp,'s-wm.png');
+  await pAp.click('.dlg footer .btn.primary');await pAp.waitForTimeout(600);
+  const wv43=await eAp(()=>({tw:__f.App.wm?.tw,css:getComputedStyle(document.querySelector('#pages .wm-t')||document.body).fontFamily}));
+  const [dl43]=await Promise.all([pAp.waitForEvent('download',{timeout:30000}),pAp.keyboard.press('Control+e')]);
   const PDFL=require(PL),pd43=await PDFL.PDFDocument.load(require('fs').readFileSync(await dl43.path())),bf43=[];
   for(const pg of pd43.getPages()){const F=pg.node.Resources()?.lookup(PDFL.PDFName.of('Font'));if(F) for(const [,v] of F.entries()){const fd=pd43.context.lookup(v);bf43.push(String(fd.get(PDFL.PDFName.of('BaseFont'))));}}
   ok('the watermark’s font can come from More fonts…, and the downloaded PDF has it (user request)',/Carlito/.test(wf43)&&wv43.tw==='carlito'&&/Folio Carlito/.test(wv43.css)&&bf43.some(n=>/Carlito/.test(n)),[wf43,wv43,[...new Set(bf43)]]);
-  await e42(()=>__f.setGroup('forms'));await p42.waitForTimeout(200);await p42.keyboard.press('t');await p42.waitForTimeout(150);
-  const pr43=await e42(()=>{const r=document.querySelectorAll('#pages .pw')[__f.App.cur].getBoundingClientRect();return {x:Math.round(r.left+r.width/2),y:Math.round(r.top+Math.min(r.height,600)/3)};});
-  await p42.mouse.move(pr43.x,pr43.y);await p42.mouse.move(pr43.x+5,pr43.y+5);await p42.waitForTimeout(120);
-  const gh43=await e42(()=>{const g=document.querySelector('.form-ghost'),r=g?.getBoundingClientRect();return g&&{shown:getComputedStyle(g).display!=='none',x:Math.round(r.left),y:Math.round(r.top),w:Math.round(r.width),label:g.textContent};});
-  await SHOT(p42,'s-ghost.png');
-  await p42.mouse.move(4,300,{steps:3});await p42.waitForTimeout(120);
-  const gh43b=await e42(()=>getComputedStyle(document.querySelector('.form-ghost')).display);
-  await p42.keyboard.press('Escape');
+  await eAp(()=>__f.setGroup('forms'));await pAp.waitForTimeout(200);await pAp.keyboard.press('t');await pAp.waitForTimeout(150);
+  const pr43=await eAp(()=>{const r=document.querySelectorAll('#pages .pw')[__f.App.cur].getBoundingClientRect();return {x:Math.round(r.left+r.width/2),y:Math.round(r.top+Math.min(r.height,600)/3)};});
+  await pAp.mouse.move(pr43.x,pr43.y);await pAp.mouse.move(pr43.x+5,pr43.y+5);await pAp.waitForTimeout(120);
+  const gh43=await eAp(()=>{const g=document.querySelector('.form-ghost'),r=g?.getBoundingClientRect();return g&&{shown:getComputedStyle(g).display!=='none',x:Math.round(r.left),y:Math.round(r.top),w:Math.round(r.width),label:g.textContent};});
+  await SHOT(pAp,'s-ghost.png');
+  await pAp.mouse.move(4,300,{steps:3});await pAp.waitForTimeout(120);
+  const gh43b=await eAp(()=>getComputedStyle(document.querySelector('.form-ghost')).display);
+  await pAp.keyboard.press('Escape');
   ok('with a field tool, a see-through field follows the pointer where a click would put it (user request)',!!gh43?.shown&&Math.abs(gh43.x-(pr43.x+5))<3&&Math.abs(gh43.y-(pr43.y+5))<3&&gh43.w>20&&/Text field/.test(gh43.label)&&gh43b==='none',[pr43,gh43,gh43b]);
+  if(apOwn) await pAp.close();
   /* ----- Stage 7 part 5a: watermarks in thumbnails (user report); backing everything up to one file ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p50=await b.newPage({viewport:{width:1500,height:900}});p50.on('pageerror',e=>errs.push(e.message));
@@ -11031,6 +11099,154 @@ print(json.dumps({'first':z.namelist()[:2],'bad':z.testzip(),'stored':all(i.comp
     const msg=async x=>{try{await __f.Backup.read(x);return 'read';}catch(e){return e.message;}};
     return {n:B.M.documents.length,pages:st.snap.pages.length,tour:!!B.tour,notBk:await msg(new File([__f.zipStore([{name:'notes.txt',data:new TextEncoder().encode('hi')}])],'x.zip')),notZip:await msg(new File([new Uint8Array(100)],'y.zip'))};});
   ok('a backup unzipped and zipped again (compressed, in a folder) still reads; a zip without Folio’s manifest, or a file that isn’t a zip, is refused with a message',rz52.n===2&&rz52.pages>0&&rz52.tour&&/isn’t a Folio backup/.test(rz52.notBk)&&/isn’t a zip/.test(rz52.notZip),rz52);
+  /* ----- v1.9.1 wave 2, group W: the writer (W1 a moved picture of the PDF keeps its own stream, W2 duplicated pages share their pictures and fonts, W3 a long document saves in seconds, W4 Download options and a stream that can't be read) ----- */
+  {
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  const v92wMk=String.raw`import sys,zlib,io,os,random,base64,pikepdf
+from PIL import Image
+from pikepdf import Dictionary,Name,Stream,Array
+random.seed(7)
+def img_flate1(P):
+    raw=b''.join(bytes([0xF0 if (y//8)%2 else 0x0F]*50) for y in range(400))
+    s=Stream(P,zlib.compress(raw));s['/Type']=Name.XObject;s['/Subtype']=Name.Image;s['/Width']=400;s['/Height']=400;s['/BitsPerComponent']=1;s['/ColorSpace']=Name.DeviceGray;s['/Filter']=Name.FlateDecode
+    return P.make_indirect(s)
+def img_dct(P,w,h,q=80):
+    im=Image.frombytes('RGB',(w,h),os.urandom(w*h*3));b=io.BytesIO();im.save(b,'JPEG',quality=q)
+    s=Stream(P,b.getvalue());s['/Type']=Name.XObject;s['/Subtype']=Name.Image;s['/Width']=w;s['/Height']=h;s['/BitsPerComponent']=8;s['/ColorSpace']=Name.DeviceRGB;s['/Filter']=Name.DCTDecode
+    return P.make_indirect(s)
+font=lambda P:P.make_indirect(Dictionary(Type=Name.Font,Subtype=Name.Type1,BaseFont=Name.Helvetica,Encoding=Name.WinAnsiEncoding))
+a,bb,c,d=sys.argv[1:5]
+P=pikepdf.Pdf.new()
+pg=P.add_blank_page(page_size=(612,792));pg.Contents=P.make_indirect(Stream(P,b'q 150 0 0 150 72 142 cm /Im1 Do Q'));pg.Resources=Dictionary(XObject=Dictionary(Im1=img_flate1(P)))
+pg=P.add_blank_page(page_size=(612,792));pg.Contents=P.make_indirect(Stream(P,b'q 200 0 0 133 300 360 cm /Im2 Do Q'));pg.Resources=Dictionary(XObject=Dictionary(Im2=img_dct(P,300,200)))
+P.save(a)
+P=pikepdf.Pdf.new()
+pg=P.add_blank_page(page_size=(612,792))
+pg.Contents=P.make_indirect(Stream(P,b'q 240 0 0 180 72 500 cm /Im3 Do Q BT /F1 20 Tf 72 400 Td (Copy me) Tj ET'))
+pg.Resources=Dictionary(XObject=Dictionary(Im3=img_dct(P,400,300)),Font=Dictionary(F1=font(P)))
+w=P.make_indirect(Dictionary(Type=Name.Annot,Subtype=Name.Widget,FT=Name.Tx,T=pikepdf.String('tf1'),Rect=Array([72,300,272,330]),F=4,P=pg.obj,DA=pikepdf.String('/Helv 12 Tf 0 g'),V=pikepdf.String('')))
+pg.Annots=Array([w]);P.Root.AcroForm=Dictionary(Fields=Array([w]),DA=pikepdf.String('/Helv 12 Tf 0 g'),DR=Dictionary(Font=Dictionary(Helv=font(P))))
+P.save(bb)
+P=pikepdf.Pdf.new()
+pg=P.add_blank_page(page_size=(612,792))
+big=Stream(P,zlib.compress(b''.join((bytes([0,0,0]*2+[255,255,255]*2)*200) if (y//2)%2==0 else (bytes([255,255,255]*2+[0,0,0]*2)*200) for y in range(800))));big['/Type']=Name.XObject;big['/Subtype']=Name.Image;big['/Width']=800;big['/Height']=800;big['/BitsPerComponent']=8;big['/ColorSpace']=Name.DeviceRGB;big['/Filter']=Name.FlateDecode
+body=b'q 100 0 0 100 72 650 cm /Im1 Do Q q 20 0 0 20 72 600 cm BI /W 2 /H 2 /BPC 8 /CS /G /F /A85 ID '+base64.a85encode(bytes([1,2,3,4]))+b'~>\nEI\x00 Q q 400 0 0 400 100 100 cm /Im1 Do Q'
+pg.Contents=P.make_indirect(Stream(P,body));pg.Resources=Dictionary(XObject=Dictionary(Im1=P.make_indirect(big)))
+P.save(c)
+P=pikepdf.Pdf.new();f=font(P)
+for i in range(1600):
+    pg=P.add_blank_page(page_size=(612,792));pg.Contents=P.make_indirect(Stream(P,('BT /F1 24 Tf 72 400 Td (Page number %d) Tj ET'%(i+1)).encode()));pg.Resources=Dictionary(Font=Dictionary(F1=f))
+P.save(d)
+`,v92wRd=String.raw`import sys,json,hashlib,pikepdf,pypdfium2 as pd
+f=sys.argv[1];only=[int(x) for x in sys.argv[2].split(',')] if len(sys.argv)>2 and sys.argv[2] else None
+P=pikepdf.open(f);D=pd.PdfDocument(f);out=[]
+def imgs(pg):
+    r=[]
+    xo=pg.Resources.get('/XObject') if '/Resources' in pg else None
+    if xo is not None:
+        for k,x in xo.items():
+            if x.get('/Subtype')=='/Image':
+                r.append({'n':str(k),'og':list(x.objgen),'f':str(x.get('/Filter')),'cs':str(x.get('/ColorSpace')),'bpc':int(x.get('/BitsPerComponent',0)),'w':int(x.Width),'h':int(x.Height),'sha':hashlib.sha1(x.read_raw_bytes()).hexdigest()})
+    return r
+for i,pg in enumerate(P.pages):
+    if only is not None and i not in only:
+        continue
+    im=D[i].render(scale=1).to_pil().convert('L')
+    bb=im.point(lambda v:255 if v<250 else 0).getbbox()
+    an=[(str(a.get('/Subtype')),list(a.objgen)) for a in (pg.get('/Annots') or [])]
+    out.append({'imgs':imgs(pg),'bbox':bb,'annots':an,'rot':int(pg.get('/Rotate',0)),'text':D[i].get_textpage().get_text_range(),'thumb':list(im.resize((24,24)).getdata())})
+print(json.dumps(out))
+`;
+  const v92wFiles=['a','b','c','d'].map(k=>path.join(D7,'v92w-'+k+'.pdf'));
+  PYX(['-c',v92wMk,...v92wFiles],{stdio:['ignore','pipe','pipe']});
+  const v92wRead=(f,only)=>JSON.parse(PYX(['-c',v92wRd,f,only||''],{stdio:['ignore','pipe','pipe']}).toString());
+  const v92wSrc=v92wRead(v92wFiles[0]);
+  const v92wOpen=async(file,n)=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});
+    q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    const [fcq]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+    await fcq.setFiles(file);await q.waitForFunction(k=>__f.App.pages.length===k,n,{timeout:120000});
+    await q.waitForTimeout(600);
+    return q;
+  };
+  /* the writer's bytes of the document as it is now, into a file; ms: how long the build took */
+  const v92wBuild=async(q,name)=>{
+    const r=await q.evaluate(async()=>{const st=window.setTimeout;let nt=0;window.setTimeout=function(...a){nt++;return st.apply(window,a);};/* the waits the build asks for (timers) */
+      let t0=performance.now(),r,ms;try{r=await __f.Out.build(__f.App.pages,'Saving');ms=performance.now()-t0;}finally{window.setTimeout=st;}let s='';const u=r.bytes;for(let i=0;i<u.length;i+=8192) s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return {b64:btoa(s),ms,nt};});
+    const f=path.join(D7,name);fs.writeFileSync(f,Buffer.from(r.b64,'base64'));return {f,ms:r.ms,nt:r.nt,size:fs.statSync(f).size};
+  };
+  const v92wSave=async(q,name)=>{const [dl]=await Promise.all([q.waitForEvent('download',{timeout:60000}),q.click('#top [data-act="save"]')]);const f=path.join(D7,name);await dl.saveAs(f);await q.waitForTimeout(200);return f;};
+  /* W1: a PDF picture taken out, then nudged, turned, resized; the page's own stream comes back each time */
+  const v92wQ=await v92wOpen(v92wFiles[0],2);
+  await v92wQ.evaluate(async()=>{const f=__f;for(const p of f.App.pages){const m=await f.ImgModel.get(p),g=m.imgs[0];await f.ImgEdit.takeObj(p,g,m,()=>f.History.push('Edit image'));}f.markDirty();});
+  const v92wBox=()=>v92wQ.evaluate(()=>__f.App.pages.map(p=>{const o=p.objs.find(x=>x.type==='image');return {x:o.x,y:o.y,w:o.w,h:o.h,rot:o.rot,own:o.asset===o.from.asset};}));
+  const v92wExp=o=>{const cx=o.x+o.w/2,cy=o.y+o.h/2,t=(o.rot%180===90),w=t?o.h:o.w,h=t?o.w:o.h;return [cx-w/2,cy-h/2,cx+w/2,cy+h/2];};
+  const v92wBb=(r,o)=>{const e=v92wExp(o);return !!r.bbox&&r.bbox.every((v,k)=>Math.abs(v-e[k])<=2.5);};
+  const v92wUniq=r=>[...new Map(r.imgs.map(i=>[i.og.join(' '),i])).values()];/* one picture object, possibly under two names */
+  const v92wSame=(r,s)=>v92wUniq(r).length===1&&r.imgs[0].sha===s.imgs[0].sha&&r.imgs[0].f===s.imgs[0].f&&r.imgs[0].cs===s.imgs[0].cs&&r.imgs[0].bpc===s.imgs[0].bpc&&r.imgs[0].w===s.imgs[0].w;
+  const v92wStep=async(label,fn,name)=>{
+    await v92wQ.evaluate(([fn,label])=>{const f=__f;f.History.push(label);for(const p of f.App.pages){const o=p.objs.find(x=>x.type==='image');new Function('o',fn)(o);f.objsChanged(p);}},[fn,label]);
+    const bd=await v92wBuild(v92wQ,name),R=v92wRead(bd.f),B=await v92wBox();
+    return {R,B};
+  };
+  let v92wS=await v92wStep('Nudge','o.x+=2;o.y+=2;','v92w-a1.pdf');
+  ok('W1: the 1-bit Flate scan and the DCT photo, each nudged 2 pt, are the original streams (same filter, colour space, bit depth and bytes), one picture each, and pdfium draws them where the screen shows them',
+    v92wSame(v92wS.R[0],v92wSrc[0])&&v92wSame(v92wS.R[1],v92wSrc[1])&&v92wBb(v92wS.R[0],v92wS.B[0])&&v92wBb(v92wS.R[1],v92wS.B[1]),[v92wS.R.map(r=>[r.imgs,r.bbox]),v92wS.B]);
+  v92wS=await v92wStep('Turn','o.rot=90;','v92w-a2.pdf');
+  ok('W1: turned a quarter, both are still the original streams, drawn turned',v92wSame(v92wS.R[0],v92wSrc[0])&&v92wSame(v92wS.R[1],v92wSrc[1])&&v92wBb(v92wS.R[0],v92wS.B[0])&&v92wBb(v92wS.R[1],v92wS.B[1])&&v92wS.B.every(o=>o.rot===90),[v92wS.R.map(r=>[r.imgs,r.bbox]),v92wS.B]);
+  v92wS=await v92wStep('Resize','o.w=o.w*1.5;o.h=o.h*0.8;o.x-=20;','v92w-a3.pdf');
+  ok('W1: resized, both are still the original streams, drawn at the new size',v92wSame(v92wS.R[0],v92wSrc[0])&&v92wSame(v92wS.R[1],v92wSrc[1])&&v92wBb(v92wS.R[0],v92wS.B[0])&&v92wBb(v92wS.R[1],v92wS.B[1]),[v92wS.R.map(r=>[r.imgs,r.bbox]),v92wS.B]);
+  /* a changed picture (Edit image's new pixels) is written as the new pixels */
+  await v92wQ.evaluate(async()=>{const f=__f;f.History.push('New pixels');const c=document.createElement('canvas');c.width=30;c.height=20;const x=c.getContext('2d');x.fillStyle='#ff0000';x.fillRect(0,0,30,20);
+    const bl=await new Promise(r=>c.toBlob(r,'image/png')),a=f.Img.adopt(await f.Img.load(new File([bl],'red.png',{type:'image/png'})));
+    for(const p of f.App.pages){const o=p.objs.find(x=>x.type==='image');o.asset=a;f.objsChanged(p);}});
+  const v92wNp=v92wRead((await v92wBuild(v92wQ,'v92w-a4.pdf')).f);
+  ok('W1: a picture whose pixels were replaced still writes the new pixels (not the original stream)',v92wNp.every((r,i)=>v92wUniq(r).length===1&&r.imgs[0].sha!==v92wSrc[i].imgs[0].sha),v92wNp.map(r=>r.imgs));
+  /* undo back to the start: the pictures are in place, as before */
+  await v92wQ.evaluate(()=>{const f=__f;while(f.App.pages.some(p=>p.hid?.length)&&f.History.undo.length) f.History.undoNow();});
+  const v92wUn=v92wRead((await v92wBuild(v92wQ,'v92w-a5.pdf')).f);
+  ok('W1: undone back to the start, the pictures are the original streams in place',v92wSame(v92wUn[0],v92wSrc[0])&&v92wSame(v92wUn[1],v92wSrc[1])&&v92wUn[0].bbox.every((v,k)=>Math.abs(v-v92wSrc[0].bbox[k])<=1.5),[v92wUn.map(r=>[r.imgs,r.bbox]),v92wSrc.map(r=>r.bbox)]);
+  await v92wQ.close();
+  /* W2: a page with a photo, a font and a field, duplicated three times */
+  const v92wB=await v92wOpen(v92wFiles[1],1);
+  const v92wOne=await v92wBuild(v92wB,'v92w-b1.pdf'),v92wR1=v92wRead(v92wOne.f);
+  await v92wB.evaluate(()=>{const f=__f,p=f.App.pages[0];for(let k=0;k<3;k++) f.Pages.duplicate([p]);});
+  await v92wB.waitForFunction(()=>__f.App.pages.length===4);
+  const v92wFour=await v92wBuild(v92wB,'v92w-b4.pdf'),v92wR4=v92wRead(v92wFour.f);
+  const v92wOg=new Set(v92wR4.flatMap(r=>r.imgs.map(i=>i.og.join(' '))));
+  ok('W2: a page with a photo duplicated three times downloads as one photo: one image object, a file at about the size of one copy',v92wR4.length===4&&v92wOg.size===1&&v92wR4.every(r=>v92wUniq(r).length===1&&r.imgs[0].sha===v92wR1[0].imgs[0].sha)&&v92wFour.size<v92wOne.size+30000,[v92wOg.size,v92wOne.size,v92wFour.size]);
+  const v92wMean=r=>r.thumb.reduce((s,x)=>s+x,0)/r.thumb.length;
+  ok('W2: the four pages show the same in pdfium (picture and text)',v92wR4.every(r=>/Copy me/.test(r.text)&&JSON.stringify(r.bbox)===JSON.stringify(v92wR4[0].bbox)&&Math.abs(v92wMean(r)-v92wMean(v92wR4[0]))<0.5),v92wR4.map(r=>[r.bbox,v92wMean(r),r.text]));
+  const v92wAg=v92wR4.flatMap(r=>r.annots.map(a=>a[1].join(' ')));
+  ok('W2: each copy keeps its own field widget (four widgets, four objects)',v92wR4.every(r=>r.annots.length===1&&r.annots[0][0]==='/Widget')&&new Set(v92wAg).size===4,v92wR4.map(r=>r.annots));
+  await v92wB.evaluate(()=>{const f=__f,p=f.App.pages[1];f.History.push('Comment');p.objs.push({id:'v92wn',type:'note',color:'#f5d547',x:500,y:100,w:20,h:20,rot:0,ann:{by:'T',at:1,txt:'copy two'}});f.objsChanged(p);});
+  const v92wC=v92wRead((await v92wBuild(v92wB,'v92w-b5.pdf')).f);
+  ok('W2: a comment on one copy stays on that copy',v92wC.map(r=>r.annots.filter(a=>a[0]==='/Text').length).join()==='0,1,0,0'&&new Set(v92wC.flatMap(r=>r.imgs.map(i=>i.og.join(' ')))).size===1,v92wC.map(r=>r.annots));
+  /* a redaction on one copy takes its picture out; the others keep theirs */
+  await v92wB.evaluate(()=>{const f=__f;f.History.push('Mark');const p=f.App.pages[2];p.objs.push({id:'v92wr',type:'redact',x:60,y:100,w:300,h:240,rot:0});f.objsChanged(p);f.Redact.apply();});
+  await v92wB.waitForSelector('.dlg footer .btn.danger');await v92wB.click('.dlg footer .btn.danger');
+  await v92wB.waitForFunction(()=>__f.App.pages[2].objs.some(o=>o.type==='redbox'),null,{timeout:30000});await v92wB.waitForTimeout(500);
+  const v92wRd2=v92wRead(await v92wSave(v92wB,'v92w-b6.pdf'));
+  ok('W2: a redaction on one copy leaves the other copies’ picture whole (still one stored picture, drawn on three pages; the marked copy draws none)',v92wRd2.map(r=>v92wUniq(r).length).join()==='1,1,0,1'&&v92wRd2[0].imgs[0].sha===v92wR1[0].imgs[0].sha&&v92wRd2[1].bbox[0]===v92wR1[0].bbox[0]&&v92wRd2[1].bbox[3]===v92wR1[0].bbox[3]&&JSON.stringify(v92wRd2[3].bbox)===JSON.stringify(v92wR1[0].bbox),v92wRd2.map(r=>[r.imgs.length,r.bbox]));
+  await v92wB.close();
+  /* W3: 1,600 plain pages, one turned */
+  const v92wL=await v92wOpen(v92wFiles[3],1600);
+  await v92wL.evaluate(()=>__f.Pages.rotate([__f.App.pages[799]],90));
+  const v92wLb=await v92wBuild(v92wL,'v92w-d1.pdf'),v92wLr=v92wRead(v92wLb.f,'0,799,1599');
+  ok('W3: 1,600 plain pages with one turned are saved in under 20 s, and the build waits for the browser (a timer) at most every 60 ms (about 135 timers in all here), not every 4th page (561, which took 30 s on a busy machine)',v92wLb.ms<20000&&v92wLb.nt<300,[v92wLb.ms,v92wLb.nt]);
+  ok('W3: the saved file has all 1,600 pages, the turned one turned, and the text of pages 1, 800 and 1,600',JSON.parse(PYX(['-c','import sys,pikepdf,json;P=pikepdf.open(sys.argv[1]);print(json.dumps([len(P.pages),[i for i,p in enumerate(P.pages) if int(p.get("/Rotate",0))==90]]))',v92wLb.f],{stdio:['ignore','pipe','pipe']}).toString()).join('|')==='1600|799'&&/Page number 1\b/.test(v92wLr[0].text)&&/Page number 800\b/.test(v92wLr[1].text)&&/Page number 1600\b/.test(v92wLr[2].text)&&v92wLr[1].rot===90,[v92wLr.map(r=>[r.text,r.rot])]);
+  await v92wL.close();
+  /* W4: Balanced and a page whose inline image can't be followed */
+  const v92wD=await v92wOpen(v92wFiles[2],1);
+  await v92wD.evaluate(()=>localStorage.setItem('folio:dlPreset','"balanced"'));
+  const v92wDs=v92wRead(v92wFiles[2]),v92wDo=v92wRead(await v92wSave(v92wD,'v92w-c1.pdf'));
+  await v92wD.evaluate(()=>localStorage.removeItem('folio:dlPreset'));
+  const v92wDiff=v92wDs[0].thumb.reduce((s,x,k)=>s+Math.abs(x-v92wDo[0].thumb[k]),0)/v92wDs[0].thumb.length;
+  ok('W4: Balanced leaves the picture of a page whose inline image end can’t be confirmed as it is (800 by 800, the same bytes), and the download renders as the source does',v92wUniq(v92wDo[0]).length===1&&v92wDo[0].imgs[0].sha===v92wDs[0].imgs[0].sha&&v92wDo[0].imgs[0].w===800&&v92wDiff<4,[v92wDo[0].imgs,v92wDiff]);
+  await v92wD.close();
+  }
   /* ----- Stage 7 part 6a: password protection; deleting all data (user request) ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p60=await b.newPage({viewport:{width:1500,height:900}});p60.on('pageerror',e=>errs.push(e.message));
@@ -11106,6 +11322,84 @@ print(json.dumps(o))
   const af60=await e60(async()=>({docs:(await __f.Lib.list()).length,author:__f.Prefs.get('author',''),ocr:await __f.OcrData.has('eng'),keys:Object.keys(localStorage).filter(k=>k.startsWith('folio:')),toast:''}));af60.toast=tw60||(await e60(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | ')));
   ok('Delete all data (user request): Settings closes, the dialog says what goes, and only the sentence typed exactly (capitals count) deletes every document, setting and language, starting afresh',
     wp60.dis&&!wp60.set&&/1 document/.test(wp60.text)&&/English language data/.test(wp60.text)&&wp60b&&!wp60c&&af60.docs===0&&af60.author===''&&!af60.ocr&&!af60.keys.includes('folio:author')&&/was deleted/.test(af60.toast),[wp60,wp60b,wp60c,af60]);
+  /* ----- v1.9.1 wave 2, group R: redaction (Arabic words whole and on their own line, vertical text, grazed neighbours, grazed fields, a scan's pixel size) ----- */
+  {
+  const v92rD=fs.mkdtempSync(path.join(os.tmpdir(),'v191-w2r-fx-')),v92rPy=path.join(__dirname,'mkredact2.py'),v92rPL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
+  PYX([v92rPy,'make',v92rD],{stdio:['ignore','pipe','pipe']});
+  const v92rI=JSON.parse(fs.readFileSync(path.join(v92rD,'v92r.json'),'utf8'));
+  const v92rChk=(f,spec)=>JSON.parse(PYX([v92rPy,'check',f,JSON.stringify(spec||{})],{stdio:['ignore','pipe','pipe']}).toString());
+  const v92rOpen=async(name,n)=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:v92rPL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    const [c]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+    await c.setFiles(path.join(v92rD,name));await q.waitForFunction(k=>__f.App.pages.length===k,n,{timeout:20000});return q;
+  };
+  /* a mark in view units (y down); ln: [size, x, y] of a point on the baseline of the text it was made from */
+  const v92rMark=(q,i,m)=>q.evaluate(([i,m])=>{const f=__f,p=f.App.pages[i];f.History.push('Mark');const o={id:'v92rm'+Math.random().toString(36).slice(2),type:'redact',x:m.x,y:m.y,w:m.w,h:m.h,rot:0};
+    if(m.ln) o.ln=[[0,m.ln[0],(m.ln[1]-m.x)/m.w,(m.ln[2]-m.y)/m.h]];if(m.txt) o.txt=m.txt;p.objs.push(o);f.objsChanged(p);},[i,m]);
+  const v92rApply=async q=>{
+    await q.evaluate(()=>{__f.Redact.apply();});await q.waitForSelector('.dlg footer .btn.danger');
+    const txt=await q.evaluate(()=>document.querySelector('.dlg').textContent);
+    await q.click('.dlg footer .btn.danger');await q.waitForFunction(()=>!__f.App.pages.some(p=>p.objs.some(o=>o.type==='redact')),null,{timeout:30000});
+    await q.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/^Redacted/.test(t.textContent)),null,{timeout:30000});
+    const toast=await q.evaluate(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
+    return {txt,toast};
+  };
+  const v92rSave=async(q,name)=>{const [d]=await Promise.all([q.waitForEvent('download',{timeout:90000}),q.click('#top [data-act="save"]')]);const f=path.join(v92rD,name);await d.saveAs(f);await q.waitForTimeout(200);return f;};
+  const v92rToks=t=>t.split(/\s+/).filter(Boolean);
+  /* R1: Arabic */
+  {
+    const q=await v92rOpen('v92r-ar.pdf',1),A=v92rI.ar,L1=A.lines[0],T0=v92rChk(path.join(v92rD,'v92r-ar.pdf')).text[0].split(/\r?\n/).map(v92rToks);
+    const base=792-L1.y,sz=A.size,mid=L1.words[2],end=L1.words[4];
+    const mk=(w,a,c)=>({x:w[0]+(w[1]-w[0])*a,w:(w[1]-w[0])*(c-a),y:base-0.95*sz,h:1.5*sz,ln:[sz,w[0]+(w[1]-w[0])*a,base],txt:w[2]});
+    await v92rMark(q,0,mk(mid,0.3,0.7));await v92rMark(q,0,mk(end,0.55,0.95));
+    await v92rApply(q);const f=await v92rSave(q,'v92r-ar-out.pdf'),R=v92rChk(f),T1=R.text[0].split(/\r?\n/).map(v92rToks);
+    const want1=[1,3,4].map(i=>T0[0][i]);/* pdfium lists a right-to-left line from its right end: the far-end word is first */
+    ok('Arabic: a mark over part of a word takes the whole word, at the middle and at the far end of the line; the neighbouring words stay',T0[0].length===5&&JSON.stringify(T1[0])===JSON.stringify(want1),[T0[0],T1[0]]);
+    ok('Arabic: the line below a tall mark is untouched (the mark only takes glyphs of its own line)',JSON.stringify(T1[1])===JSON.stringify(T0[1])&&T0[1].length===5,[T0[1],T1[1]]);
+    await q.close();
+  }
+  /* R2: vertical text (Identity-V) */
+  {
+    const q=await v92rOpen('v92r-vert.pdf',2),V=v92rI.v,cx=V.x,top=792-V.top;
+    await v92rMark(q,0,{x:cx-20,w:40,y:top+90,h:20});await v92rMark(q,1,{x:50,w:100,y:200,h:20});
+    await v92rApply(q);const f=await v92rSave(q,'v92r-vert-out.pdf'),R=v92rChk(f,{dark:[[0,cx-20,top+90,cx+20,top+110]]});
+    ok('vertical text: an area mark over the middle of a column takes the whole column out of the file (the page is saved as a picture)',R.text[0].replace(/\s/g,'')==='',R.text[0]);
+    ok('vertical text: the black box is on the page, and a mark elsewhere leaves the column of another page as text',R.dark[0]<40&&R.text[1].replace(/\s/g,'')==='ABCDEFGHIJ',[R.dark,R.text[1]]);
+    await q.close();
+  }
+  /* R3: neighbours of marked glyphs */
+  {
+    const q=await v92rOpen('v92r-kern.pdf',1),K=v92rI.k,x0=K.x0,A=K.adv,y=n=>792-K.y[n]-17,hh=22;
+    await v92rMark(q,0,{x:x0+11.8*2+0.1,w:23.6,y:y(0)-3,h:hh+6});/* C and D, the edges 0.1 pt into B and E */
+    await v92rMark(q,0,{x:x0+A+0,w:4.8,y:y(1)-3,h:hh+6});/* 40% of H */
+    await v92rMark(q,0,{x:x0+2*A-3,w:5.4,y:y(2)-3,h:hh+6});/* 25% of M, 20% of N */
+    await v92rApply(q);const f=await v92rSave(q,'v92r-kern-out.pdf'),T=v92rChk(f).text[0].split(/\r?\n/).map(s=>s.replace(/\s/g,''));
+    ok('marked characters go and both neighbours stay when kerning makes their boxes graze the mark',T[0]==='ABEF',T);
+    ok('a mark over 40% of a glyph takes it; one over a fifth or a quarter of two glyphs takes neither',T[1]==='GIJK'&&T[2]==='LMNOP',T);
+    await q.close();
+  }
+  /* R4: fields */
+  {
+    const q=await v92rOpen('v92r-fields.pdf',1);
+    await v92rMark(q,0,{x:72,w:128,y:102,h:20.6});/* 0.6 pt into the first field */
+    await v92rMark(q,0,{x:100,w:60,y:177,h:10});/* the middle of the second */
+    const r=await v92rApply(q),f=await v92rSave(q,'v92r-fields-out.pdf'),R=v92rChk(f),names=R.fields.map(x=>x[0]);
+    ok('a mark that grazes a field by 0.6 pt keeps it, with its value; a mark over a field removes it',names.includes('first_field')&&!names.includes('second_field')&&R.fields.find(x=>x[0]==='first_field')?.[1]==='Hello',R.fields);
+    ok('the confirmation names the fields that go, and the toast counts them',/This also removes 1 form field: second_field\./.test(r.txt)&&!/first_field/.test(r.txt)&&/Redacted 1 page and 1 form field/.test(r.toast),[r.txt.slice(-120),r.toast]);
+    await q.close();
+  }
+  /* R5: a scan keeps its pixel size */
+  {
+    const q=await v92rOpen('v92r-scan.pdf',2);
+    await v92rMark(q,0,{x:100,w:80,y:100,h:30});await v92rMark(q,1,{x:100,w:80,y:100,h:30});
+    await v92rApply(q);const f=await v92rSave(q,'v92r-scan-out.pdf'),R=v92rChk(f,{dark:[[0,100,100,180,130]]}),a=R.imgs[0][0]||[],c=R.imgs[1][0]||[];
+    ok('a redacted scan is written back at its own pixel size, as a JPEG when it was one, and the marked area is black',R.imgs[0].length===1&&Math.abs(a[0]-2400)<=2&&Math.abs(a[1]-3300)<=2&&a[2]==='/DCTDecode'&&R.dark[0]<30,[R.imgs[0],R.dark]);
+    ok('a flat picture stays Flate and keeps its size',R.imgs[1].length===1&&Math.abs(c[0]-1200)<=2&&Math.abs(c[1]-1650)<=2&&c[2]==='/FlateDecode',R.imgs[1]);
+    await q.close();
+  }
+  }
   /* ----- Stage 7 part 6b: protected PDFs read properly, their protection kept ----- */
   PYX([`-c`,`
 import pikepdf,sys
@@ -11159,6 +11453,65 @@ for n,R,aes,u,o,al,om in [('prot2',2,False,'u1','o1',dict(extract=False),pikepdf
   const pl68=PYX([`-c`,`import pikepdf,sys;q=pikepdf.open(sys.argv[1]);print(q.is_encrypted)`,`${f68}`]).toString().trim();
   ok('a file only limited by its author opens without a password and downloads keep its limits; Protect shows them locked, refuses a wrong permissions password, and after the right one they can be removed',
     c67.nopw==='opened'&&!c67.allow.extract&&!c67.allow.modify_assembly&&!c67.allow.modify_other&&/Quarterly review/.test(c67.text)&&/no copying/.test(lk67.note)&&lk67.res&&lk67.rm&&lk67b.lock&&/isn’t the file’s permissions password/.test(lk67b.toast)&&!lk67c.lock&&!lk67c.rm&&!lk67c.res&&pl68==='False',[c67,lk67,lk67b,lk67c,pl68]);
+  /* ----- v1.9.1 wave 2, group C: the catalog on save (PDF/A claim and XMP, signed files and usage rights, structure keys and page labels) ----- */
+  PYX([path.join(__dirname,'mkv92c.py'),'make',D7]);
+  const v92cPages=[],v92cChk=f=>JSON.parse(PYX([path.join(__dirname,'mkv92c.py'),'check',f]).toString());
+  const v92cOpen=async(file,n)=>{
+    const pp=await b.newPage({viewport:{width:1400,height:900}});v92cPages.push(pp);pp.on('pageerror',e=>errs.push(e.message));
+    await pp.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    await pp.goto('http://127.0.0.1:'+HP+'/index.html');await pp.waitForFunction(()=>window.__f);
+    const [fc]=await Promise.all([pp.waitForEvent('filechooser'),pp.click('#hmain .tile[data-act="open"]')]);
+    await fc.setFiles(path.join(D7,file));await pp.waitForFunction(k=>__f.App.pages.length===k,n);
+    return pp;
+  };
+  const v92cDl=async(pp,name)=>{const pr=pp.waitForEvent('download',{timeout:20000}).then(async d=>{const f=path.join(D7,name);await d.saveAs(f);return f;},()=>null);await pp.keyboard.press('Control+e');return pr;};
+  const v92cNoDl=async pp=>{const pr=pp.waitForEvent('download',{timeout:1500}).then(()=>true,()=>false);return pr;};
+  /* C1: a PDF/A file's download drops the claim and the stale XMP values; a broken XMP goes; a file without XMP gets none */
+  {
+    const pa=await v92cOpen('v92c-pdfa.pdf',2),fa=await v92cDl(pa,'v92c-pdfa-out.pdf'),ra=fa&&v92cChk(fa);
+    const ymd=ra&&(ra.info['/ModDate']||'').replace(/^D:(\d{4})(\d\d)(\d\d).*$/,'$1-$2-$3');
+    ok('C1: a downloaded PDF/A file has no PDF/A claim, its XMP producer and dates agree with Info, its title and OutputIntents stay',!!ra&&!/pdfaid/.test(ra.xmp||'')&&/Folio/.test(ra.xmp)&&!/OldTool/.test(ra.xmp)&&!/2020-01-01/.test(ra.xmp)&&new RegExp('ModifyDate[^>]*>'+ymd+'T').test(ra.xmp)&&ra.xmp.includes('Archive copy')&&ra.intent&&ra.info['/Producer']==='Folio',ra);
+    const pb=await v92cOpen('v92c-badxmp.pdf',2),fb=await v92cDl(pb,'v92c-badxmp-out.pdf'),rb=fb&&v92cChk(fb);
+    ok('C1: an XMP that is not XML is left out of the download',!!rb&&rb.xmp===null,rb);
+    const pn=await v92cOpen('test.pdf',2),fn=await v92cDl(pn,'v92c-noxmp-out.pdf'),rn=fn&&v92cChk(fn);
+    ok('C1: a file without XMP gets none',!!rn&&rn.xmp===null,rn);
+  }
+  /* C2: a signed file asks once; Cancel writes nothing; Download keeps the signature; usage rights always go */
+  {
+    const ps=await v92cOpen('v92c-signed.pdf',2);
+    await ps.waitForSelector('[data-sig]',{timeout:10000}).catch(()=>{});/* the row comes when the signature check is done */
+    const doc0=await ps.evaluate(()=>document.body.innerText);
+    await ps.keyboard.press('Control+e');await ps.waitForSelector('.dlg',{timeout:10000});
+    const dlg1=await ps.evaluate(()=>({t:document.querySelector('.dlg').textContent,btns:[...document.querySelectorAll('.dlg footer button')].map(x=>x.textContent.trim())}));
+    const nod=v92cNoDl(ps);await ps.click('.dlg footer button:has-text("Cancel")');const gotC=await nod;
+    await ps.waitForTimeout(300);
+    const pr=ps.waitForEvent('download',{timeout:20000}).then(async d=>{const f=path.join(D7,'v92c-signed-out.pdf');await d.saveAs(f);return f;},()=>null);
+    await ps.keyboard.press('Control+e');await ps.waitForSelector('.dlg',{timeout:10000});await ps.click('.dlg footer button:has-text("Download")');
+    const f2=await pr,r2=f2&&v92cChk(f2);
+    const f3p=ps.waitForEvent('download',{timeout:20000}).then(async d=>{const f=path.join(D7,'v92c-signed-out2.pdf');await d.saveAs(f);return f;},()=>null);
+    await ps.keyboard.press('Control+e');await ps.waitForTimeout(500);const dlg3=await ps.evaluate(()=>!!document.querySelector('.dlg'));const f3=await f3p;
+    ok('C2: a signed file asks before the first download (title, text, Cancel and Download), Cancel writes nothing, Download keeps the signature and its value, and the next download asks no more',
+      /This PDF is digitally signed/.test(dlg1.t)&&/can’t stay valid/.test(dlg1.t)&&dlg1.btns.join()==='Cancel,Download'&&gotC===false&&!!r2&&r2.sig.join()==='true'&&r2.perms&&r2.perms.includes('/DocMDP')&&!dlg3&&!!f3,[dlg1,gotC,r2,dlg3,f3]);
+    ok('C2: Document info says the file is digitally signed',/Digital signature/.test(doc0)&&/not valid in changed copies/.test(doc0),doc0);
+    const pu=await v92cOpen('v92c-ur3.pdf',2);
+    await pu.waitForFunction(()=>__f.App.sources.get(__f.App.primary)?.signed!=null,null,{timeout:10000}).catch(()=>{});/* the check has settled (the row would be added in the same turn): only then is its absence an answer */
+    await pu.waitForTimeout(200);
+    const docU=await pu.evaluate(()=>document.body.innerText);
+    const fu=await v92cDl(pu,'v92c-ur3-out.pdf'),dlgU=await pu.evaluate(()=>!!document.querySelector('.dlg')),ru=fu&&v92cChk(fu);
+    ok('C2: a file with only Reader usage rights downloads without asking, and the download has no UR3 (no Perms left); Document info has no signature row',!!ru&&ru.perms===null&&!dlgU&&!/Digital signature/.test(docU),[ru,dlgU,docU]);
+  }
+  /* C3: with pages deleted the structure tree's traces go and the page labels follow the saved order; an edit that keeps every page keeps the tree */
+  {
+    const pt=await v92cOpen('v92c-struct.pdf',6);
+    await pt.evaluate(()=>__f.Pages.remove([__f.App.pages[2]]));await pt.waitForFunction(()=>__f.App.pages.length===5);
+    const ft=await v92cDl(pt,'v92c-struct-out.pdf'),rt=ft&&v92cChk(ft);
+    ok('C3: after a page is deleted from a tagged file no StructParent, StructParents, MarkInfo or tree is left, and the labels read i, ii, 2, 3, 4',!!rt&&!rt.struct&&!rt.mark&&rt.sps===0&&rt.sp===0&&JSON.stringify(rt.labels)==='["i","ii","2","3","4"]',rt);
+    const pk=await v92cOpen('v92c-struct.pdf',6);
+    await pk.evaluate(()=>__f.Pages.rotate([__f.App.pages[0]],90));
+    const fk=await v92cDl(pk,'v92c-struct-out2.pdf'),rk=fk&&v92cChk(fk);
+    ok('C3: an edit that keeps every page keeps the structure tree, its keys and the labels',!!rk&&rk.struct&&rk.mark&&rk.sps===6&&rk.sp===1&&JSON.stringify(rk.labels)==='["i","ii","1","2","3","4"]',rk);
+  }
+  for(const q of v92cPages) await q.close().catch(()=>{});
   /* ----- v1.8.0 Download options (step 1b): the writer's stages, Out.make, the split button with an action main, Ctrl+Shift+E, the help row, the tab menu ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const dop1=await b.newPage({viewport:{width:1400,height:900}});dop1.on('pageerror',e=>errs.push(e.message));
@@ -11259,6 +11612,250 @@ for n,R,aes,u,o,al,om in [('prot2',2,False,'u1','o1',dict(extract=False),pikepdf
   });
   ok('a Download PDF main that disables while it has the focus passes the focus to Print, not to its own arrow',dopFoc.was==='download'&&dopFoc.main&&dopFoc.arrow&&dopFoc.at==='print'&&dopFoc.seen.join()==='print',dopFoc);
   await dop1.close();
+  /* ----- v1.9.1 wave 2, group F: Find over a long document (F1 the 10,000-hit cap, the memory, stopping; F2 the current page first, progress, vertical text) ----- */
+  {
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  const v92fMk=String.raw`import sys,pikepdf
+from pikepdf import Dictionary,Name,Stream
+def make(out,n,body):
+    P=pikepdf.Pdf.new()
+    font=P.make_indirect(Dictionary(Type=Name.Font,Subtype=Name.Type1,BaseFont=Name.Helvetica,Encoding=Name.WinAnsiEncoding))
+    for i in range(n):
+        pg=P.add_blank_page(page_size=(612,792))
+        pg.Contents=P.make_indirect(Stream(P,body(i).encode('latin-1')));pg.Resources=Dictionary(Font=Dictionary(F1=font))
+    P.save(out)
+# 600 pages, the word on each of 30 lines
+make(sys.argv[1],600,lambda i:''.join('BT /F1 12 Tf 72 %d Td (zebra %d-%d) Tj ET\n'%(740-22*k,i,k) for k in range(30)))
+# 300 pages with the word on pages 5 and 250 only
+make(sys.argv[2],300,lambda i:'BT /F1 14 Tf 72 700 Td (%s) Tj ET\n'%('needle here' if i in (4,249) else 'plain text page %d'%i)+''.join('BT /F1 10 Tf 72 %d Td (filler line %d about nothing much) Tj ET\n'%(660-14*k,k) for k in range(40)))
+`;
+  const v92fBig=path.join(D7,'v92f-big.pdf'),v92fLong=path.join(D7,'v92f-long.pdf');
+  PYX(['-c',v92fMk,v92fBig,v92fLong],{stdio:['ignore','pipe','pipe']});
+  const v92fOpen=async(file,n)=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});
+    q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    const [fcq]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+    await fcq.setFiles(file);await q.waitForFunction(k=>__f.App.pages.length===k,n,{timeout:60000});
+    await q.waitForTimeout(500);
+    return q;
+  };
+  /* F1: 18,000 hits are more than the cap */
+  const v92fA=await v92fOpen(v92fBig,600);
+  await v92fA.evaluate(()=>{const F=__f.Find;F.open();F.inp.value='zebra';F.run();});
+  await v92fA.waitForFunction(()=>!__f.Find.busy&&__f.Find.hits.length>0,null,{timeout:300000});
+  const v92fS=await v92fA.evaluate(()=>{const F=__f.Find;return {n:F.hits.length,txt:F.count.textContent,pages:F.pages.size,tm:__f.TextModel.cache.size,heap:Math.round((performance.memory?.usedJSHeapSize||0)/1048576),mark:F.markBtn.hidden};});
+  console.log('v92f: heap MB after the search',v92fS.heap,'pages kept',v92fS.pages,'models',v92fS.tm);
+  ok('F1: a search with more than 10,000 hits stops at 10,000: the status reads "10,000+ found" and the list holds 10,000',v92fS.n===10000&&v92fS.txt==='10,000+ found',v92fS);
+  ok('F1: Find keeps the text of at most 200 pages, and drops the models it loaded with them',v92fS.pages<=200&&v92fS.tm<=260,v92fS);
+  if(CHROMIUM) ok('F1: the JS heap after the search stays under 150 MB',v92fS.heap>0&&v92fS.heap<150,v92fS);
+  else if(!skips.includes('Find over a long document: the JS heap (performance.memory is Chromium only)')) skips.push('Find over a long document: the JS heap (performance.memory is Chromium only)');
+  const v92fE=await v92fA.evaluate(async()=>{const F=__f.Find,c0=F.cur;F.go(1);await new Promise(r=>setTimeout(r,500));const h=F.hits[F.cur],pg=document.querySelector('.ly-find polygon.cur');
+    return {c0,c1:F.cur,txt:F.count.textContent,poly:pg?.getAttribute('points'),q:h.quads[0]};});
+  ok('F1: Enter goes to the next hit and paints it where the word is',v92fE.c1===v92fE.c0+1&&!!v92fE.poly&&v92fE.poly.split(/[ ,]/).map(Number).includes(Math.min(...[0,2,4,6].map(i=>v92fE.q[i])))&&v92fE.txt==='10,000+ found',v92fE);
+  /* a new word typed while it runs stops the old search at once; closing the bar stops it too */
+  const v92fT=await v92fA.evaluate(async()=>{
+    const F=__f.Find,w=ms=>new Promise(r=>setTimeout(r,ms));
+    F.inp.value='zebra';F.run();
+    while(F.hits.length<30) await w(5);
+    F.inp.value='qqqnone';F.inp.dispatchEvent(new Event('input'));
+    const n0=F.hits.length;await w(120);const n1=F.hits.length;
+    await w(400);const t0=performance.now();while(F.busy&&performance.now()-t0<120000) await w(100);
+    const r1={n0,n1,end:F.hits.length,busy:F.busy,txt:F.count.textContent};
+    F.inp.value='zebra';F.run();
+    while(F.hits.length<30) await w(5);
+    F.close();const m0=F.hits.length;await w(400);
+    return {...r1,m0,m1:F.hits.length,busy2:F.busy};});
+  ok('F1: typing a new word while a search runs stops the old one (its hits stop growing at once and never show)',v92fT.n1===v92fT.n0&&v92fT.end===0&&!v92fT.busy&&v92fT.txt==='No results',v92fT);
+  ok('F1: closing the bar stops a running search',v92fT.m0===0&&v92fT.m1===0&&!v92fT.busy2,v92fT);
+  await v92fA.close();
+  /* F2 */
+  const v92fL=await v92fOpen(v92fLong,300);
+  await v92fL.evaluate(async()=>{__f.goToPage(249);await new Promise(r=>setTimeout(r,600));});
+  const v92fR=await v92fL.evaluate(async()=>{
+    const F=__f.Find,w=ms=>new Promise(r=>setTimeout(r,ms)),cur0=__f.App.cur,calls={n:0},first={},seen=[];
+    const ph=F.pageHits,sh=F.show;
+    F.pageHits=async function(...a){calls.n++;await w(8);return ph.apply(this,a);};/* slowed so the 300 ms progress tick is reached on a fast machine */
+    F.show=function(...a){if(!first.at){first.at=calls.n;first.busy=F.busy;first.pg=__f.App.pages.indexOf(F.hits[F.cur]?.p);}return sh.apply(this,a);};
+    F.open();F.inp.value='needle';F.run();
+    const t0=performance.now();
+    while(F.busy){seen.push(F.count.textContent);await w(40);if(performance.now()-t0>120000) break;}
+    F.pageHits=ph;F.show=sh;
+    const pgs=F.hits.map(x=>__f.App.pages.indexOf(x.p)),c0=F.cur,fin=F.count.textContent;
+    F.go(1);const c1=F.cur,p1=__f.App.pages.indexOf(F.hits[F.cur].p);
+    return {cur0,first,pgs,c0,fin,c1,p1,prog:seen.filter(x=>/of 300/.test(x)).length,sample:seen.slice(0,3)};});
+  ok('F2: the search starts at the page in view: the first hit (page 250) shows after a few pages searched, with the search still running',v92fR.cur0===249&&v92fR.first.pg===249&&v92fR.first.at<=5&&v92fR.first.busy===true,v92fR);
+  ok('F2: hits are in document order (pages 5 and 250), the current one is page 250, and Enter wraps to page 5',JSON.stringify(v92fR.pgs)==='[4,249]'&&v92fR.c0===1&&v92fR.c1===0&&v92fR.p1===4&&v92fR.fin==='2 of 2',v92fR);
+  ok('F2: the status shows how many pages are searched while it runs',v92fR.prog>0,v92fR);
+  /* vertical text the text model left out */
+  const v92fV=await v92fL.evaluate(async()=>{
+    const F=__f.Find,m=await __f.TextModel.get(__f.App.pages[0]);m.vert=true;
+    F.inp.value='zzzqqq';await F.run();
+    const a=F.count.textContent;m.vert=false;
+    F.inp.value='zzzqqx';await F.run();
+    return {a,b:F.count.textContent};});
+  ok('F2: with no hit and a page with vertical text left out, the status says so; without that flag it reads No results',v92fV.a==='No results (vertical text isn\'t searched)'&&v92fV.b==='No results',v92fV);
+  await v92fL.close();
+  }
+  /* ----- v1.9.1 fix round 1, group F: Find (F1 Enter during a run, F2 a capped rerun, F3 the models other code uses, F4 Mark without reloading, F5 exactly the cap, F6 page count separators) ----- */
+  {
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  const v93fMk=String.raw`import sys,pikepdf
+from pikepdf import Dictionary,Name,Stream
+def make(out,n,body):
+    P=pikepdf.Pdf.new()
+    font=P.make_indirect(Dictionary(Type=Name.Font,Subtype=Name.Type1,BaseFont=Name.Helvetica,Encoding=Name.WinAnsiEncoding))
+    for i in range(n):
+        pg=P.add_blank_page(page_size=(612,792))
+        pg.Contents=P.make_indirect(Stream(P,body(i).encode('latin-1')));pg.Resources=Dictionary(Font=Dictionary(F1=font))
+    P.save(out)
+# 600 pages, the word on three lines of each; 'kiwi' on page 590 only
+make(sys.argv[1],600,lambda i:''.join('BT /F1 12 Tf 72 %d Td (zebra %d-%d) Tj ET\n'%(700-30*k,i,k) for k in range(3))+('BT /F1 12 Tf 72 300 Td (kiwi alpha beta) Tj ET\n' if i==590 else ''))
+# 1100 pages, one hit each
+make(sys.argv[2],1100,lambda i:'BT /F1 14 Tf 72 700 Td (zebra %d) Tj ET\n'%i)
+`;
+  const v93fBig=path.join(D7,'v93f-big.pdf'),v93fLong=path.join(D7,'v93f-long.pdf');
+  PYX(['-c',v93fMk,v93fBig,v93fLong],{stdio:['ignore','pipe','pipe']});
+  const v93fOpen=async(file,n)=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});
+    q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    const [fcq]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+    await fcq.setFiles(file);await q.waitForFunction(k=>__f.App.pages.length===k,n,{timeout:60000});
+    await q.waitForTimeout(500);
+    return q;
+  };
+  const v93fAdd=(q,pi,txt)=>q.evaluate(([pi,txt])=>{const p=__f.App.pages[pi],t={id:'v93f'+Math.random().toString(36).slice(2,7),type:'text',text:txt,font:'sans',size:14,color:'#000000',align:'left',lh:1.2,pad:2,rot:0,auto:true,x:100,y:640,w:100,h:20},L=__f.layoutText(t);t.w=L.W;t.h=L.H;__f.History.push('Add text');p.objs.push(t);__f.objsChanged(p);},[pi,txt]);
+  /* F1 and F6: 1,100 pages, a run slowed to about 8 ms a page; Enter after two hits */
+  const v93fL=await v93fOpen(v93fLong,1100);
+  await v93fL.evaluate(async()=>{__f.goToPage(300);await new Promise(r=>setTimeout(r,800));});/* the run starts at page 301 and wraps, so hits arrive before the current one too */
+  const v93fR=await v93fL.evaluate(async()=>{
+    const F=__f.Find,w=ms=>new Promise(r=>setTimeout(r,ms)),ph=F.pageHits,seen=[];
+    F.pageHits=async function(...a){await w(8);return ph.apply(this,a);};
+    F.open();F.inp.value='zebra';F.run();
+    while(F.hits.length<2) await w(10);
+    F.inp.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+    await w(60);
+    __f.goToPage(50);await w(300);/* the view moves away after Enter: the end of the run must not jump back to the hit */
+    const hit=F.hits[F.cur],cur1=F.cur,app1=__f.App.cur,n1=F.hits.length;
+    let same=true,moved=false;const t0=performance.now();
+    while(F.busy&&performance.now()-t0<120000){seen.push(F.count.textContent);if(F.hits[F.cur]!==hit) same=false;await w(25);}
+    F.pageHits=ph;
+    return {hit:F.hits[F.cur]===hit,same,cur1,n1,end:F.hits.length,app1,app2:__f.App.cur,seen:seen.filter(x=>/of 1,\d{3} pages/.test(x)).length,raw:seen.filter(x=>/pages/.test(x)).slice(0,2)};});
+  ok('F1: Enter during a run keeps its hit while more arrive and at the end, and the end of the run does not scroll the view',v93fR.cur1>=1&&v93fR.same&&v93fR.hit&&v93fR.end>v93fR.n1&&v93fR.app1===50&&v93fR.app2===50,v93fR);
+  ok('F6: the progress says "of 1,100 pages" with a thousands separator',v93fR.seen>0,v93fR);
+  /* F2: a capped list, searched from page 600; edit on the page of the current hit */
+  await v93fL.evaluate(async()=>{__f.Find.close();__f.Find.CAP=5;__f.goToPage(600);await new Promise(r=>setTimeout(r,800));});
+  const v93fC=await v93fL.evaluate(async()=>{
+    const F=__f.Find,w=ms=>new Promise(r=>setTimeout(r,ms)),pi=x=>__f.App.pages.indexOf(x.p);
+    F.open();F.inp.value='zebra';F.run();
+    while(F.busy) await w(20);
+    const pg0=F.hits.map(pi);F.go(1);F.go(1);
+    return {pg0,cur:F.cur,pcur:pi(F.hits[F.cur]),capped:F.capped};});
+  await v93fAdd(v93fL,v93fC.pcur,'qq');
+  await v93fL.waitForFunction(()=>!__f.Find.stale&&!__f.Find.busy,null,{timeout:20000});
+  await v93fL.waitForTimeout(600);
+  const v93fD=await v93fL.evaluate(async()=>{
+    const F=__f.Find,w=ms=>new Promise(r=>setTimeout(r,ms));
+    const t0=performance.now();while((F.stale||F.busy)&&performance.now()-t0<20000) await w(50);
+    const pi=x=>__f.App.pages.indexOf(x.p),pg=F.hits.map(pi),pcur=F.hits[F.cur]?pi(F.hits[F.cur]):-1;F.go(1);
+    return {pg,pcur,next:pi(F.hits[F.cur]),capped:F.capped};});
+  ok('F2: a capped search after an edit on the current hit\'s page starts from that page again (not page 1): its current hit stays, and Enter goes to the next one',v93fD.pg.length===5&&v93fD.pg.includes(v93fC.pcur)&&Math.min(...v93fD.pg)>=600&&v93fD.pcur===v93fC.pcur&&v93fD.next===v93fC.pcur+1&&v93fD.capped,{c:v93fC,d:v93fD});
+  /* F5: exactly as many hits as the cap */
+  const v93fE=await v93fL.evaluate(async()=>{
+    const F=__f.Find,w=ms=>new Promise(r=>setTimeout(r,ms)),out={};
+    __f.setGroup('redact');
+    for(const cap of [1100,1099]){
+      F.CAP=cap;F.inp.value='zebra';await F.run();
+      out[cap]={txt:F.count.textContent,n:F.hits.length,capped:F.capped,markHidden:F.markBtn.hidden};
+    }
+    F.CAP=10000;F.close();__f.setGroup('edit');
+    return out;});
+  ok('F5: the search caps only when a hit beyond the cap exists: exactly 1,100 hits of 1,100 read "1 of 1,100" and show Mark; a cap of 1,099 reads "1,099+ found" and hides it',!/\+/.test(v93fE[1100].txt)&&v93fE[1100].n===1100&&!v93fE[1100].markHidden&&v93fE[1099].txt==='1,099+ found'&&v93fE[1099].markHidden,v93fE);
+  await v93fL.close();
+  /* F3 and F4: 600 pages, three hits each */
+  const v93fB=await v93fOpen(v93fBig,600);
+  const v93fM=await v93fB.evaluate(async()=>{
+    const F=__f.Find,w=ms=>new Promise(r=>setTimeout(r,ms));
+    F.KEEP=20;F.open();F.inp.value='kiwi';await F.run();
+    const p=__f.App.pages[590],loaded=!!__f.TextModel.peek(p);
+    return {loaded,n:F.hits.length};});
+  await v93fAdd(v93fB,590,'qq');/* page 590 has an edit now; the view moves away so only the edit protects its model */
+  const v93fM2=await v93fB.evaluate(async()=>{
+    const F=__f.Find,w=ms=>new Promise(r=>setTimeout(r,ms));
+    __f.goToPage(100);await w(800);
+    const v590=__f.Viewer.views.get(__f.App.pages[590].id);v590.canvas=null;v590.visible=false;/* its rendered view is gone, so only the edit protects its model */
+    F.inp.value='zebra';await F.run();
+    return {p590:!!__f.TextModel.peek(__f.App.pages[590]),p500:!!__f.TextModel.peek(__f.App.pages[500]),pages:F.pages.size,tm:__f.TextModel.cache.size};});
+  ok('F3: Find\'s memory limit leaves the model of a page with an edit alone, and still drops the ones it loaded for itself',v93fM.loaded&&v93fM2.p590&&!v93fM2.p500,{v93fM,v93fM2});
+  /* F4: Mark takes the lines the hits brought and loads no models */
+  const v93fK=await v93fB.evaluate(async()=>{
+    const F=__f.Find;F.KEEP=200;F.inp.value='zebra';await F.run();
+    const n=F.hits.length;
+    await __f.Redact.markHits();
+    const marks=[];for(const p of __f.App.pages) for(const o of p.objs) if(o.type==='redact') marks.push(o);
+    return {n,marks:marks.length,withLn:marks.filter(o=>o.ln?.length===o.q.length).length,tm:__f.TextModel.cache.size,pages:F.pages.size};});
+  ok('F4: Mark for redaction on 1,800 hits marks them all, every one with its line, and leaves about 200 text models loaded (the ones on screen aside), not 600',v93fK.n===1800&&v93fK.marks===1800&&v93fK.withLn===1800&&v93fK.tm<=210,/* the pages on screen keep theirs */v93fK);
+  await v93fB.close();
+  }
+  /* ----- v1.9.1 fix round 2, group F: Find (F1 an edit during an unfinished search keeps the page in view, F2 a model spared at eviction is freed later) ----- */
+  {
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  const v94fMk=String.raw`import sys,pikepdf
+from pikepdf import Dictionary,Name,Stream
+P=pikepdf.Pdf.new()
+font=P.make_indirect(Dictionary(Type=Name.Font,Subtype=Name.Type1,BaseFont=Name.Helvetica,Encoding=Name.WinAnsiEncoding))
+for i in range(int(sys.argv[2])):
+    pg=P.add_blank_page(page_size=(612,792))
+    pg.Contents=P.make_indirect(Stream(P,''.join('BT /F1 12 Tf 72 %d Td (zebra %d-%d) Tj ET\n'%(700-30*k,i,k) for k in range(2)).encode('latin-1')));pg.Resources=Dictionary(Font=Dictionary(F1=font))
+P.save(sys.argv[1])
+`;
+  const v94fPdf=path.join(D7,'v94f-pages.pdf');
+  PYX(['-c',v94fMk,v94fPdf,'400'],{stdio:['ignore','pipe','pipe']});
+  const v94fQ=await b.newPage({viewport:{width:1400,height:900}});
+  v94fQ.on('pageerror',e=>errs.push(e.message));
+  await v94fQ.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+  await v94fQ.goto('http://127.0.0.1:'+HP+'/index.html');await v94fQ.waitForFunction(()=>window.__f);
+  {const [fcq]=await Promise.all([v94fQ.waitForEvent('filechooser'),v94fQ.click('#hmain .tile[data-act="open"]')]);
+  await fcq.setFiles(v94fPdf);await v94fQ.waitForFunction(()=>__f.App.pages.length===400,null,{timeout:60000});}
+  await v94fQ.waitForTimeout(500);
+  /* F1: from page 300, a search slowed to 150 ms a page, a cap of 5; an edit on page 300 before the cap is reached. The order is certain, whatever the machine's load: the edit is made in the evaluate that sees the first hits, and the search of the pages after 301 is held until the quiet rerun has started (run is wrapped to note whether Find had capped by then, and to release the pages) */
+  await v94fQ.evaluate(async()=>{__f.goToPage(300);await new Promise(r=>setTimeout(r,800));});
+  await v94fQ.evaluate(async()=>{
+    const F=__f.Find,w=ms=>new Promise(r=>setTimeout(r,ms)),ph=F.pageHits,run=F.run;
+    const gate=new Promise(r=>{window.__v94fGo=r;});
+    window.__v94fPh=ph;window.__v94fRun=run;window.__v94fCap=null;
+    F.CAP=5;F.pageHits=async function(p,...a){await w(150);if(__f.App.pages.indexOf(p)>301) await gate;return ph.call(this,p,...a);};
+    F.run=function(quiet){const c=this.capped,r=run.call(this,quiet);if(quiet){window.__v94fCap=c;window.__v94fGo();}return r;};
+    F.open();F.inp.value='zebra';F.run();
+    const t0=performance.now();while(F.hits.length<2&&performance.now()-t0<20000) await w(10);
+    const p=__f.App.pages[300],t={id:'v94fq',type:'text',text:'qq',font:'sans',size:14,color:'#000000',align:'left',lh:1.2,pad:2,rot:0,auto:true,x:100,y:640,w:100,h:20},L=__f.layoutText(t);t.w=L.W;t.h=L.H;__f.History.push('Add text');p.objs.push(t);__f.objsChanged(p);
+  });
+  await v94fQ.waitForFunction(()=>window.__v94fCap!==null&&!__f.Find.stale&&!__f.Find.busy,null,{timeout:30000}).catch(()=>{});
+  await v94fQ.waitForTimeout(300);
+  const v94fR=await v94fQ.evaluate(()=>{
+    const F=__f.Find,pi=x=>__f.App.pages.indexOf(x.p);
+    window.__v94fGo();F.pageHits=window.__v94fPh;F.run=window.__v94fRun;F.CAP=10000;
+    return {pg:F.hits.map(pi),cur:F.cur,pcur:F.hits[F.cur]?pi(F.hits[F.cur]):-1,capped:F.capped,cappedAtRerun:window.__v94fCap};});
+  ok('F1: an edit during a search that has not capped yet keeps the page in view\'s hits and the current hit (the rerun starts at the current hit\'s page, not page 1)',v94fR.cappedAtRerun===false&&v94fR.pg.length===5&&v94fR.pg.includes(300)&&Math.min(...v94fR.pg)>=300&&v94fR.pcur===300&&v94fR.capped,v94fR);
+  /* F2: models spared at eviction (pages with an edit) are freed by a later search once the edits are gone */
+  const v94fM=await v94fQ.evaluate(async()=>{
+    const F=__f.Find,w=ms=>new Promise(r=>setTimeout(r,ms));
+    F.close();F.KEEP=20;
+    for(const p of __f.App.pages){p.objs=p.objs.filter(o=>o.type!=='text');}
+    for(let i=10;i<30;i++){const p=__f.App.pages[i],t={id:'v94fx'+i,type:'text',text:'qq',font:'sans',size:14,color:'#000000',align:'left',lh:1.2,pad:2,rot:0,auto:true,x:100,y:640,w:100,h:20},L=__f.layoutText(t);t.w=L.W;t.h=L.H;p.objs.push(t);}
+    __f.goToPage(250);await w(800);
+    F.open();F.inp.value='zebra';await F.run();
+    const tm1=__f.TextModel.cache.size;
+    for(let i=10;i<30;i++){const p=__f.App.pages[i];p.objs=p.objs.filter(o=>o.type!=='text');}
+    await F.run();
+    return {tm1,tm2:__f.TextModel.cache.size,pages:F.pages.size,own:F.own?F.own.size:0};});
+  ok('F2: a model spared at eviction is freed by a later search: the models loaded stay about KEEP plus the pages in view',v94fM.tm1>=30&&v94fM.tm2<=32&&v94fM.own<=60,v94fM);
+  await v94fQ.evaluate(()=>{__f.Find.KEEP=200;__f.Find.close();});
+  await v94fQ.close();
+  }
   /* ----- v1.8.0 Download options (step 2b): the optimizer: presets, largest use, forms and matrices, what is left alone, the taint rule ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const dop2=await b.newPage({viewport:{width:1400,height:900}});dop2.on('pageerror',e=>errs.push(e.message));
@@ -11396,6 +11993,253 @@ for n,R,aes,u,o,al,om in [('prot2',2,False,'u1','o1',dict(extract=False),pikepdf
   const dopR2=dopQ((await dopDl('dop-raw2.pdf')).f);
   ok('unfiltered pictures: a second Balanced pass over the result changes no picture (the same sizes, filters and bytes)',dopOn==='dop-raw.pdf'&&(dopR1.imgs||[]).length===2&&(dopR2.imgs||[]).map(dopK2).sort().join()===(dopR1.imgs||[]).map(dopK2).sort().join(),[dopOn,(dopR1.imgs||[]).map(dopK2),(dopR2.imgs||[]).map(dopK2)]);
   await dop2.close();
+  /* ----- v1.9.1 wave 2, group U: smaller fixes (U1 the fill toast and XFA, U2 vertical text, U3 dir auto, U4 straightening count, U5 sortable cache, U6 thumb focus, U7 many outlines) ----- */
+  {
+    PYX([path.join(__dirname,'mkv92u.py'),D7]);
+    const v92uStub=fs.readFileSync(path.join(D7,'tess-stub.js'),'utf8');
+    const v92uOpen=async(file,o={})=>{
+      const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+      await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+      if(o.ocr){await q.route('**/tesseract.min.js',r=>r.fulfill({body:v92uStub,contentType:'text/javascript'}));
+        await q.route('**/eng.traineddata.gz',r=>r.fulfill({path:path.join(D7,'eng.traineddata.gz'),contentType:'application/gzip',headers:{'Access-Control-Allow-Origin':'*'}}));}
+      await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+      const [fc]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(D7,file));
+      await q.waitForFunction(()=>__f.App.pages.length>0&&!!document.querySelector('#pages .pw canvas'),null,{timeout:60000});
+      return q;
+    };
+    const v92uToasts=q=>q.evaluate(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
+    /* U1: only a field a person can fill counts; an XFA-only form says what it is */
+    const v92uT={},v92uF={};
+    const FILL=/form you can fill in/,XFA=/This is an XFA form: Folio shows only its placeholder page and can.t fill it\./;
+    /* the positive rows wait for their toast (10 s); the negative ones first wait for the field check to finish (it marks the source), then 300 ms */
+    for(const f of ['xfaonly','zerow','signed','hybrid','plainform']){
+      const q=await v92uOpen(f+'.pdf');
+      if(f==='zerow'||f==='signed'){await q.waitForFunction(()=>[...__f.App.sources.values()][0]?.fillable!=null,null,{timeout:10000}).catch(()=>{});await q.waitForTimeout(300);}
+      else await q.waitForFunction(x=>[...document.querySelectorAll('.toast')].some(t=>x.test(t.textContent)),f==='xfaonly'?XFA:FILL,{timeout:10000}).catch(()=>{});
+      v92uT[f]=await v92uToasts(q);v92uF[f]=await q.evaluate(()=>[...__f.App.sources.values()][0]?.fillable);await q.close();
+    }
+    ok('U1: an XFA-only form opens with the XFA notice and no fill toast',XFA.test(v92uT.xfaonly)&&!FILL.test(v92uT.xfaonly),v92uT.xfaonly);
+    ok('U1: a widget with a zero-size rectangle does not make the fill toast',v92uF.zerow===false&&!FILL.test(v92uT.zerow)&&!XFA.test(v92uT.zerow),[v92uF.zerow,v92uT.zerow]);
+    ok('U1: a read-only signature field that is signed does not make the fill toast',v92uF.signed===false&&!FILL.test(v92uT.signed),[v92uF.signed,v92uT.signed]);
+    ok('U1: a hybrid form (fields and XFA) and a plain form get the fill toast, and no XFA notice',FILL.test(v92uT.hybrid)&&!XFA.test(v92uT.hybrid)&&FILL.test(v92uT.plainform)&&!XFA.test(v92uT.plainform),[v92uT.hybrid,v92uT.plainform]);
+
+    /* U2: vertical text says what it can't do, and the page's model records it */
+    {
+      const q=await v92uOpen('vert.pdf');await q.waitForTimeout(500);
+      await q.click('#desk',{position:{x:5,y:5}});await q.keyboard.press('Control+0');await q.waitForTimeout(500);
+      const m=await q.evaluate(async()=>{const p=__f.App.pages[0],t=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,v=t.vbox?.[0];
+        return {vert:t.vert,n:t.vbox?.length,lines:t.lines.map(l=>l.text),pt:[r.left+400*z,r.top+150*z],hz:t.lines[0]?[r.left+(t.lines[0].ux0+10)*z,r.top+(t.lines[0].uy-4)*z]:null,box:v};});
+      ok('U2: the page model records vertical text left out (vert and vbox) and keeps the horizontal line',m.vert===true&&m.n===1&&m.lines.length===1&&/Horizontal/.test(m.lines[0]),m);
+      const clear=()=>q.evaluate(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());__fF.noTextHinted?.clear?.();});
+      const press=async()=>{await q.mouse.move(...m.pt);await q.mouse.down();await q.mouse.move(m.pt[0]+6,m.pt[1]+30,{steps:4});await q.mouse.up();await q.waitForTimeout(250);};
+      await q.evaluate(()=>__f.setGroup('edit'));await q.waitForTimeout(150);
+      await pickTool(q,'edittext');await clear();await press();
+      const t1=await v92uToasts(q);
+      ok('U2: Edit text over vertical text says it can’t be edited',/Vertical text can.t be edited\./.test(t1),t1);
+      const tm={};
+      for(const id of ['highlight','underline','strike','redtext']){
+        await q.evaluate(g=>__f.setGroup(g),id==='redtext'?'redact':'comment');await q.waitForTimeout(150);await pickTool(q,id);
+        await clear();await press();tm[id]=await v92uToasts(q);
+      }
+      const bad=Object.entries(tm).filter(([k,v])=>!({highlight:/Vertical text is highlighted as an area\./,underline:/Vertical text can.t be underlined\./,strike:/Vertical text can.t be struck through\./,redtext:/Vertical text is marked as an area\./})[k].test(v));
+      ok('U2: Highlight, Underline, Strikethrough and Mark text over vertical text say so (round 1 T2: the toasts fit each tool)',bad.length===0,tm);
+      await q.close();
+    }
+
+    /* U3: the editor's box follows the text's own direction */
+    {
+      const q=await v92uOpen('test.pdf');await q.waitForTimeout(500);
+      await q.click('#desk',{position:{x:5,y:5}});await q.keyboard.press('Control+0');await q.waitForTimeout(500);
+      await q.evaluate(()=>__f.setGroup('edit'));await q.waitForTimeout(150);await pickTool(q,'edittext');
+      const L=await q.evaluate(async()=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines[0];return [r.left+(l.ux0+(l.ux1-l.ux0)/2)*z,r.top+(l.uy-0.3*l.size)*z];});
+      await q.mouse.click(...L);await q.waitForSelector('textarea.tx-edit',{timeout:5000}).catch(()=>{});
+      const d=await q.evaluate(()=>document.querySelector('textarea.tx-edit')?.getAttribute('dir'));
+      ok('U3: the text editor’s textarea has dir="auto"',d==='auto',d);
+      await q.close();
+    }
+
+    /* U4: straightening counts its pages */
+    {
+      const q=await v92uOpen('pages.pdf',{ocr:true});
+      await q.evaluate(async()=>{const f=__f,bl=await (await fetch('scan.png')).blob(),a=f.Img.adopt(await f.Img.load(new File([bl],'scan.png',{type:'image/png'})));
+        for(let k=0;k<3;k++){f.Pages.begin('Add a page');const p=f.blankPage(612,792);p.objs.push({id:'v92uim'+k,type:'image',asset:a,x:0,y:0,w:612,h:792,rot:0});f.App.pages.splice(k,0,p);f.Pages.done(p.id);}
+        window.__v92uN=[];const n0=__fF.OcrRun.note;__fF.OcrRun.note=function(s,...r){window.__v92uN.push(String(s));return n0.call(this,s,...r);};});
+      await q.waitForTimeout(300);
+      await q.evaluate(()=>__fF.OcrRun.go([0,1,2].map(i=>__f.App.pages[i]),'eng',{all:false,straight:true}));
+      const notes=await q.evaluate(()=>window.__v92uN);
+      ok('U4: the straightening step says which page it is on',[1,2,3].every(k=>notes.includes(`Straightening page ${k} of 3…`)),notes);
+      await q.close();
+    }
+
+    /* U5: the grid's drag reads the cards' rectangles once, not on every move; the drop lands where it did */
+    {
+      const q=await v92uOpen('big2000.pdf');await q.waitForTimeout(500);
+      await q.evaluate(()=>__f.setGroup('organize'));await q.waitForTimeout(1500);
+      const c0=await q.evaluate(()=>{const r=document.querySelectorAll('#org .og-card')[0].getBoundingClientRect(),r5=document.querySelectorAll('#org .og-card')[7].getBoundingClientRect();return {a:[r.left+r.width/2,r.top+r.height/2],t:[r5.left+r5.width*0.25,r5.top+r5.height/2],n:document.querySelectorAll('#org .og-card').length};});
+      await q.evaluate(()=>{window.__v92uG=0;window.__v92uLT=[];const g0=Element.prototype.getBoundingClientRect;Element.prototype.getBoundingClientRect=function(){window.__v92uG++;return g0.call(this);};
+        try{new PerformanceObserver(l=>{for(const e of l.getEntries()) window.__v92uLT.push(e.duration);}).observe({entryTypes:['longtask']});}catch(e){}});
+      await q.mouse.move(...c0.a);await q.mouse.down();
+      await q.mouse.move(c0.a[0]+30,c0.a[1]+10,{steps:3});
+      await q.evaluate(()=>{window.__v92uG=0;});
+      for(let i=1;i<=40;i++) await q.mouse.move(c0.a[0]+(c0.t[0]-c0.a[0])*i/40,c0.a[1]+(c0.t[1]-c0.a[1])*i/40);
+      const rd=await q.evaluate(()=>({g:window.__v92uG,lt:Math.max(0,...window.__v92uLT)}));
+      await q.mouse.up();await q.waitForTimeout(600);
+      const ord=await q.evaluate(()=>__f.App.pages.slice(0,9).map(p=>p.si+1).join());
+      ok('U5: 40 pointer moves over a 2,000-page grid read few rectangles (the cards are cached, not read on every move)',c0.n>50&&rd.g<400,[c0.n,rd]);
+      ok('U5: the drop lands in the same place (page 1 moved before page 8) and no task over 700 ms ran during the drag',ord==='2,3,4,5,6,7,1,8,9'&&rd.lt<700,[ord,rd]);
+      await q.close();
+    }
+
+    /* U6: a thumb click that doesn't focus the button (Safari) still gives it the focus, without scrolling the sidebar */
+    {
+      const q=await v92uOpen('pages.pdf');await q.waitForTimeout(600);
+      const r=await q.evaluate(()=>{const th=document.querySelectorAll('#thumbs .thumb'),b=th[3],sc=document.querySelector('#tp-pages'),t0=sc.scrollTop;document.activeElement?.blur?.();
+        const f0=HTMLElement.prototype.focus,calls=[];HTMLElement.prototype.focus=function(o){calls.push([this===b,o&&o.preventScroll]);return f0.call(this,o);};
+        b.click();HTMLElement.prototype.focus=f0;return {on:document.activeElement===b,calls};});
+      ok('U6: a click on a sidebar thumb that the browser didn’t focus puts the focus on the thumb, with preventScroll',r.on&&r.calls.some(c=>c[0]&&c[1]===true),r);
+      await q.close();
+    }
+
+    /* U7: 2,000 selected objects: one outline per object where it belongs, and the redraw is quick */
+    {
+      const q=await v92uOpen('test.pdf');await q.waitForTimeout(500);
+      await q.click('#desk',{position:{x:5,y:5}});await q.keyboard.press('Control+0');await q.waitForTimeout(500);
+      await q.evaluate(()=>{const p=__f.App.pages[0];__f.History.push('Add');for(let i=0;i<2000;i++) p.objs.push({id:'v92uo'+i,type:'shape',shape:'rect',fill:'#3366aa',x:20+(i%50)*10,y:20+Math.floor(i/50)*10,w:8,h:8,rot:0});__f.objsChanged(p);});
+      await q.waitForTimeout(800);
+      const raf2=()=>q.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+      const sel=await q.evaluate(async()=>{const p=__f.App.pages[0],t0=performance.now();__f.Sel.set(p.id,p.objs.filter(o=>o.id.startsWith('v92uo')).map(o=>o.id));
+        await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+        const ms=performance.now()-t0,v=__f.Viewer.views.get(p.id),w=v.wrap,z=__f.App.z,os=[...document.querySelectorAll('.so-o')];
+        const chk=[0,777,1999].map(i=>{const o=p.objs.find(x=>x.id==='v92uo'+i),e=os[i];if(!e) return null;const cx=w.offsetLeft+w.offsetWidth/2+(o.x+o.w/2-p.w/2)*z,cy=w.offsetTop+w.offsetHeight/2+(o.y+o.h/2-p.h/2)*z;return [parseFloat(e.style.left)-(cx-o.w*z/2),parseFloat(e.style.top)-(cy-o.h*z/2),parseFloat(e.style.width)-o.w*z];});
+        return {ms,n:os.length,chk};});
+      const ms2=await q.evaluate(async()=>{const p=__f.App.pages[0],t0=performance.now();__f.History.push('Nudge');for(const o of p.objs) if(o.id.startsWith('v92uo')) o.x+=1;__f.objsChanged(p);await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));return performance.now()-t0;});
+      ok('U7: selecting 2,000 objects draws one outline each, placed as deskPt places them',sel.n===2000&&sel.chk.every(c=>c&&c.every(x=>Math.abs(x)<0.01)),sel);
+      ok('U7: selecting 2,000 objects, and a nudge of all of them, each take under 1.5 s',sel.ms<1500&&ms2<1500,[sel.ms,ms2]);
+      await q.close();
+    }
+  }
+
+  /* ----- v1.9.1 fix round 1, group W: the writer (a failed signature check isn't kept, page labels of unlabelled pages, structure keys of pages that join a tagged base, appearances behind an indirect state dictionary, the note's reasons) ----- */
+  {
+    const v93wPy=path.join(__dirname,'mk_r1w.py'),v93wPg=[],v93wRedD=fs.mkdtempSync(path.join(os.tmpdir(),'v191-r1w-fx-'));
+    PYX([v93wPy,'make',D7]);
+    PYX([path.join(__dirname,'mkredact2.py'),'make',v93wRedD],{stdio:['ignore','pipe','pipe']});
+    const v93wI=JSON.parse(fs.readFileSync(path.join(v93wRedD,'v92r.json'),'utf8'));
+    const v93wChk=f=>JSON.parse(PYX([v93wPy,'check',f]).toString());
+    const v93wOpen=async(dir,file,n,block)=>{
+      const q=await b.newPage({viewport:{width:1400,height:900}});v93wPg.push(q);q.on('pageerror',e=>errs.push(e.message));
+      await q.route('**/pdf-lib.min.js',r=>block&&block.on?(block.n=(block.n||0)+1,r.abort()):r.fulfill({path:PL,contentType:'text/javascript'}));
+      await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+      const [c]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+      await c.setFiles(path.join(dir,file));await q.waitForFunction(k=>__f.App.pages.length===k,n,{timeout:20000});return q;
+    };
+    const v93wIns=async(q,file,at)=>{const b64=fs.readFileSync(path.join(D7,file)).toString('base64'),n0=await q.evaluate(()=>__f.App.pages.length);
+      await q.evaluate(async([b64,at])=>{const bin=atob(b64),u=new Uint8Array(bin.length);for(let i=0;i<u.length;i++) u[i]=bin.charCodeAt(i);await __f.Pages.insertFiles([new File([u],'ins.pdf',{type:'application/pdf'})],at<0?__f.App.pages.length:at);},[b64,at]);
+      await q.waitForFunction(n=>__f.App.pages.length>n,n0,{timeout:20000});};
+    /* the document as Out.build writes it (and, with parts, as Split cuts it), as files to read */
+    const v93wBuild=async(q,name,parts)=>{
+      const r=await q.evaluate(async parts=>{
+        const b64=u=>{let s='';for(let i=0;i<u.length;i+=8192) s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(s);};
+        const r=await __f.Out.build(__f.App.pages,'t');if(!r) return null;
+        const o={main:b64(r.bytes),notes:r.notes};
+        if(parts){const fs=await __f.Out.parts(r.bytes,parts);o.parts=fs.map(f=>b64(f.data));}
+        return o;},parts||null);
+      if(!r) return null;
+      const f=path.join(D7,name);fs.writeFileSync(f,Buffer.from(r.main,'base64'));
+      const ps=(r.parts||[]).map((x,i)=>{const g=path.join(D7,name.replace('.pdf','-part'+i+'.pdf'));fs.writeFileSync(g,Buffer.from(x,'base64'));return g;});
+      return {f,ps,notes:r.notes};
+    };
+    /* W1: a failed first check of the signature isn't kept */
+    {
+      const blk={on:true},q=await v93wOpen(D7,'r1w-signed.pdf',2,blk);
+      await q.waitForFunction(()=>__f.App.sources.get(__f.App.primary)?.signed===null,null,{timeout:20000}).catch(()=>{});
+      for(let i=0;i<200&&!(blk.n>=2);i++) await q.waitForTimeout(100);/* both CDN addresses were tried (v1.9.1 fix round 2, P6) */
+      await q.waitForTimeout(100);
+      const s1=await q.evaluate(()=>{const s=__f.App.sources.get(__f.App.primary);return {signed:s.signed??null,row:!!document.querySelector('[data-sig]')};});
+      blk.on=false;
+      await q.keyboard.press('Control+e');
+      const asked=await q.waitForSelector('.dlg',{timeout:10000}).then(()=>q.evaluate(()=>document.querySelector('.dlg').textContent),()=>null);
+      if(asked) await q.click('.dlg footer button:has-text("Cancel")');
+      ok('W1: a signature check that failed (the writer library couldn’t load) is not remembered as “not signed”: after it loads, Download asks the signed-file question',s1.signed===null&&!s1.row&&/This PDF is digitally signed/.test(asked||''),[s1,asked]);
+      await q.close();
+    }
+    /* W2: an unlabelled page goes on with the run before it */
+    {
+      const q=await v93wOpen(D7,'r1w-lab.pdf',5);
+      await q.evaluate(()=>__f.Pages.insertBlank(2));await v93wIns(q,'test.pdf',-1);
+      const r=await v93wBuild(q,'r1w-labels.pdf'),R=r&&v93wChk(r.f);
+      ok('W2: a blank page inserted after “ii” and an unlabelled two-page PDF added at the end read iii, 1, 2, 3, 4, 5 in the saved file',!!R&&JSON.stringify(R.labels)==='["i","ii","iii","1","2","3","4","5"]',R&&R.labels);
+      await q.close();
+    }
+    /* W3: pages that aren't the tagged base's own lose their keys into its tree; Split's parts have none */
+    {
+      const q=await v93wOpen(D7,'r1w-struct.pdf',6);
+      await q.evaluate(()=>__f.Pages.duplicate([__f.App.pages[0]]));await v93wIns(q,'r1w-ins.pdf',-1);
+      const n=await q.evaluate(()=>__f.App.pages.length),r=await v93wBuild(q,'r1w-struct-out.pdf',[[0,3],[4,8]]),R=r&&v93wChk(r.f),P=r&&r.ps.map(v93wChk);
+      const own=R&&R.sps.filter(x=>x!==false).sort((a,c)=>a-c);
+      ok('W3: with a tagged base, its six pages keep their /StructParents, and the duplicate and the two inserted pages (and the inserted link) have none; the tree stays',n===9&&!!R&&R.tree&&R.sps.length===9&&JSON.stringify(own)==='[0,1,2,3,4,5]'&&R.sp.every(x=>x===0),[n,R]);
+      ok('W3: the parts of Split have no /StructParents and no /StructParent',!!P&&P.length===2&&P.every(x=>x.sps.every(y=>y===false)&&x.sp.every(y=>y===0)&&!x.tree),P);
+      await q.close();
+    }
+    /* W4: a check box whose appearances sit behind an indirect state dictionary keeps its own streams on every copy */
+    {
+      const q=await v93wOpen(D7,'r1w-cb.pdf',1);
+      for(let i=0;i<3;i++) await q.evaluate(()=>__f.Pages.duplicate([__f.App.pages[0]]));
+      const r=await v93wBuild(q,'r1w-cb-out.pdf'),R=r&&v93wChk(r.f),ids=R&&R.cb.filter(Boolean).flat().map(x=>x.join(' '));
+      ok('W4: after Save the four copies of a check box have eight different appearance streams (On and Off each)',!!R&&R.cb.length===4&&ids.length===8&&new Set(ids).size===8,R&&R.cb);
+      await q.close();
+    }
+    /* W5: the note names why a page became a picture */
+    {
+      const q=await v93wOpen(v93wRedD,'v92r-vert.pdf',2),V=v93wI.v,cx=V.x,top=792-V.top;
+      await q.evaluate(m=>{const f=__f,p=f.App.pages[0];f.History.push('Mark');p.objs.push({id:'v93wm1',type:'redact',x:m.x,y:m.y,w:m.w,h:m.h,rot:0});f.objsChanged(p);},{x:cx-20,w:40,y:top+90,h:20});
+      await q.evaluate(()=>{__f.Redact.apply();});await q.waitForSelector('.dlg footer .btn.danger');await q.click('.dlg footer .btn.danger');
+      await q.waitForFunction(()=>!__f.App.pages.some(p=>p.objs.some(o=>o.type==='redact')),null,{timeout:30000});
+      await q.evaluate(()=>document.querySelectorAll('.toast').forEach(t=>{t.dataset.v93wOld='1';}));
+      const [,,t]=await Promise.all([q.waitForEvent('download',{timeout:90000}),q.click('#top [data-act="save"]'),
+        q.waitForFunction(()=>{const x=[...document.querySelectorAll('.toast:not([data-v93w-old])')].map(t=>t.textContent);return x.some(t=>/^Saved/.test(t))?x.join(' | '):false;},null,{timeout:90000}).then(h=>h.jsonValue()).catch(()=>'')]);/* the toast is read as it shows (v1.9.1 fix round 2, P7) */
+      ok('W5: a page saved as a picture because of a redaction says so, not “edited PDF images”',/a redacted page was saved as a picture/.test(t)&&!/edited PDF images/.test(t),t);
+      await q.close();
+    }
+    for(const q of v93wPg) await q.close().catch(()=>{});
+    fs.rmSync(v93wRedD,{recursive:true,force:true,maxRetries:5,retryDelay:200});
+  }
+  /* ----- v1.9.1 fix round 4, group W: the writer (a WinAnsi or MacRoman font without ToUnicode is read: dots, digits and Latin text in it are not the marked word) ----- */
+  {
+  const v96wD=fs.mkdtempSync(path.join(os.tmpdir(),'v191-r4w-fx-')),v96wPy=path.join(__dirname,'mk_r4w.py'),v96wChk=path.join(__dirname,'mk_r3r.py'),v96wPL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
+  PYX([v96wPy,'make',v96wD],{stdio:['ignore','pipe','pipe']});
+  const v96wI=JSON.parse(fs.readFileSync(path.join(v96wD,'r4w.json'),'utf8'));
+  /* pdfium gives the base letters in logical order, and splits words where it likes: compare the letters joined */
+  const v96wLg=w=>[...w].reverse().join('').normalize('NFKC').replace(/[\s\u0640]/g,''),v96wJ=t=>t.normalize('NFKC').replace(/[\s\u0640]/g,'');
+  /* open the file, Find the name, mark it, apply, download */
+  const v96wRun=async V=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:v96wPL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    const [c]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+    await c.setFiles(path.join(v96wD,V.file));await q.waitForFunction(()=>__f.App.pages.length===1,null,{timeout:20000});
+    const n=await q.evaluate(async t=>{const f=__f,F=f.Find;F.open();F.inp.value=t;await F.run();const n=F.hits.length;f.History.push('Mark for redaction');await f.Redact.markHits();F.close();return n;},V.T);
+    await q.evaluate(()=>{__f.Redact.apply();});await q.waitForSelector('.dlg footer .btn.danger');
+    await q.click('.dlg footer .btn.danger');await q.waitForFunction(()=>!__f.App.pages.some(p=>p.objs.some(o=>o.type==='redact')),null,{timeout:30000});
+    await q.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/^Redacted/.test(t.textContent)),null,{timeout:30000});
+    const [d]=await Promise.all([q.waitForEvent('download',{timeout:90000}),q.click('#top [data-act="save"]')]);const f=path.join(v96wD,'out-'+V.file);await d.saveAs(f);await q.waitForTimeout(500);
+    const pic=await q.evaluate(()=>[...document.querySelectorAll('.toast')].some(t=>/saved as a picture/.test(t.textContent)));
+    await q.close();
+    const t=JSON.parse(PYX([v96wChk,'check',f,'{}'],{stdio:['ignore','pipe','pipe']}).toString()).text[0],J=v96wJ(t),T=v96wLg(V.words[0].vis);
+    return {n,pic,t,dots:(t.match(/\./g)||[]).length,gone:[...T].every(c=>!J.includes(c)),kept:V.words.slice(1).every(w=>J.includes(v96wLg(w.vis)))};
+  };
+  for(const [key,enc] of [['a','WinAnsi'],['c','MacRoman']]){
+    const r=await v96wRun(v96wI[key]);
+    ok('W1 (a name typed over dots in a '+enc+' font without ToUnicode): the name goes, the page is saved in place (not a picture), and the labels and the dots outside the name stay',
+      r.n===1&&!r.pic&&r.gone&&r.kept&&r.dots>=25,r);
+  }
+  {
+    const r=await v96wRun(v96wI.b);
+    ok('W1 (a contents line: 17 and dots in a WinAnsi font without ToUnicode right against an Arabic word): the word goes, and 17 and the dots stay, in place',
+      r.n===1&&!r.pic&&r.gone&&r.kept&&r.t.includes('17')&&r.dots>=40,r);
+  }
+  fs.rmSync(v96wD,{recursive:true,force:true,maxRetries:5,retryDelay:200});
+  }
   /* ----- v1.8.0 Download options (step 2c): the dialog, kept bytes, Extract and Split, Settings ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const dop3=await b.newPage({viewport:{width:1400,height:900}});dop3.on('pageerror',e=>errs.push(e.message));
@@ -11870,8 +12714,9 @@ for n,R,aes,u,o,al,om in [('prot2',2,False,'u1','o1',dict(extract=False),pikepdf
   await flt3.waitForTimeout(150);
   const fltH2=await flte(()=>({open:!!document.querySelector('.dlg.dlopt'),line:document.querySelector('.dlg [aria-live]').textContent,kept:__fD.Dl.kept,dis:[...document.querySelectorAll('.dlg.dlopt .body input,.dlg.dlopt .body select,.dlg.dlopt .body button')].filter(x=>x.disabled).length,focus:document.activeElement&&document.activeElement.textContent,toasts:[...document.querySelectorAll('.toast')].map(t=>({t:t.textContent,err:t.classList.contains('err')}))}));
   await fltUnhold();
+  /* Firefox and WebKit do not focus a button that was clicked, so the focus is the Download button there (never the page) (v1.9.1 T15) */
   ok('Check size held while it flattens: the card shows above the dialog (Stop is what is hit at its centre), every Flatten control is disabled; Stop leaves the dialog open with no size and its controls enabled again, and the focus is on Check size (not the page, where Enter would download)',
-    /^Flattening page 1 of 4/.test(fltH1.text||'')&&fltH1.hit&&fltH1.z>=900&&fltH1.flatDis.length===3&&fltH1.flatDis.every(Boolean)&&fltH2.open&&fltH2.line===''&&fltH2.kept===null&&fltH2.dis===0&&fltH2.focus==='Check size'&&fltH2.toasts.some(t=>t.t==='Flattening stopped.')&&!fltH2.toasts.some(t=>t.err),[fltH1,fltH2]);
+    /^Flattening page 1 of 4/.test(fltH1.text||'')&&fltH1.hit&&fltH1.z>=900&&fltH1.flatDis.length===3&&fltH1.flatDis.every(Boolean)&&fltH2.open&&fltH2.line===''&&fltH2.kept===null&&fltH2.dis===0&&(fltH2.focus==='Check size'||(!CHROMIUM&&fltH2.focus==='Download'))&&fltH2.toasts.some(t=>t.t==='Flattening stopped.')&&!fltH2.toasts.some(t=>t.err),[fltH1,fltH2]);
   /* Escape during a held Check size, then a second Escape closes the dialog */
   await fltHold(1);
   await flt3.click('.dlg.dlopt footer button:has-text("Check size")');
@@ -12132,6 +12977,289 @@ for n,R,aes,u,o,al,om in [('prot2',2,False,'u1','o1',dict(extract=False),pikepdf
   await flte(()=>{const p=__f.App.pages[0];delete p.ocr;__f.OcrView.sync();});
   await flt3.close();
 
+  /* ----- v1.9.1 fix round 1, group P: protection (two quick Saves, the file's own limits after an owner's unlock, a signature's /Contents) ----- */
+  {
+  PYX([path.join(__dirname,'mk_r1p.py'),D7,path.join(__dirname,'..')]);
+  fs.writeFileSync(path.join(D7,'v93p-chk.py'),`import pikepdf,json,sys
+f,pw=sys.argv[1],sys.argv[2]
+r={}
+try:
+  pikepdf.open(f,password='');r['openNoPw']=True
+except pikepdf.PasswordError:
+  r['openNoPw']=False
+q=pikepdf.open(f,password=pw)
+r['P']=q.encryption.P if q.is_encrypted else None
+if q.is_encrypted:
+  a=q.allow;r.update(assembly=bool(a.modify_assembly),lo=bool(a.print_lowres),hi=bool(a.print_highres),extract=bool(a.extract),annot=bool(a.modify_annotation),form=bool(a.modify_form),other=bool(a.modify_other))
+try:
+  r['contents']=bytes(q.Root.AcroForm.Fields[0].V.Contents).hex()
+except Exception as e:
+  r['contents']=None
+print(json.dumps(r))
+`);
+  const v93pChk=(f,pw)=>JSON.parse(PYX([path.join(D7,'v93p-chk.py'),f,pw]).toString());
+  const v93pNew=async()=>{const pp=await b.newPage({viewport:{width:1400,height:900}});pp.on('pageerror',e=>errs.push(e.message));
+    await pp.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    await pp.goto('http://127.0.0.1:'+HP+'/index.html');await pp.waitForFunction(()=>window.__f&&window.__fD);return pp;};
+  const v93pOpen=async(pp,name,pw)=>{const [fc]=await Promise.all([pp.waitForEvent('filechooser'),pp.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(D7,name));
+    if(pw){await pp.waitForSelector('.dlg input[type="password"]',{timeout:10000});await pp.fill('.dlg input[type="password"]',pw);await pp.click('.dlg footer .btn.primary');}
+    await pp.waitForFunction(n=>__f.App.docName===n&&__f.App.pages.length===2,name,{timeout:20000});};
+  /* runs start() in the page without waiting for it, answers every dialog with its primary button, and collects the downloads */
+  const v93pGo=async(pp,start,tag)=>{
+    const got=[],saving=[],on=d=>{const f=path.join(D7,'v93p-'+tag+'-'+saving.length+'.pdf');saving.push(d.saveAs(f).then(()=>got.push(f)));};
+    pp.on('download',on);
+    await pp.evaluate(start);
+    for(let i=0;i<40;i++){
+      await pp.waitForTimeout(300);
+      const bt=await pp.$('.dlg footer .btn.primary');
+      if(bt) await bt.click({timeout:1500}).catch(()=>{});
+      else if(i>5&&!(await pp.evaluate(()=>__f.Out.busy||__f.Out.entering||!!document.querySelector('.dlg')))) break;
+    }
+    await pp.waitForTimeout(800);pp.off('download',on);await Promise.all(saving);return got;};
+  const v93pSave=()=>{window.__v93pa=__f.Out.save();};
+  /* P1: two quick downloads of a protected, signed document (the first one's signature check takes time) make one sealed file */
+  const v93pa=await v93pNew();
+  await v93pOpen(v93pa,'r1p-sig.pdf');
+  await v93pa.evaluate(()=>{__f.App.protect={open:true,restrict:false,print:'high',edit:'any',copy:true};__f.App.pw={user:'pw9',owner:'pw9'};});
+  const v93p1=await v93pGo(v93pa,()=>{window.__v93pa=__f.Out.save();setTimeout(()=>{window.__v93pb=__f.Out.save();},100);},'race');
+  const v93p1c=v93p1.map(f=>v93pChk(f,'pw9'));
+  ok('P1: two Saves 100 ms apart on a protected, signed document download exactly one file, and it asks for the password',v93p1.length===1&&v93p1c[0].openNoPw===false,[v93p1.length,v93p1c]);
+  await v93pa.evaluate(()=>{const s=__f.App.sources.get(__f.App.primary);s.sigOk=false;});
+  const v93p1b=await v93pGo(v93pa,()=>{window.__v93pa=__f.Out.extract([__f.App.pages[0]]);setTimeout(()=>{window.__v93pb=__f.Out.save();},100);},'race2');
+  const v93p1d=v93p1b.map(f=>v93pChk(f,'pw9'));
+  ok('P1: Extract followed at once by Save downloads exactly one file (the extract), and it asks for the password',v93p1b.length===1&&v93p1d[0].openNoPw===false,[v93p1b.length,v93p1d]);
+  ok('P1: after both, the lock and the entering flag are clear',await v93pa.evaluate(()=>__f.Out.lock==null&&!__f.Out.entering&&!__f.Out.busy));
+  await v93pa.close();
+  /* P2: the file's own limits after the owner's password opened it (AES-128, two passwords) */
+  const v93pb=await v93pNew();
+  await v93pOpen(v93pb,'r1p-lim.pdf','o2');
+  await v93pb.waitForFunction(()=>!!__f.App.pw,null,{timeout:15000}).catch(()=>{});
+  const v93p2s=await v93pb.evaluate(()=>({lock:!!__f.App.protect?.lock,P:__f.App.protect?.P}));
+  const v93p2f=await v93pGo(v93pb,v93pSave,'own');
+  const v93p2c=v93pChk(v93p2f[0],'o2');
+  ok('P2: a file opened with its owner password downloads with its own P (-1028: only page assembly forbidden)',v93p2f.length===1&&v93p2s.P===-1028&&!v93p2s.lock&&v93p2c.P===-1028&&v93p2c.assembly===false&&v93p2c.extract&&v93p2c.annot&&v93p2c.form&&v93p2c.other&&v93p2c.hi,[v93p2s,v93p2c]);
+  await v93pb.click('#pw-st');await v93pb.waitForSelector('.dlg.pw');await v93pb.waitForTimeout(300);
+  const v93p2l=await v93pb.evaluate(()=>{const s=document.querySelector('.dlg.pw select');return s.options[s.selectedIndex].textContent;});
+  ok('P2: the Password dialog shows the changes choice that fits the file (comments, filling in forms and signing), not "any"',/^Comments, filling in forms and signing$/.test(v93p2l),v93p2l);
+  const v93p2u=await v93pb.evaluate(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());return {u:__f.History.undo.length,dirty:!!__f.App.dirty};});
+  await v93pb.click('.dlg.pw footer .btn.primary');await v93pb.waitForSelector('.dlg.pw',{state:'detached'});await v93pb.waitForTimeout(400);
+  const v93p2a=await v93pb.evaluate(()=>({u:__f.History.undo.length,dirty:!!__f.App.dirty,toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join('|'),P:__f.App.protect.P}));
+  ok('P2: Protect with nothing changed adds no undo step, no unsaved mark and no toast, and keeps the file\u2019s P',v93p2a.u===v93p2u.u&&v93p2a.dirty===v93p2u.dirty&&v93p2a.toast===''&&v93p2a.P===-1028,[v93p2u,v93p2a]);
+  await v93pb.click('#pw-st');await v93pb.waitForSelector('.dlg.pw');await v93pb.waitForTimeout(300);
+  await v93pb.click('.dlg.pw .seg button:has-text("Low quality only")');
+  await v93pb.click('.dlg.pw footer .btn.primary');await v93pb.waitForSelector('.dlg.pw',{state:'detached'});await v93pb.waitForTimeout(400);
+  const v93p2g=await v93pGo(v93pb,v93pSave,'low');
+  const v93p2h=v93pChk(v93p2g[0],'o2');
+  ok('P2: printing changed to low quality then Protect: the download still forbids page assembly',v93p2g.length===1&&v93p2h.assembly===false&&v93p2h.lo===true&&v93p2h.hi===false,v93p2h);
+  await v93pb.close();
+  /* the same file with one password for both, as public file 14 is */
+  const v93pc=await v93pNew();
+  await v93pOpen(v93pc,'r1p-lim1.pdf','pw3');
+  await v93pc.waitForFunction(()=>!!__f.App.pw,null,{timeout:15000}).catch(()=>{});
+  const v93p2i=await v93pGo(v93pc,v93pSave,'one');
+  const v93p2j=v93pChk(v93p2i[0],'pw3');
+  ok('P2: a file whose one password opens it and lifts its limits downloads with its own P (-1028)',v93p2i.length===1&&v93p2j.P===-1028&&v93p2j.assembly===false&&v93p2j.extract,v93p2j);
+  await v93pc.close();
+  /* the lock path (opened with the user password) keeps the flags, and limits kept before v1.9.1 take them from the file */
+  const v93pd=await v93pNew();
+  await v93pOpen(v93pd,'r1p-lim.pdf','u1');
+  await v93pd.waitForFunction(()=>!!__f.App.pw,null,{timeout:15000}).catch(()=>{});
+  const v93p2k=await v93pd.evaluate(async()=>{
+    const src=__f.App.sources.get(__f.App.primary),kept=__f.App.protect.P;
+    delete __f.App.protect.P;__f.App.pw=null;
+    await __f.Decrypt.of(src);__f.Protect.adopt(src);
+    return {kept,P:__f.App.protect.P,lock:!!__f.App.protect.lock,pw:!!__f.App.pw};});
+  ok('P2: limits restored without flags (kept before v1.9.1) take the file\u2019s own P again',v93p2k.kept===-1028&&v93p2k.P===-1028&&v93p2k.lock&&v93p2k.pw,v93p2k);
+  await v93pd.close();
+  /* P3: a signature's /Contents is not encrypted */
+  const v93pe=await v93pNew();
+  await v93pOpen(v93pe,'r1p-sig256.pdf','u1');
+  await v93pe.waitForFunction(()=>!!__f.App.pw,null,{timeout:15000}).catch(()=>{});
+  const v93p3=await v93pGo(v93pe,v93pSave,'sig');
+  const v93p3c=v93p3.length?v93pChk(v93p3[0],'u1'):null;
+  const v93p3x=Buffer.concat([Buffer.from(Array.from({length:120},(_,i)=>i+1)),Buffer.alloc(120)]).toString('hex');
+  ok('P3: a protected signed file downloads with its signature\u2019s /Contents unencrypted: pikepdf reads the same bytes',v93p3.length===1&&v93p3c.openNoPw===false&&v93p3c.contents===v93p3x,[v93p3.length,v93p3c&&v93p3c.contents&&v93p3c.contents.slice(0,40)]);
+  await v93pe.close();
+  }
+
+  /* ----- v1.9.1 fix round 2, group P: protection and the writer (P1 a tab switch during the signature check, P2 limits kept before v1.9.1, P3 one password for both, P4 an inserted labelled page, P5 the signature row after a failed check) ----- */
+  {
+  const v94pPy=path.join(__dirname,'mk_r2p.py'),v94pPg=[];
+  PYX([v94pPy,'make',D7]);
+  PYX([path.join(__dirname,'mk_r1p.py'),D7,path.join(__dirname,'..')]);
+  fs.writeFileSync(path.join(D7,'v94p-chk.py'),`import pikepdf,json,sys
+f,pw=sys.argv[1],sys.argv[2]
+r={}
+try:
+  pikepdf.open(f,password='');r['openNoPw']=True
+except pikepdf.PasswordError:
+  r['openNoPw']=False
+q=pikepdf.open(f,password=pw)
+r['n']=len(q.pages)
+r['P']=q.encryption.P if q.is_encrypted else None
+r['labels']=[pg.label for pg in q.pages] if '/PageLabels' in q.Root else None
+print(json.dumps(r))
+`);
+  const v94pChk=(f,pw)=>JSON.parse(PYX([path.join(D7,'v94p-chk.py'),f,pw||'']).toString());
+  const v94pNew=async blk=>{const pp=await b.newPage({viewport:{width:1400,height:900}});v94pPg.push(pp);pp.on('pageerror',e=>errs.push(e.message));
+    await pp.route('**/pdf-lib.min.js',r=>blk&&blk.on?(blk.n=(blk.n||0)+1,r.abort()):r.fulfill({path:PL,contentType:'text/javascript'}));
+    await pp.goto('http://127.0.0.1:'+HP+'/index.html');await pp.waitForFunction(()=>window.__f&&window.__fD);return pp;};
+  const v94pOpen=async(pp,name,n,pw)=>{const [fc]=await Promise.all([pp.waitForEvent('filechooser'),pp.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(D7,name));
+    if(pw){await pp.waitForSelector('.dlg input[type="password"]',{timeout:10000});await pp.fill('.dlg input[type="password"]',pw);await pp.click('.dlg footer .btn.primary');}
+    await pp.waitForFunction(([k,c])=>__f.App.docName===k&&__f.App.pages.length===c,[name,n],{timeout:20000});};
+  /* P1: Download during the first signature check, then a switch to a protected tab */
+  {
+    const q=await v94pNew();
+    await v94pOpen(q,'r2p-base.pdf',10);
+    await q.evaluate(()=>{__f.App.protect={open:true,restrict:false,print:'high',edit:'any',copy:true};__f.App.pw={user:'pw4',owner:'pw4'};});
+    await q.evaluate(()=>__f.Home.show());await q.waitForTimeout(200);
+    await v94pOpen(q,'r2p-signed.pdf',2);
+    const ids=await q.evaluate(()=>({a:__f.App.docId,b:__f.Docs.list.find(e=>e.id!==__f.App.docId).id,n:__f.App.pages.length}));
+    await q.evaluate(()=>{const s=__f.App.sources.get(__f.App.primary);s.signed=null;s.sigOk=false;
+      window.__v94pOpen0=__f.PdfWriter.prototype.open;let first=true;
+      window.__v94pHold=new Promise(r=>{window.__v94pRel=r;});
+      __f.PdfWriter.prototype.open=async function(...a){if(first&&!this.label){first=false;window.__v94pHeld=true;await window.__v94pHold;}return window.__v94pOpen0.apply(this,a);};});
+    const got=[],saving=[],on=d=>{const f=path.join(D7,'v94p-p1-'+saving.length+'.pdf');saving.push(d.saveAs(f).then(()=>got.push(f)));};
+    q.on('download',on);
+    await q.evaluate(()=>{window.__v94ps=__f.Out.save();});
+    await q.waitForFunction(()=>window.__v94pHeld,null,{timeout:15000}).catch(()=>{});
+    await q.evaluate(()=>document.querySelectorAll('.toast').forEach(t=>t.remove()));
+    const mid=await q.evaluate(async b=>{await __f.Docs.activate(b);return {doc:__f.App.docId,busy:__fF.Busy.n,toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join('|')};},ids.b);
+    await q.evaluate(()=>{__f.PdfWriter.prototype.open=window.__v94pOpen0;window.__v94pRel();});
+    for(let i=0;i<40;i++){
+      await q.waitForTimeout(300);
+      const bt=await q.$('.dlg footer .btn.primary');
+      if(bt) await bt.click({timeout:1500}).catch(()=>{});
+      else if(i>5&&!(await q.evaluate(()=>__f.Out.busy||__f.Out.entering||!!document.querySelector('.dlg')))) break;
+    }
+    await q.waitForTimeout(800);q.off('download',on);await Promise.all(saving);
+    const c=got.map(f=>v94pChk(f,'pw4'));
+    ok('P1: a tab switch during the first signature check is refused (Docs says to wait), and Download is the signed document, not the protected one unencrypted',mid.doc===ids.a&&mid.busy>0&&/Wait for the current task/.test(mid.toast)&&got.length===1&&c[0].n===ids.n&&c[0].n!==10,[ids,mid,c]);
+    /* the backstop: a build whose lock was decided for another document stops */
+    const bk=await q.evaluate(async()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());__f.Out.lockDoc='other';const r=await __f.Out.build(__f.App.pages,'t');const r2=await __f.Out.parts(new Uint8Array(1),[[0,0]]);__f.Out.lockDoc=null;
+      return {r:r===null,r2:r2===null,toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join('|'),busy:__f.Out.busy};});
+    ok('P1: Out.build and Out.parts stop with “Switching documents stopped the download.” when the lock belongs to another document',bk.r&&bk.r2&&/Switching documents stopped the download\./.test(bk.toast)&&!bk.busy,bk);
+    /* Print and the exports don't start while a download is being prepared */
+    const en=await q.evaluate(async()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());__f.Out.entering=true;
+      const nap=()=>new Promise(r=>setTimeout(r,500));await Promise.race([__f.Print.dialog(),nap()]);const a=!!document.querySelector('.dlg');document.querySelector('.dlg footer button')?.click();await nap();await Promise.race([__fg.Exp.pageImages(),nap()]);const c=!!document.querySelector('.dlg');document.querySelector('.dlg footer button')?.click();
+      const t=[...document.querySelectorAll('.toast')].map(x=>x.textContent).join('|');__f.Out.entering=false;return {a,c,t};});
+    ok('P1: Print and Save pages as images toast “Wait for the current task to finish.” and open nothing while a download is being prepared',!en.a&&!en.c&&/Wait for the current task to finish\./.test(en.t),en);
+    await q.close();
+  }
+  /* P2: limits kept before v1.9.1 (the choices as the old permOf wrote them, with or without the lock) */
+  {
+    const q=await v94pNew();
+    await v94pOpen(q,'r1p-lim.pdf',2,'u1');
+    await q.waitForFunction(()=>!!__f.App.pw,null,{timeout:15000}).catch(()=>{});
+    const s=await q.evaluate(async()=>{
+      const src=__f.App.sources.get(__f.App.primary),P=__f.App.protect;
+      delete P.P;P.edit='any';P.print='high';P.copy=true;__f.App.pw=null;
+      await __f.Decrypt.of(src);__f.Protect.adopt(src);
+      return {P:__f.App.protect.P,edit:__f.App.protect.edit,lock:!!__f.App.protect.lock};});
+    await q.click('#pw-st');await q.waitForSelector('.dlg.pw');await q.waitForTimeout(300);
+    const lab=await q.evaluate(()=>{const e=document.querySelector('.dlg.pw select');return e.options[e.selectedIndex].textContent;});
+    const u0=await q.evaluate(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());return __f.History.undo.length;});
+    await q.click('.dlg.pw footer .btn.primary');await q.waitForSelector('.dlg.pw',{state:'detached'});await q.waitForTimeout(300);
+    const a=await q.evaluate(()=>({u:__f.History.undo.length,P:__f.App.protect.P,toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join('|')}));
+    ok('P2: limits kept before v1.9.1 (edit “any”, no P) take the file\u2019s own P and its choices at adopt: the dialog shows the comment choice, and Protect with nothing changed adds no undo step and keeps P',s.P===-1028&&s.edit==='comment'&&s.lock&&/^Comments, filling in forms and signing$/.test(lab)&&a.u===u0&&a.P===-1028&&a.toast==='',[s,lab,u0,a]);
+    const t=await q.evaluate(async()=>{
+      const src=__f.App.sources.get(__f.App.primary),P=__f.App.protect;
+      delete P.P;delete P.lock;delete P.chk;P.edit='any';P.from='source';__f.App.pw=null;
+      await __f.Decrypt.of(src);__f.Protect.adopt(src);
+      return {P:__f.App.protect.P,edit:__f.App.protect.edit};});
+    ok('P2: a legacy record without the lock (from the file) gets the file\u2019s P and choices too',t.P===-1028&&t.edit==='comment',t);
+    await q.close();
+  }
+  /* P3: one password for both, Protect with nothing changed */
+  {
+    const q=await v94pNew();
+    await v94pOpen(q,'r1p-lim1.pdf',2,'pw3');
+    await q.waitForFunction(()=>!!__f.App.pw,null,{timeout:15000}).catch(()=>{});
+    await q.click('#pw-st');await q.waitForSelector('.dlg.pw');await q.waitForTimeout(300);
+    const u0=await q.evaluate(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());return __f.History.undo.length;});
+    await q.click('.dlg.pw footer .btn.primary');await q.waitForTimeout(600);
+    const a=await q.evaluate(()=>({dlg:!!document.querySelector('.dlg.pw'),u:__f.History.undo.length,toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join('|'),P:__f.App.protect?.P}));
+    ok('P3: a file whose one password is both: Protect with nothing changed closes the dialog quietly, with no toast and no undo step',!a.dlg&&a.u===u0&&a.toast===''&&a.P===-1028,[u0,a]);
+    await q.close();
+  }
+  /* P4: a labelled page inserted into an unlabelled document leaves the document's own later pages numbered */
+  {
+    const q=await v94pNew();
+    await v94pOpen(q,'r2p-base.pdf',10);
+    const b64=fs.readFileSync(path.join(D7,'r2p-front.pdf')).toString('base64');
+    await q.evaluate(async b64=>{const bin=atob(b64),u=new Uint8Array(bin.length);for(let i=0;i<u.length;i++) u[i]=bin.charCodeAt(i);await __f.Pages.insertFiles([new File([u],'front.pdf',{type:'application/pdf'})],4);},b64);
+    await q.waitForFunction(()=>__f.App.pages.length===11,null,{timeout:20000});
+    const r=await q.evaluate(async()=>{const x=await __f.Out.build(__f.App.pages,'t');let s='';for(let i=0;i<x.bytes.length;i+=8192) s+=String.fromCharCode.apply(null,x.bytes.subarray(i,i+8192));return btoa(s);});
+    const f=path.join(D7,'v94p-p4.pdf');fs.writeFileSync(f,Buffer.from(r,'base64'));
+    const c=v94pChk(f);
+    ok('P4: a page labelled “iv” inserted after page 4 of an unlabelled ten-page document: the saved labels read 1 to 4, iv, then 6 to 11 (the document\u2019s own pages keep their numbers)',JSON.stringify(c.labels)===JSON.stringify(['1','2','3','4','iv','6','7','8','9','10','11']),c.labels);
+    await q.close();
+  }
+  /* P5: Document info's signature row after a check that failed at open */
+  {
+    const blk={on:true},q=await v94pNew(blk);
+    await v94pOpen(q,'r2p-signed.pdf',2);
+    for(let i=0;i<200&&!(blk.n>=2);i++) await q.waitForTimeout(100);
+    await q.waitForTimeout(300);
+    const s0=await q.evaluate(()=>({signed:__f.App.sources.get(__f.App.primary).signed??null,row:!!document.querySelector('[data-sig]')}));
+    blk.on=false;
+    await q.evaluate(()=>{__f.Pages.insertBlank(0);});await q.waitForFunction(()=>__f.App.pages.length===3);
+    await q.evaluate(()=>__f.goToPage(1));
+    await q.waitForSelector('[data-sig]',{timeout:15000}).catch(()=>{});
+    const s1=await q.evaluate(()=>({row:document.querySelectorAll('[data-sig]').length}));
+    ok('P5: a signed file whose first check failed (the writer library couldn\u2019t load) shows the Digital signature row once the library loads and the panel updates, and only once',s0.signed===null&&!s0.row&&s1.row===1,[s0,s1]);
+    await q.close();
+  }
+  for(const q of v94pPg) await q.close().catch(()=>{});
+  }
+
+  /* ----- v1.9.1 fix round 3, group P: protection and the writer (P1 the signature row after Download ran the check, P2 a duplicate of the document's own page in an inserted page's label run) ----- */
+  {
+  const v95pPg=[];
+  PYX([path.join(__dirname,'mk_r2p.py'),'make',D7]);
+  const v95pNew=async blk=>{const pp=await b.newPage({viewport:{width:1400,height:900}});v95pPg.push(pp);pp.on('pageerror',e=>errs.push(e.message));
+    await pp.route('**/pdf-lib.min.js',r=>blk&&blk.on?(blk.n=(blk.n||0)+1,r.abort()):r.fulfill({path:PL,contentType:'text/javascript'}));
+    await pp.goto('http://127.0.0.1:'+HP+'/index.html');await pp.waitForFunction(()=>window.__f&&window.__fD);return pp;};
+  const v95pOpen=async(pp,name,n)=>{const [fc]=await Promise.all([pp.waitForEvent('filechooser'),pp.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(D7,name));
+    await pp.waitForFunction(([k,c])=>__f.App.docName===k&&__f.App.pages.length===c,[name,n],{timeout:20000});};
+  /* P1: the check fails at open, and Download is the first one that succeeds */
+  {
+    const blk={on:true},q=await v95pNew(blk);
+    await v95pOpen(q,'r2p-signed.pdf',2);
+    for(let i=0;i<200&&!(blk.n>=2);i++) await q.waitForTimeout(100);
+    await q.waitForTimeout(300);
+    const s0=await q.evaluate(()=>({signed:__f.App.sources.get(__f.App.primary).signed??null,row:document.querySelectorAll('[data-sig]').length}));
+    blk.on=false;
+    await q.evaluate(()=>{window.__v95ps=__f.Out.save();});
+    await q.waitForSelector('.dlg footer',{timeout:20000}).catch(()=>{});
+    const dlg=await q.evaluate(()=>document.querySelector('.dlg')?.textContent||'');
+    await q.click('.dlg footer .btn:not(.primary)',{timeout:5000}).catch(()=>{});
+    await q.evaluate(()=>window.__v95ps);
+    await q.evaluate(()=>__f.goToPage(1));
+    await q.waitForSelector('[data-sig]',{timeout:8000}).catch(()=>{});
+    await q.waitForTimeout(300);
+    const s1=await q.evaluate(()=>({signed:__f.App.sources.get(__f.App.primary).signed,row:document.querySelectorAll('[data-sig]').length}));
+    ok('P1: a signed file whose check failed at open, then ran for Download (“digitally signed”, cancelled), shows the Digital signature row once when the panel updates',s0.signed===null&&s0.row===0&&/digitally signed/.test(dlg)&&s1.signed===true&&s1.row===1,[s0,dlg.slice(0,60),s1]);
+    await q.close();
+  }
+  /* P2: a duplicate of the document's own page, placed straight after an inserted labelled page */
+  {
+    const q=await v95pNew();
+    await v95pOpen(q,'r2p-base.pdf',10);
+    const b64=fs.readFileSync(path.join(D7,'r2p-front.pdf')).toString('base64');
+    await q.evaluate(async b64=>{const bin=atob(b64),u=new Uint8Array(bin.length);for(let i=0;i<u.length;i++) u[i]=bin.charCodeAt(i);await __f.Pages.insertFiles([new File([u],'front.pdf',{type:'application/pdf'})],4);},b64);
+    await q.waitForFunction(()=>__f.App.pages.length===11,null,{timeout:20000});
+    const at=await q.evaluate(()=>{const own=__f.App.pages[5];__f.Pages.duplicate([own]);__f.Pages.move([6],5);
+      const p=__f.App.pages;return {n:p.length,dup:!!p[5].fdup&&p[5].si===own.si&&p[6]===own,inserted:p[4].src!==own.src};});
+    const r=await q.evaluate(async()=>{const x=await __f.Out.build(__f.App.pages,'t');let s='';for(let i=0;i<x.bytes.length;i+=8192) s+=String.fromCharCode.apply(null,x.bytes.subarray(i,i+8192));return btoa(s);});
+    const f=path.join(D7,'v95p-p2.pdf');fs.writeFileSync(f,Buffer.from(r,'base64'));
+    const c=JSON.parse(PYX([path.join(__dirname,'mk_r2p.py'),'labels',f]).toString());
+    ok('P2: a duplicate of the document’s own page placed after an inserted “iv” page is labelled by its position (1 to 4, iv, 6 to 12)',at.n===12&&at.dup&&at.inserted&&JSON.stringify(c.labels)===JSON.stringify(['1','2','3','4','iv','6','7','8','9','10','11','12']),[at,c.labels]);
+    await q.close();
+  }
+  for(const q of v95pPg) await q.close().catch(()=>{});
+  }
+
   /* ----- After stage 7 part 6b (user request): Folio's own copy follows the protection; printing (user request, before stage 8) ----- */
   PYX([`-c`,`
 import pikepdf,sys
@@ -12265,6 +13393,65 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   await p70.click('.dlg.pw footer button:has-text("Cancel")');await p70.waitForFunction(()=>!document.querySelector('.dlg.pw'),null,{timeout:5000}).catch(()=>{});
   ok('a document stored and reopened from the library brings no password back: the stored state holds none, the permissions password is asked for again and its field is empty (T2)',t2a.had==='Owner T2 secret'&&!t2a.stored&&t2b.restrict&&t2b.owner!=='Owner T2 secret'&&t2c.every(v=>v===''),[t2a,t2b,t2c]);
   await e70(async id=>{await __f.Docs.close(id);await __f.Lib.remove(id);await __f.Recent.render();__f.Home.show();},t2a.id);
+  /* ----- v1.9.1 wave 1, group A: dialogs, menus and keys ----- */
+  {
+    const v9aPf=await b.newPage({viewport:{width:1500,height:900}});v9aPf.on('pageerror',e=>errs.push(e.message));
+    const v9aE=(f,a)=>v9aPf.evaluate(f,a),v9aIn=()=>v9aE(()=>!!document.activeElement&&!!document.activeElement.closest('.dlg'));
+    await v9aPf.goto('http://127.0.0.1:'+HP+'/index.html');await v9aPf.waitForFunction(()=>window.__f);
+    /* A4: the start page with no document leaves the browser's own keys alone */
+    const v9aPrev=await v9aE(()=>{const r={};for(const [k,o] of [['plus',{key:'=',ctrlKey:true}],['zero',{key:'0',ctrlKey:true}],['home',{key:'Home'}],['end',{key:'End'}],['minus',{key:'-',ctrlKey:true}]]){const e=new KeyboardEvent('keydown',{...o,bubbles:true,cancelable:true});document.body.dispatchEvent(e);r[k]=e.defaultPrevented;}return r;});
+    ok('with no document open, Ctrl+plus, Ctrl+minus, Ctrl+0, Home and End are left to the browser (v1.9.1 A4)',Object.values(v9aPrev).every(x=>x===false),v9aPrev);
+    {const [v9aFc]=await Promise.all([v9aPf.waitForEvent('filechooser'),v9aPf.click('#hmain .tile[data-act="open"]')]);await v9aFc.setFiles(path.join(D7,'test.pdf'));}
+    await v9aPf.waitForFunction(()=>__f.App.pages.length===2,null,{timeout:15000});
+    await v9aPf.waitForTimeout(300);
+    /* A1: Ctrl+P with the focus on a button; the focus lands in the dialog and Tab keeps it there */
+    await v9aE(()=>document.getElementById('z-btn').focus());
+    await v9aPf.keyboard.press('Control+p');
+    await v9aPf.waitForSelector('.dlg');await v9aPf.waitForTimeout(150);
+    const v9aF1=await v9aIn(),v9aN1=await v9aE(()=>__f.Dialog.stack.length);
+    for(let i=0;i<4;i++) await v9aPf.keyboard.press('Tab');
+    const v9aF2=await v9aIn();
+    ok('Ctrl+P opens the Print dialog with the focus inside it, and Tab keeps it there (v1.9.1 A1)',v9aF1&&v9aF2&&v9aN1===1,[v9aF1,v9aF2,v9aN1]);
+    /* A5: Ctrl+S, Ctrl+O, Ctrl+P, Ctrl+E and Ctrl+Shift+E inside a dialog are cancelled for the browser */
+    const v9aKeys=await v9aE(()=>{const r={};for(const [k,o] of [['s',{key:'s',ctrlKey:true}],['o',{key:'o',ctrlKey:true}],['p',{key:'p',ctrlKey:true}],['e',{key:'e',ctrlKey:true}],['se',{key:'E',ctrlKey:true,shiftKey:true}]]){const e=new KeyboardEvent('keydown',{...o,bubbles:true,cancelable:true});document.activeElement.dispatchEvent(e);r[k]=e.defaultPrevented;}return r;});
+    const v9aN2=await v9aE(()=>__f.Dialog.stack.length);
+    ok('with a dialog open, Ctrl+S, Ctrl+O, Ctrl+P, Ctrl+E and Ctrl+Shift+E are cancelled for the browser and the dialog stays (v1.9.1 A5)',Object.values(v9aKeys).every(x=>x===true)&&v9aN2===1,[v9aKeys,v9aN2]);
+    await v9aPf.keyboard.press('Escape');await v9aPf.waitForFunction(()=>!document.querySelector('.dlg'));
+    /* A2: a menu choice made with the keyboard leaves the focus on the menu's button; Tab returns to it */
+    await v9aE(()=>document.getElementById('z-btn').focus());
+    await v9aPf.keyboard.press('Enter');await v9aPf.waitForSelector('.menu');
+    await v9aPf.keyboard.press('ArrowDown');await v9aPf.keyboard.press('Enter');
+    await v9aPf.waitForFunction(()=>!document.querySelector('.menu'));
+    const v9aZ=await v9aE(()=>document.activeElement.id);
+    await v9aPf.keyboard.press('Enter');await v9aPf.waitForSelector('.menu',{timeout:3000}).catch(()=>{});await v9aPf.keyboard.press('Tab');
+    const v9aT=await v9aE(()=>({id:document.activeElement.id,menu:!!document.querySelector('.menu')}));
+    ok('a zoom menu choice made with the keyboard leaves the focus on the zoom button, and Tab in the open menu returns to it (v1.9.1 A2)',v9aZ==='z-btn'&&v9aT.id==='z-btn'&&!v9aT.menu,[v9aZ,v9aT]);
+    await v9aE(()=>document.getElementById('b-theme').focus());
+    await v9aPf.keyboard.press('Enter');await v9aPf.waitForSelector('.menu',{timeout:3000}).catch(()=>{});await v9aPf.keyboard.press('ArrowDown');await v9aPf.keyboard.press('Enter');
+    await v9aPf.waitForFunction(()=>!document.querySelector('.menu'),null,{timeout:3000}).catch(()=>{});
+    const v9aTh=await v9aE(()=>document.activeElement.id);
+    ok('a theme menu choice made with the keyboard leaves the focus on the theme button (v1.9.1 A2)',v9aTh==='b-theme',v9aTh);
+    await v9aE(()=>__f.Theme.set('system'));
+    /* A3: a shortcut that opens a dialog closes an open menu; one Escape closes the dialog and leaves nothing */
+    await v9aPf.click('#z-btn');await v9aPf.waitForSelector('.menu');
+    await v9aPf.keyboard.press('Control+,');await v9aPf.waitForSelector('.dlg');await v9aPf.waitForTimeout(150);
+    const v9aM=await v9aE(()=>({menu:!!document.querySelector('.menu'),dlg:__f.Dialog.stack.length}));
+    await v9aPf.keyboard.press('Escape');await v9aPf.waitForTimeout(200);
+    const v9aM2=await v9aE(()=>({menu:!!document.querySelector('.menu'),pop:!!document.querySelector('.pop'),dlg:__f.Dialog.stack.length}));
+    /* ...and the Pen's options popover */
+    await v9aPf.click('#rail [data-group="comment"]');await pickTool(v9aPf,'pen');await v9aPf.keyboard.press('p');await v9aPf.waitForSelector('.pop');
+    await v9aE(()=>{window.__v9aAnc=__f.ToolOpts.cur?.anchor;});
+    await v9aPf.keyboard.press('Shift+?');await v9aPf.waitForSelector('.dlg');await v9aPf.waitForTimeout(150);
+    const v9aP=await v9aE(()=>({pop:!!document.querySelector('.pop'),dlg:__f.Dialog.stack.length}));
+    await v9aPf.keyboard.press('Escape');await v9aPf.waitForTimeout(200);
+    const v9aP2=await v9aE(()=>({pop:!!document.querySelector('.pop'),dlg:__f.Dialog.stack.length,onPen:!!window.__v9aAnc&&window.__v9aAnc.isConnected&&document.activeElement===window.__v9aAnc}));
+    ok('a shortcut that opens a dialog closes the open menu or tool-options popover first: one Escape leaves neither (v1.9.1 A3)',!v9aM.menu&&v9aM.dlg===1&&!v9aM2.menu&&v9aM2.dlg===0&&!v9aP.pop&&v9aP.dlg===1&&!v9aP2.pop&&v9aP2.dlg===0&&v9aP2.onPen,[v9aM,v9aM2,v9aP,v9aP2]);
+    /* A6: the shortcut sheet */
+    const v9aS=await v9aE(()=>{const rows=__f.Help.sections().flatMap(([t,r])=>r.map(x=>[t,x[0],x[1].join('|')]));return {rows:rows.map(r=>r[1]+' '+r[2]),more:rows.filter(r=>r[0]==='More').map(r=>r[1]+' '+r[2])};});
+    const v9aHas=re=>v9aS.rows.some(r=>re.test(r));
+    ok('the shortcut sheet lists Tab for objects, Home and End, Left and Right, Ctrl+G and Shift+F3, and More has no bare Delete row (v1.9.1 A6)',v9aHas(/object.*Tab\|Shift\+Tab/)&&v9aHas(/First and last page.*Home\|End/)&&v9aHas(/page.*Left\|Right/)&&v9aHas(/Shift\+F3/)&&!v9aS.more.some(r=>/^Delete /.test(r)),v9aS.more);
+    await v9aPf.close();
+  }
   /* ----- Post-merge check (v1.1.5 with v1.1.3): an unchanged edit ended by the toolbar Undo must not lose the redo entry's password ----- */
   await e70(()=>__f.Home.show());await p70.waitForTimeout(150);
   await tile70('test.pdf',null);
@@ -12328,6 +13515,210 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   const np72=await e70(()=>({text:document.querySelector('.dlg.print .body').textContent,btns:[...document.querySelectorAll('.dlg.print footer .btn')].map(b=>b.textContent)}));
   await p70.keyboard.press('Escape');
   ok('Print takes a page range; a file whose author doesn’t allow printing says so and offers Password instead',pr71?.n===2&&pr71.pages[1]==='fp7920x6120'&&/doesn’t allow printing/.test(np72.text)&&np72.btns.join()==='Close,Password…',[pr71,np72]);
+  /* ----- v1.9.1 wave 1, group B: the viewer, pages and printing (a redacted link leaves the screen, a wide page beside narrow ones, Delete in the sidebar, the pager's ends, Print's range and failure) ----- */
+  {
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  require('fs').writeFileSync(path.join(D7,'v9b-mk.py'),`import sys
+d=sys.argv[1]
+from reportlab.pdfgen import canvas
+from reportlab.lib.pagesizes import letter
+W,H=letter
+c=canvas.Canvas(d+'/v9b-link.pdf',pagesize=letter);c.setFont('Helvetica',14)
+c.drawString(72,H-100,'https://secret.example.com/private');c.linkURL('https://secret.example.com/private',(70,H-106,300,H-88),relative=0);c.save()
+c=canvas.Canvas(d+'/v9b-wide.pdf',pagesize=letter)
+for i,(w,h) in enumerate([(612,792),(2384,1684),(612,792),(612,792)]):
+    c.setPageSize((w,h));c.setFont('Helvetica',24);c.drawString(72,h-100,'Wide page %d'%(i+1));c.showPage()
+c.save()
+c=canvas.Canvas(d+'/v9b-five.pdf',pagesize=letter)
+for i in range(5):
+    c.setFont('Helvetica',24);c.drawString(72,H-100,'Five page %d'%(i+1));c.showPage()
+c.save()
+c=canvas.Canvas(d+'/v9b-tab.pdf',pagesize=(792,1224));c.setFont('Helvetica',24);c.drawString(72,1124,'Tabloid');c.save()
+`);
+  PYX([path.join(D7,'v9b-mk.py'),D7]);
+  const v9bp=await b.newPage({viewport:{width:1400,height:900}});
+  v9bp.on('pageerror',e=>errs.push(e.message));
+  const v9bPE=[];v9bp.on('pageerror',e=>v9bPE.push(e.message));
+  const v9be=(f,a)=>v9bp.evaluate(f,a),v9bw=ms=>v9bp.waitForTimeout(ms);
+  await v9bp.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+  await v9bp.goto('http://127.0.0.1:'+HP+'/index.html');await v9bp.waitForFunction(()=>window.__f);
+  await v9be(()=>{window.print=()=>{};__f.Lib.setAuto(false);});
+  const v9bOpen=async(f,first)=>{
+    const [fc]=await Promise.all([v9bp.waitForEvent('filechooser'),v9bp.click(first?'#hmain .tile[data-act="open"]':'#top [data-act="open"]')]);
+    await fc.setFiles(path.join(D7,f));
+    await v9bp.waitForFunction(n=>__f.App.docName===n&&__f.App.pages.length>0&&!!document.querySelector('#pages .pw canvas'),f,{timeout:20000});await v9bw(500);
+  };
+  /* B1: a redacted link leaves the screen */
+  await v9bOpen('v9b-link.pdf',true);
+  await v9bp.waitForSelector('#pages .ly-links a',{timeout:10000});
+  await v9be(()=>{const p=__f.App.pages[0];__f.History.push('Mark for redaction');p.objs.push({id:'v9brm',type:'redact',x:66,y:82,w:240,h:26,rot:0});__f.Viewer.refresh(p);});
+  await v9be(()=>{__f.Redact.apply();});await v9bp.waitForSelector('.dlg footer .btn.danger');await v9bp.click('.dlg footer .btn.danger');
+  await v9bp.waitForFunction(()=>__f.App.pages[0].objs.some(o=>o.type==='redbox')&&!!document.querySelector('#pages .ob-redbox'),null,{timeout:20000});await v9bw(700);
+  const v9b1=await v9be(()=>{const r=document.querySelector('#pages .ob-redbox').getBoundingClientRect(),el=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return {hit:el?.tagName+' '+(el?.href||''),n:document.querySelectorAll('#pages .ly-links a').length,gone:(__f.App.clean.gone||[]).length};});
+  ok('Redact: after Apply the redacted link is not under the black box and not in the page’s link layer',v9b1.gone>=1&&v9b1.n===0&&!/^A /.test(v9b1.hit),v9b1);
+  await v9be(()=>__f.History.undoNow());await v9bw(900);
+  const v9b1u=await v9be(()=>({n:document.querySelectorAll('#pages .ly-links a').length,gone:(__f.App.clean.gone||[]).length}));
+  ok('Redact: undoing the Apply brings the link back',v9b1u.gone===0&&v9b1u.n===1,v9b1u);
+  /* B2: a wide page among narrow ones */
+  await v9bOpen('v9b-wide.pdf');
+  const v9bView=i=>v9be(i=>{const d=document.querySelector('#desk'),v=__f.Viewer.views.get(__f.App.pages[i].id),r=v.wrap.getBoundingClientRect(),dr=d.getBoundingClientRect();return {inH:r.right>dr.left+20&&r.left<dr.right-20,canvas:!!v.canvas,sl:d.scrollLeft,sw:d.scrollWidth,cur:__f.App.cur};},i);
+  await v9bp.waitForFunction(()=>!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,null,{timeout:10000}).catch(()=>{});
+  const v9b2=await v9bView(0);
+  ok('a PDF with one very wide page: after opening, page 1 is in the desk’s horizontal range and drawn',v9b2.inH&&v9b2.canvas&&v9b2.sw>v9b2.sl,v9b2);
+  await v9bp.fill('#pg-in','4');await v9bp.press('#pg-in','Enter');
+  await v9bp.waitForFunction(()=>!!__f.Viewer.views.get(__f.App.pages[3].id)?.canvas,null,{timeout:10000}).catch(()=>{});
+  const v9b2b=await v9bView(3);
+  ok('the page box goes to page 4 of that file: it is in view sideways and drawn',v9b2b.cur===3&&v9b2b.inH&&v9b2b.canvas,v9b2b);
+  await v9be(()=>{const d=document.querySelector('#desk');d.scrollLeft=0;});
+  await v9bOpen('v9b-five.pdf');
+  /* B3, B4: the sidebar and the pager (five pages) */
+  await v9be(()=>__f.goToPage(0));await v9bw(200);
+  if(!(await v9be(()=>document.querySelector('#app').classList.contains('side-on')))){await v9bp.click('#top [data-act="sidebar"]').catch(()=>{});await v9bw(300);}
+  await v9be(()=>{__f.Thumbs.views.get(__f.App.pages[1].id).btn.focus();});
+  await v9bp.keyboard.press('Delete');await v9bw(400);
+  const v9b3a=await v9be(()=>({n:__f.App.pages.length,on:document.activeElement?.className||document.activeElement?.tagName}));
+  await v9bp.keyboard.press('Delete');await v9bw(400);
+  const v9b3b=await v9be(()=>({n:__f.App.pages.length,on:document.activeElement?.className||document.activeElement?.tagName}));
+  ok('Delete on a focused thumbnail twice deletes two pages and the focus stays on a thumbnail',v9b3a.n===4&&v9b3b.n===3&&/thumb/.test(v9b3a.on)&&/thumb/.test(v9b3b.on),[v9b3a,v9b3b]);
+  await v9be(()=>{__f.goToPage(0);document.querySelector('[data-act="next"]').focus();});
+  for(let i=0;i<2;i++){await v9bp.keyboard.press('Enter');await v9bw(150);}
+  const v9b4=await v9be(()=>({cur:__f.App.cur,n:__f.App.pages.length,on:document.activeElement?.dataset?.act||document.activeElement?.id||document.activeElement?.tagName}));
+  ok('Enter on Next page until the last page leaves the focus on a pager control',v9b4.cur===v9b4.n-1&&(v9b4.on==='prev'||v9b4.on==='pg-in'),v9b4);
+  await v9be(()=>{document.querySelector('[data-act="prev"]').focus();});
+  for(let i=0;i<2;i++){await v9bp.keyboard.press('Enter');await v9bw(150);}
+  const v9b4b=await v9be(()=>({cur:__f.App.cur,on:document.activeElement?.dataset?.act||document.activeElement?.id||document.activeElement?.tagName}));
+  ok('Enter on Previous page until the first page leaves the focus on a pager control',v9b4b.cur===0&&(v9b4b.on==='next'||v9b4b.on==='pg-in'),v9b4b);
+  /* B5: Print's range with spaces around the dash */
+  await v9bOpen('v9b-five.pdf');
+  await v9be(()=>{window.__v9bN=null;const r0=__f.Print.run;__f.Print.run=async function(pgs){window.__v9bN=pgs.length;return true;};window.__v9bRun0=r0;});
+  await v9be(()=>{__f.Print.dialog();});await v9bp.waitForSelector('.dlg.print');
+  await v9bp.click('.dlg.print .seg button:text-is("Pages")');await v9bp.fill('.dlg.print .pr-range input','2 - 4');
+  await v9bp.click('.dlg.print footer .btn.primary');await v9bw(400);
+  const v9b5=await v9be(()=>window.__v9bN);
+  ok('Print’s page range "2 - 4" prints pages 2, 3 and 4',v9b5===3,v9b5);
+  await v9be(()=>{__f.Print.run=window.__v9bRun0;});
+  /* B6: a page too large for the canvas limit: one clear toast, no page error */
+  await v9bOpen('v9b-tab.pdf');
+  await v9be(()=>{window.__v9bGC=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(...a){if(this.width*this.height>16777216) return null;return window.__v9bGC.apply(this,a);};document.querySelectorAll('.toast').forEach(t=>t.remove());});
+  const v9bE0=v9bPE.length;
+  await v9be(()=>{__f.Print.dialog();});await v9bp.waitForSelector('.dlg.print');
+  await v9bp.click('.dlg.print .seg button:text-is("High")');await v9bp.click('.dlg.print footer .btn.primary');
+  await v9bp.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/too large|couldn’t be prepared/.test(t.textContent)),null,{timeout:30000}).catch(()=>{});await v9bw(300);
+  const v9b6=await v9be(()=>({t:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '),dlg:!!document.querySelector('.dlg.print')}));
+  ok('Print at High on a page over the canvas limit says so in one toast, with no unhandled error, and the dialog stays',/too large to print at this quality/.test(v9b6.t)&&!/Something went wrong/.test(v9b6.t)&&v9bPE.length===v9bE0&&v9b6.dlg,[v9b6,v9bPE.slice(v9bE0)]);
+  await v9bp.click('.dlg.print footer .btn:text-is("Cancel")').catch(()=>{});
+  await v9be(()=>{HTMLCanvasElement.prototype.getContext=window.__v9bGC;});
+  await v9bp.close();
+  }
+  /* ----- v1.9.1 fix round 1, group K: the pager's focus in a two-page document, a dialog opened from a popover, a page narrower than the desk, the drag's cache after a resize ----- */
+  {
+    PYX([path.join(__dirname,'mk_r1k.py'),D7]);
+    const v93kPrefs=[];
+    const v93kOpen=async(file,vw,vh)=>{
+      const q=await b.newPage({viewport:{width:vw||1400,height:vh||900}});q.on('pageerror',e=>errs.push(e.message));
+      await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+      await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+      await q.evaluate(()=>{__f.Lib.setAuto(false);});
+      const [fc]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(D7,file));
+      await q.waitForFunction(()=>__f.App.pages.length>0&&!!document.querySelector('#pages .pw canvas'),null,{timeout:30000});await q.waitForTimeout(500);
+      return q;
+    };
+    /* K1: the pager's focus hand-off in a two-page document */
+    {
+      const q=await v93kOpen('v93k-two.pdf');
+      const on=()=>q.evaluate(()=>({cur:__f.App.cur,on:document.activeElement?.dataset?.act||document.activeElement?.id||document.activeElement?.tagName,pv:document.querySelector('[data-act="prev"]').disabled,nx:document.querySelector('[data-act="next"]').disabled}));
+      await q.evaluate(()=>{__f.goToPage(0);document.querySelector('[data-act="next"]').focus();});await q.waitForTimeout(200);
+      await q.keyboard.press('Enter');await q.waitForTimeout(300);
+      const k1a=await on();
+      await q.keyboard.press('Enter');await q.waitForTimeout(300);
+      const k1b=await on();
+      ok('K1: two pages, Next from page 1: the focus is on Previous, which is enabled',k1a.cur===1&&k1a.on==='prev'&&!k1a.pv&&k1a.nx,k1a);
+      ok('K1: two pages, Previous from page 2: the focus is on Next, which is enabled',k1b.cur===0&&k1b.on==='next'&&!k1b.nx&&k1b.pv,k1b);
+      await q.close();
+      const q5=await v93kOpen('v9b-five.pdf');
+      await q5.evaluate(()=>{__f.goToPage(4);document.querySelector('[data-act="prev"]').focus();});await q5.waitForTimeout(200);
+      await q5.keyboard.press('Home');await q5.waitForTimeout(300);
+      const k1c=await q5.evaluate(()=>({cur:__f.App.cur,on:document.activeElement?.dataset?.act||document.activeElement?.id||document.activeElement?.tagName,pv:document.querySelector('[data-act="prev"]').disabled}));
+      await q5.evaluate(()=>{__f.goToPage(0);document.querySelector('[data-act="next"]').focus();});await q5.waitForTimeout(200);
+      await q5.keyboard.press('End');await q5.waitForTimeout(300);
+      const k1d=await q5.evaluate(()=>({cur:__f.App.cur,on:document.activeElement?.dataset?.act||document.activeElement?.id||document.activeElement?.tagName}));
+      ok('K1: five pages, Home with Previous focused (from page 5): the focus is on Next; End with Next focused (from page 1): on Previous',k1c.cur===0&&k1c.on==='next'&&k1c.pv&&k1d.cur===4&&k1d.on==='prev',[k1c,k1d]);
+      await q5.close();
+    }
+    /* K2: a dialog opened from a popover gives the focus back to the popover's anchor */
+    {
+      const q=await v93kOpen('v93k-two.pdf');
+      await q.click('#rail [data-group="comment"]');await pickTool(q,'pen');await q.keyboard.press('p');await q.waitForSelector('.pop');
+      await q.evaluate(()=>{window.__v93kA=__f.ToolOpts.cur.anchor;});
+      await q.keyboard.press('Shift+?');await q.waitForSelector('.dlg');await q.waitForTimeout(150);
+      await q.keyboard.press('Escape');await q.waitForTimeout(250);
+      const k2a=await q.evaluate(()=>({pen:document.activeElement===window.__v93kA&&window.__v93kA.isConnected,tool:window.__v93kA.dataset.tool||window.__v93kA.className,on:document.activeElement.tagName,pop:!!document.querySelector('.pop')}));
+      ok('K2: the Pen’s options, P, ?, Escape: the focus is on the Pen button',k2a.pen&&!k2a.pop,k2a);
+      await q.evaluate(()=>{const a=document.querySelector('#top [data-act="open"]'),b1=document.createElement('button');b1.textContent='one';window.__v93kB=a;__fi.Pop.open(a,[b1]);});
+      await q.waitForSelector('.pop');
+      const inPop=await q.evaluate(()=>document.activeElement.closest('.pop')!==null);
+      await q.keyboard.press('Control+,');await q.waitForSelector('.dlg');await q.waitForTimeout(150);
+      await q.keyboard.press('Escape');await q.waitForTimeout(250);
+      const k2b=await q.evaluate(()=>({anc:document.activeElement===window.__v93kB,on:document.activeElement.tagName,pop:!!document.querySelector('.pop')}));
+      ok('K2: a generic popover, Ctrl+, then Escape: the focus is on the popover’s anchor',inPop&&k2b.anc&&!k2b.pop,[inPop,k2b]);
+      await q.close();
+    }
+    /* K3: a page narrower than the desk is brought wholly into view; the 40 px rule stays for a wider page */
+    {
+      const q=await v93kOpen('v93k-mix.pdf');
+      const whole=i=>q.evaluate(i=>{const d=document.querySelector('#desk').getBoundingClientRect(),r=__f.Viewer.views.get(__f.App.pages[i].id).wrap.getBoundingClientRect();return {i,l:r.left-d.left,r:d.right-r.right,sl:document.querySelector('#desk').scrollLeft,w:r.width,dw:d.width,ok:r.left>=d.left-1&&r.right<=d.right+1};},i);
+      const k3a=await whole(0);
+      await q.fill('#pg-in','4');await q.press('#pg-in','Enter');await q.waitForTimeout(600);
+      const k3b=await whole(3);
+      await q.fill('#pg-in','1');await q.press('#pg-in','Enter');await q.waitForTimeout(600);
+      const k3c=await whole(0);
+      ok('K3: letter, letter, A2, letter at 1400 px: page 1 is wholly in the desk after opening, and after the page box goes to 4 and back to 1',k3a.ok&&k3b.ok&&k3c.ok,[k3a,k3b,k3c]);
+      await q.close();
+    }
+    {
+      const q=await v93kOpen('v9b-wide.pdf');
+      const st=i=>q.evaluate(i=>{const d=document.querySelector('#desk'),v=__f.Viewer.views.get(__f.App.pages[i].id);return {sl:d.scrollLeft,l:v.wrap.offsetLeft,w:v.wrap.offsetWidth,dw:d.clientWidth,sw:d.scrollWidth};},i);
+      /* a narrow page wholly in view at a scrollLeft above 0 */
+      let m=await st(2);
+      await q.evaluate(m=>{document.querySelector('#desk').scrollLeft=Math.max(1,Math.min(m.l-10,m.sw-m.dw));},m);await q.waitForTimeout(200);
+      m=await st(2);
+      await q.evaluate(()=>__f.goToPage(2));await q.waitForTimeout(500);
+      const k3d=await st(2);
+      ok('K3: a narrow page wholly in view at a scrollLeft above 0: going to it leaves scrollLeft unchanged',m.sl>0&&m.l>=m.sl&&m.l+m.w<=m.sl+m.dw&&Math.abs(k3d.sl-m.sl)<2,[m,k3d]);
+      /* the wide page with 40 px or more in view */
+      let wd=await st(1);
+      await q.evaluate(wd=>{document.querySelector('#desk').scrollLeft=Math.max(0,wd.l+wd.w-200);},wd);await q.waitForTimeout(200);
+      wd=await st(1);
+      await q.evaluate(()=>__f.goToPage(1));await q.waitForTimeout(500);
+      const k3e=await st(1);
+      ok('K3: a wide page with 40 px or more in view: going to it leaves scrollLeft unchanged',wd.w>wd.dw&&Math.abs(k3e.sl-wd.sl)<2,[wd,k3e]);
+      /* a page wholly out of view moves (the control) */
+      const wo=await st(2);
+      await q.evaluate(wo=>{document.querySelector('#desk').scrollLeft=0;},wo);await q.waitForTimeout(200);
+      const wo1=await st(2);
+      await q.evaluate(()=>__f.goToPage(2));await q.waitForTimeout(500);
+      const k3f=await st(2);
+      ok('K3: a narrow page wholly out of view moves into view',wo1.l>=wo1.sl+wo1.dw&&k3f.sl>wo1.sl+1&&wo1.l>=k3f.sl&&wo1.l+wo1.w<=k3f.sl+k3f.dw+1,[wo1,k3f]);
+      await q.close();
+    }
+    /* K4: a window resize during a drag in Organize: the drop lands beside the card under the pointer */
+    {
+      const q=await v93kOpen('v93k-30.pdf',1800,1700);
+      await q.evaluate(()=>__f.setGroup('organize'));await q.waitForTimeout(1500);
+      const cr=i=>q.evaluate(i=>{const r=document.querySelectorAll('#org .og-card')[i].getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2,r.left+r.width*0.2,r.height];},i);
+      const a=await cr(0);
+      await q.mouse.move(a[0],a[1]);await q.mouse.down();
+      await q.mouse.move(a[0]+30,a[1]+12,{steps:4});await q.waitForTimeout(100);
+      await q.setViewportSize({width:1100,height:1700});await q.waitForTimeout(800);
+      const t=await cr(10);
+      await q.mouse.move(t[2],t[1],{steps:6});await q.waitForTimeout(100);
+      await q.mouse.up();await q.waitForTimeout(600);
+      const ord=await q.evaluate(()=>__f.App.pages.slice(0,13).map(p=>p.si+1).join());
+      ok('K4: a resize in the middle of a drag: page 1 dropped beside card 11 lands before page 11',ord==='2,3,4,5,6,7,8,9,10,1,11,12,13',ord);
+      await q.close();
+    }
+  }
+
   /* ----- v1.9.0: Folio served by server/feedback.js (its headers), with a formula (M20; mode 3 only: feedback.js serves .mjs as octet-stream) ----- */
   if(MJNET&&PDFJS3){
     const mxsFs=require('fs'),mxsSpawn=require('child_process').spawn;
@@ -12347,6 +13738,166 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
     await mxsq.close();
     try{mxsSrv.kill();}catch(e){}await Promise.race([mxsExit,new Promise(r=>setTimeout(r,5000))]);
   }else skips.push(MJNET?'math: the feedback.js row (mode 3 only)':'math: the feedback.js row (no network for MathJax)');
+  /* ----- v1.9.1 wave 1, group C: objects, images and field names (C1 to C7) ----- */
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  {
+    const v9cD=process.argv[2],v9cPL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
+    const v9cOpen=async name=>{const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+      await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:v9cPL,contentType:'text/javascript'}));
+      await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+      const [fch]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+      await fch.setFiles(path.join(v9cD,name));await q.waitForFunction(()=>__f.App.pages.length>0&&!!document.querySelector('#pages .pw'),null,{timeout:15000});await q.waitForTimeout(400);return q;};
+    const v9cImg=(q,fill,w,h)=>q.evaluate(async([fill,w,h])=>{const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.fillStyle=fill;x.fillRect(0,0,w,h);
+      const bl=await new Promise(r=>c.toBlob(r,'image/png'));return __f.Img.adopt(await __f.Img.load(new File([bl],'v9c.png',{type:'image/png'})));},[fill,w,h]);
+    const v9cSaved=q=>q.waitForFunction(()=>__f.Lib.st==='saved'&&__f.Lib.ver===__f.Lib.saved&&!__f.Lib.busy,null,{timeout:15000}).then(()=>true,()=>false);
+    let v9cN=0;
+    const v9cSave=async q=>{
+      await q.evaluate(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());window.__v9cB=[];window.__v9cF=__fg.Save.file;__fg.Save.file=async(bl)=>{window.__v9cB.push(bl);return true;};});
+      await q.evaluate(()=>{__f.Out.save();});
+      for(let i=0;i<60;i++){const d=await q.$('.dlg footer button:has-text("Save anyway")');if(d) await d.click().catch(()=>{});if(await q.evaluate(()=>window.__v9cB.length)) break;await q.waitForTimeout(500);}
+      const b64=await q.evaluate(async()=>{const u=new Uint8Array(await window.__v9cB[0].arrayBuffer());let s='';for(let i=0;i<u.length;i+=8192) s+=String.fromCharCode(...u.subarray(i,i+8192));__fg.Save.file=window.__v9cF;return btoa(s);});
+      const f=path.join(v9cD,'v9c-'+(++v9cN)+'.pdf');fs.writeFileSync(f,Buffer.from(b64,'base64'));return f;};
+    const v9cPy=(code,f)=>JSON.parse(PYX(['-c','import sys,json,pikepdf\nd=pikepdf.open(sys.argv[1])\n'+code,f]).toString());
+    const v9cFields=f=>v9cPy('out=[]\ndef walk(n,pre):\n if "/T" in n: pre=(pre+"." if pre else "")+str(n.T)\n kids=[k for k in n.get("/Kids",[]) if "/T" in k]\n for k in kids: walk(k,pre)\n if not kids: out.append([pre,str(n.get("/V",""))])\nfor r in d.Root.AcroForm.Fields: walk(r,"")\nprint(json.dumps(out))',f);
+
+    /* C2, C3, C4, C5 and C6 on test.pdf */
+    const v9c=await v9cOpen('test.pdf');
+    const v9cE=(f,a)=>v9c.evaluate(f,a);
+    await v9c.click('#desk',{position:{x:5,y:5}});await v9cE(()=>__f.setZoom(0.4));await v9c.waitForTimeout(600);
+    const v9cA=await v9cImg(v9c,'#cc3333',60,120),v9cB=await v9cImg(v9c,'#3333cc',60,60);
+    /* C2: an object dragged to another page lands where the pointer let go: the grabbed point (175,160 of page 1) at the drop point */
+    const v9cDrag=async(turn,two)=>{
+      await v9cE(([turn,two,a,b2])=>{const f=__f,[p1,p2]=f.App.pages;f.History.push('v9c setup');
+        for(const p of f.App.pages){p.objs=[];}
+        if(turn&&!f.rotOf(p2)) f.Pages.rotate([p2],90);
+        p1.objs=[{id:'v9c1',type:'image',asset:a,x:100,y:100,w:150,h:300,rot:0},...(two?[{id:'v9c2',type:'image',asset:b2,x:270,y:150,w:100,h:100,rot:0}]:[])];
+        f.objsChanged(p1);f.Sel.set(p1.id,two?['v9c1','v9c2']:['v9c1']);f.goToPage(0);},[turn,two,v9cA,v9cB]);
+      await v9c.waitForTimeout(500);
+      const q=await v9cE(()=>{const f=__f,[p1,p2]=f.App.pages,v1=f.viewOf(p1),v2=f.viewOf(p2),a=f.nativeToClient(v1,175,160),c=f.cropOf(p2),t=f.nativeToClient(v2,c.x+c.w/2,c.y+c.h/2);return {a,t};});
+      await v9c.mouse.move(q.a.x,q.a.y);await v9c.mouse.down();await v9c.mouse.move(q.t.x,q.t.y,{steps:25});await v9c.mouse.up();await v9c.waitForTimeout(300);
+      return v9cE(([t])=>{const f=__f,[p1,p2]=f.App.pages,v2=f.viewOf(p2),c=f.cropOf(p2),all=p2.objs.filter(x=>x.id.startsWith('v9c')),o=all.find(x=>x.id==='v9c1');
+        const U=all.length?f.unionAABB(all):null,lo=U&&f.nativeToClient(v2,U.x,U.y),hi=U&&f.nativeToClient(v2,U.x+U.w,U.y+U.h);
+        const g0=o&&f.nativeToClient(v2,o.x+o.w/2,o.y+o.h/2),g=g0&&{x:g0.x,y:g0.y-90*f.App.z};/* the grabbed point sat 90 pt above the object's centre on screen, and the object keeps its look on a turned page */
+        return {on2:all.length,left:p1.objs.length,dx:g?Math.hypot(g.x-t.x,g.y-t.y):null,
+          pointerIn:!!U&&t.x>=Math.min(lo.x,hi.x)-2&&t.x<=Math.max(lo.x,hi.x)+2&&t.y>=Math.min(lo.y,hi.y)-2&&t.y<=Math.max(lo.y,hi.y)+2,
+          inside:!!U&&U.x>=c.x-1&&U.y>=c.y-1&&U.x+U.w<=c.x+c.w+1&&U.y+U.h<=c.y+c.h+1};},[q.t]);
+    };
+    const v9cD1=await v9cDrag(false,false);
+    ok('C2: an object dragged onto the next page lands with the grabbed point under the pointer (within 2 pt)',v9cD1.on2===1&&v9cD1.left===0&&v9cD1.dx!=null&&v9cD1.dx<2*0.4+0.5&&v9cD1.pointerIn,v9cD1);
+    const v9cD2=await v9cDrag(true,true);
+    ok('C2: two objects dragged onto a page turned 90 degrees both land inside it, the grabbed point under the pointer',v9cD2.on2===2&&v9cD2.left===0&&v9cD2.inside&&v9cD2.pointerIn&&v9cD2.dx!=null&&v9cD2.dx<2*0.4+0.5,v9cD2);
+    await v9cE(()=>{const f=__f;f.Pages.rotate([f.App.pages[1]],-90);});
+
+    /* C3: the comment popup's buttons keep their own keys */
+    const v9cNote=await v9cE(()=>{const f=__f,p=f.App.pages[0];f.History.push('v9c note');p.objs=[{id:'v9cn',type:'note',color:'#f5d547',x:300,y:300,w:20,h:20,rot:0,ann:{by:'T',at:1,txt:'hello',re:[{id:'v9cr1',by:'T',at:2,txt:'a reply'}]}},
+      {id:'v9cm',type:'note',color:'#f5d547',x:400,y:300,w:20,h:20,rot:0,ann:{by:'T',at:1,txt:'other'}}];f.objsChanged(p);f.goToPage(0);f.setTool('select');f.Sel.set(p.id,['v9cn']);return true;});
+    await v9c.waitForTimeout(300);
+    const v9cPop=()=>v9cE(()=>{const f=__f,p=f.App.pages[0];f.setTool('select');f.Sel.set(p.id,['v9cn']);const o=p.objs.find(o=>o.id==='v9cn');if(o) f.CmPop.open(o,p);});
+    await v9cPop();await v9c.waitForSelector('.cm-pop',{timeout:3000}).catch(()=>{});
+    await v9c.focus('.cm-pop button[aria-label="Close"]',{timeout:3000}).catch(()=>{});await v9c.keyboard.press('Enter');await v9c.waitForTimeout(250);
+    const v9cC3a=await v9cE(()=>({pop:!!document.querySelector('.cm-pop'),n:__f.App.pages[0].objs.length}));
+    await v9cPop();await v9c.waitForSelector('.cm-pop',{timeout:3000}).catch(()=>{});
+    await v9c.focus('.cm-pop button[aria-label="Close"]',{timeout:3000}).catch(()=>{});await v9c.keyboard.press('Delete');await v9c.waitForTimeout(250);
+    const v9cC3b=await v9cE(()=>({ids:__f.App.pages[0].objs.map(o=>o.id).join()}));
+    await v9cPop();await v9c.waitForSelector('.cm-pop',{timeout:3000}).catch(()=>{});
+    await v9c.focus('.cm-pop button[aria-label="Delete reply"]',{timeout:3000}).catch(()=>{});await v9c.keyboard.press('Tab');await v9c.waitForTimeout(250);
+    const v9cC3c=await v9cE(()=>({lab:document.activeElement?.getAttribute('aria-label')||document.activeElement?.tagName,sel:[...__f.Sel.ids].join(),pop:!!document.querySelector('.cm-pop')}));
+    ok('C3: in a note’s popup, Enter on Close closes it, Delete with the focus on Close leaves the note, and Tab moves off the button (not to another object)',
+      v9cC3a.pop===false&&v9cC3a.n===2&&v9cC3b.ids==='v9cn,v9cm'&&v9cC3c.lab!=='Delete reply'&&v9cC3c.sel==='v9cn'&&v9cC3c.pop,[v9cC3a,v9cC3b,v9cC3c]);
+    await v9c.keyboard.press('Escape');
+
+    /* C4: a pasted comment with a reply saves with unique /NM values */
+    await v9cE(()=>{const f=__f,p=f.App.pages[0];f.Sel.set(p.id,['v9cn']);f.duplicateSel();});await v9c.waitForTimeout(300);
+    const v9cC4=await v9cE(()=>{const ids=__f.App.pages[0].objs.filter(o=>o.ann?.re?.length).flatMap(o=>o.ann.re.map(r=>r.id));return {ids};});
+    const v9cF4=await v9cSave(v9c);
+    const v9cNM=v9cPy('print(json.dumps([str(a.get("/NM","")) for a in d.pages[0].get("/Annots",[]) if "/NM" in a]))',v9cF4);
+    ok('C4: a duplicated comment with a reply keeps a reply of its own: the saved page’s /NM values are all different',v9cC4.ids.length===2&&new Set(v9cC4.ids).size===2&&v9cNM.length>=4&&new Set(v9cNM).size===v9cNM.length,[v9cC4,v9cNM]);
+
+    /* C5: an SVG narrower than 240 px is placed at its own size (0.75 pt per px) */
+    const v9cSv=await v9cE(async()=>{const f=__f,p=f.App.pages[0];p.objs=[];f.objsChanged(p);
+      const svg='<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80" viewBox="0 0 120 80"><rect width="120" height="80" fill="#c33"/></svg>';
+      const a=await f.Img.load(new File([svg],'v9c.svg',{type:'image/svg+xml'}));__fi.placeMany([a],null);
+      const o=p.objs.at(-1);return {w:o.w,h:o.h,dpi:a.dpi};});
+    ok('C5: a 120 by 80 px SVG is placed at 90 by 60 pt',Math.abs(v9cSv.w-90)<0.5&&Math.abs(v9cSv.h-60)<0.5,v9cSv);
+
+    /* C6: a zero or negative Width or Height is refused, and the field shows the old value again */
+    await v9cE(()=>{const f=__f,p=f.App.pages[0],o=p.objs.at(-1);f.Sel.set(p.id,[o.id]);});await v9c.waitForTimeout(400);
+    const v9cW0=await v9cE(()=>__f.App.pages[0].objs.at(-1).w);
+    const v9cInp=async(lab,val)=>{const i=v9c.locator('.objp input[aria-label="'+lab+'"]').first();await i.fill(val);await i.press('Enter');await v9c.waitForTimeout(150);
+      return v9cE(([lab])=>({w:__f.App.pages[0].objs.at(-1).w,h:__f.App.pages[0].objs.at(-1).h,shown:document.querySelector('.objp input[aria-label="'+lab+'"]').value}),[lab]);};
+    const v9cH0=await v9cE(()=>__f.App.pages[0].objs.at(-1).h);
+    const v9cR1=await v9cInp('Width','-4'),v9cR2=await v9cInp('Height','0'),v9cR3=await v9cInp('Width','1in');
+    ok('C6: typing -4 in Width or 0 in Height leaves the object as it was and the field reverts; a good value still works',
+      Math.abs(v9cR1.w-v9cW0)<1e-6&&Math.abs(v9cR2.h-v9cH0)<1e-6&&v9cR1.shown!==''&&v9cR2.shown!==''&&Math.abs(v9cR3.w-72)<1e-6,[v9cW0,v9cH0,v9cR1,v9cR2,v9cR3]);
+    await v9c.close();
+
+    /* C1: cut an image, close the document, reopen it from the library, paste */
+    if(BN==='webkit') skips.push('C1: cut, close, reopen from the library, paste (WebKit cannot store a Blob in IndexedDB)');
+    else{
+    const v9c1=await v9cOpen('test.pdf');
+    const v9c1E=(f,a)=>v9c1.evaluate(f,a);
+    const v9c1A=await v9cImg(v9c1,'#2a9d4a',60,40);
+    await v9c1E(a=>{const f=__f,p=f.App.pages[0];f.History.push('v9c image');p.objs.push({id:'v9ci',type:'image',asset:a,x:200,y:200,w:120,h:80,rot:0});f.objsChanged(p);f.Sel.set(p.id,['v9ci']);},v9c1A);
+    await v9c1.waitForTimeout(300);await v9cSaved(v9c1);
+    await v9c1.click('#desk',{position:{x:5,y:5}});await v9c1E(()=>{const f=__f,p=f.App.pages[0];f.Sel.set(p.id,['v9ci']);});
+    await v9c1.keyboard.press('Control+x');await v9c1.waitForTimeout(400);
+    const v9cCut=await v9c1E(()=>({n:__f.App.pages[0].objs.length,clip:__f.Clip.items?.length}));
+    await v9c1.waitForTimeout(500);await v9cSaved(v9c1);
+    const v9cId=await v9c1E(()=>__f.App.docId);
+    await v9c1E(async id=>{await __f.Docs.close(id);},v9cId);await v9c1.waitForTimeout(500);
+    await v9c1E(id=>{__f.Lib.open(id);},v9cId);
+    await v9c1.waitForFunction(()=>__f.App.pages.length>0&&!!document.querySelector('#pages .pw'),null,{timeout:20000});await v9c1.waitForTimeout(600);
+    const v9cBefore=await v9c1E(()=>({same:__f.Clip.doc===__f.App.docId,assets:__f.App.assets.size}));
+    await v9c1.click('#desk',{position:{x:5,y:5}});await v9c1.keyboard.press('Control+v');await v9c1.waitForTimeout(600);
+    const v9cC1=await v9c1E(()=>{const o=__f.App.pages[0].objs.find(x=>x.type==='image');return {has:!!o,asset:!!o&&__f.App.assets.has(o.asset),
+      srcs:[...document.querySelectorAll('#desk .ob[data-oid="'+(o?.id||'')+'"] img')].map(i=>!!i.getAttribute('src'))};});
+    const v9cF1=await v9cSave(v9c1);
+    const v9cImgs=v9cPy('print(json.dumps(len(list(d.pages[0].images))))',v9cF1);
+    ok('C1: after a cut image’s document is closed and reopened, pasting draws the image and the download has it',v9cCut.n===0&&v9cBefore.same&&v9cBefore.assets===0&&v9cC1.has&&v9cC1.asset&&v9cC1.srcs.length>0&&v9cC1.srcs.every(x=>x)&&v9cImgs>=1,[v9cCut,v9cBefore,v9cC1,v9cImgs]);
+    await v9c1E(async id=>{await __f.Docs.close(id);await __f.Lib.remove(id);},v9cId).catch(()=>{});
+    await v9c1.close();
+    }
+
+    /* C7: a field never enters with a name the saved form already holds */
+    const v9c7=await v9cOpen('form.pdf');
+    const v9c7E=(f,a)=>v9c7.evaluate(f,a);
+    await v9c7E(async()=>{await __f.FormNames.q;});
+    const v9cFld=(name,id)=>({id,type:'field',kind:'text',name,x:330,y:130,w:200,h:22,rot:0,bd:'#6B7A99',color:'#000000',value:''});
+    /* the safety net: an object of Folio's named like a live field of the PDF's own form */
+    await v9c7E(o=>{const f=__f,p=f.App.pages[0];f.History.push('v9c field');p.objs.push(o);f.objsChanged(p);f.App.fields[p.src+':name']='Alice';},{...v9cFld('name','v9cf1'),value:'Bob'});
+    const v9cF7a=await v9cSave(v9c7);const v9cL7a=v9cFields(v9cF7a);
+    const v9cNames7a=v9cL7a.map(x=>x[0]);
+    ok('C7: a field of Folio’s named like a live field of the PDF’s own form is saved under another name, so no two fields share one',new Set(v9cNames7a).size===v9cNames7a.length&&v9cNames7a.filter(n=>/^name/.test(n)).length===2&&v9cL7a.some(x=>x[1]==='Alice')&&v9cL7a.some(x=>x[1]==='Bob'),v9cL7a);
+    /* B: the PDF inserted again, its field taken in Forms */
+    await v9c7E(async()=>{const f=__f;f.History.push('v9c clear');f.App.pages[0].objs=f.App.pages[0].objs.filter(o=>o.id!=='v9cf1');f.objsChanged(f.App.pages[0]);delete f.App.fields[f.App.pages[0].src+':name'];
+      const b=await (await fetch('form.pdf')).arrayBuffer();await f.insertPdf(new File([b],'form.pdf',{type:'application/pdf'}),1);});
+    await v9c7.waitForFunction(()=>__f.App.pages.length===2,null,{timeout:15000});await v9c7E(async()=>{await __f.FormNames.q;});await v9c7.waitForTimeout(600);
+    const v9cT=await v9c7E(async()=>{const f=__f,p2=f.App.pages[1],m=await f.FieldModel.get(p2),fl=m.fields.find(x=>x.name==='name');
+      await __fi.FormTake.take({clientX:0,clientY:0,button:0,pointerId:1,pointerType:'mouse',preventDefault(){},stopPropagation(){},target:document.body},p2,fl);
+      const o=p2.objs.find(x=>x.type==='field'&&/^name/.test(x.name));
+      if(o) o.value='Bob';f.App.fields[f.App.pages[0].src+':name']='Alice';f.markDirty();
+      return {taken:o?.name,srcs:[f.App.pages[0].src,p2.src]};});
+    const v9cF7b=await v9cSave(v9c7);const v9cL7b=v9cFields(v9cF7b);const v9cNames7b=v9cL7b.map(x=>x[0]);
+    ok('C7: taking a second source’s field named like the first source’s live field renames the object, and the saved form has two different names with both values',
+      v9cT.taken&&v9cT.taken!=='name'&&new Set(v9cNames7b).size===v9cNames7b.length&&v9cL7b.some(x=>x[1]==='Alice')&&v9cL7b.some(x=>x[1]==='Bob'),[v9cT,v9cL7b]);
+    /* reopened in Folio, the two stay two values */
+    const v9c7r=await v9cOpen(path.basename(v9cF7b));
+    const v9cRe=await v9c7r.evaluate(async()=>{const f=__f,out=[];for(const p of f.App.pages){const m=await f.FieldModel.get(p);for(const x of m?.fields||[]) if(/^name/.test(x.name)) out.push(x.name);}return out;});
+    ok('C7: the saved file reopens with its two name fields apart',new Set(v9cRe).size===2&&v9cRe.length===2,v9cRe);
+    await v9c7r.close();
+    /* A: pasted from another document */
+    const v9c7a=await v9cOpen('test.pdf');
+    await v9c7a.evaluate(async()=>{const f=__f,p=f.App.pages[0];f.History.push('v9c field');p.objs.push({id:'v9cfa',type:'field',kind:'text',name:'name',x:330,y:130,w:200,h:22,rot:0,bd:'#6B7A99',color:'#000000',value:'Pasted'});f.objsChanged(p);f.Sel.set(p.id,['v9cfa']);f.copySel();});
+    const v9cCopy=await v9c7a.evaluate(()=>({doc:__f.Clip.doc,items:__f.Clip.items.length}));
+    await v9c7a.close();
+    const v9c7b=await v9cOpen('form.pdf');
+    await v9c7b.evaluate(async c=>{await __f.FormNames.q;Object.assign(__f.Clip,{items:c.items,doc:'other-doc',page:null,rot:0,last:null,assets:[]});},{items:[{id:'v9cfa',type:'field',kind:'text',name:'name',x:330,y:230,w:200,h:22,rot:0,bd:'#6B7A99',color:'#000000',value:'Pasted'}]});
+    await v9c7b.evaluate(()=>{const f=__f;f.pasteObjs(f.App.pages[0],null,'inPlace');});await v9c7b.waitForTimeout(300);
+    const v9cPn=await v9c7b.evaluate(()=>__f.App.pages[0].objs.filter(o=>o.type==='field').map(o=>o.name));
+    const v9cF7c=await v9cSave(v9c7b);const v9cL7c=v9cFields(v9cF7c),v9cNames7c=v9cL7c.map(x=>x[0]);
+    ok('C7: a field pasted from another document that is named like a live field of this one is renamed (screen and saved file)',v9cPn.length===1&&v9cPn[0]!=='name'&&new Set(v9cNames7c).size===v9cNames7c.length&&v9cL7c.some(x=>x[1]==='Pasted'),[v9cPn,v9cL7c,v9cCopy]);
+    await v9c7b.close();await v9c7.close();
+  }
   /* ----- Stage 8 part 2: feedback (the home pane, the shortcut sheet, Report this, the preview, Copy, Download, the draft) ----- */
   for(const c of b.contexts()) await c.close();
   const p80=await b.newPage({viewport:{width:1400,height:900}});
@@ -12381,10 +13932,10 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   await p80.click('.fbk-kind [data-k="idea"]');const k84=await fbd80();await p80.click('.fbk-kind [data-k="problem"]');
   ok('An idea asks for the idea and leaves the steps out',k84?.kind==='idea'&&k84.lab==='What’s your idea?'&&!k84.stepsOn,k84);
   await p80.click('.fbk-show');const pv85a=(await fbd80())?.pre;
-  await p80.click('.fbk-det');const pv85b=(await fbd80())?.pre;const tp85=await e80(()=>navigator.maxTouchPoints>0);/* the test machine's own touch hardware */await SH80('form','.dlg.fbk-dlg');
+  await p80.click('.fbk-det');const pv85b=(await fbd80())?.pre;const tp85=await e80(()=>navigator.maxTouchPoints>0),ua85=await e80(()=>navigator.userAgent);/* the test machine's own touch hardware */await SH80('form','.dlg.fbk-dlg');
   ok('the preview shows the report as it would go; technical details only once ticked (build, browser, system, window; no errors yet)',
     pv85a==='Folio feedback: a problem\n\nWhat happened:\nThe zoom jumps when I pinch.\n\nSteps:\nPinch with two fingers.\n\nEmail: me@example.com'
-    &&/\n\nTechnical details:\nFolio: (?:v\d+\.\d+\.\d+|stage \d+ part \w+)(?: \([0-9a-f]{7,40}\+?\))?\nBrowser: Chrome \d+\nSystem: (?:Linux|Windows|macOS)\nWindow: 1400×900 at 1×\nLanguage: \S+\nSecure context: yes\nRunning in: a web server\nTouch: (?:yes|no)\nRecent errors: none$/.test(pv85b||'')&&(pv85b||'').includes('\nTouch: '+(tp85?'yes':'no')+'\n')&&(pv85b||'').includes('\nFolio: '+BUILD_NAME+stampSfx(BUILD_STAMP)+'\n')&&BUILD_STAMP!==undefined&&(pv85b||'').includes('System: '+({win32:'Windows',darwin:'macOS',linux:'Linux'}[process.platform])+'\n'),[pv85a,pv85b]);
+    &&/\n\nTechnical details:\nFolio: (?:v\d+\.\d+\.\d+|stage \d+ part \w+)(?: \([0-9a-f]{7,40}\+?\))?\nBrowser: (?:Chrome|Firefox|Safari) \d+\nSystem: (?:Linux|Windows|macOS)\nWindow: 1400×900 at 1×\nLanguage: \S+\nSecure context: yes\nRunning in: a web server\nTouch: (?:yes|no)\nRecent errors: none$/.test(pv85b||'')&&(pv85b||'').includes('\nTouch: '+(tp85?'yes':'no')+'\n')&&(pv85b||'').includes('\nFolio: '+BUILD_NAME+stampSfx(BUILD_STAMP)+'\n')&&BUILD_STAMP!==undefined&&(pv85b||'').includes('\nBrowser: '+FBN+' ')&&(pv85b||'').includes('System: '+fbSysOf(ua85)+'\n'),[pv85a,pv85b]);
   await e80(()=>{window.__clip80=null;Object.defineProperty(navigator.clipboard,'writeText',{configurable:true,value:t=>{window.__clip80=t;return Promise.resolve();}});});
   await p80.click('.dlg.fbk-dlg footer .btn.primary');await p80.waitForFunction(()=>!document.querySelector('.dlg.fbk-dlg'));
   const c86=await e80(()=>({clip:window.__clip80,draft:__f.Prefs.get('fbDraft',null),toast:[...document.querySelectorAll('#toasts .toast')].map(t=>t.textContent).join('|')}));
@@ -12438,6 +13989,510 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   const got89=require('fs').readFileSync(await dl89.path(),'utf8');
   await p80.waitForFunction(()=>!document.querySelector('.dlg.fbk-dlg'));const dr89=await e80(()=>__f.Prefs.get('fbDraft',null));
   ok('Download gives the same report as a .txt file and forgets the draft',!!want89&&got89===want89&&/^folio-feedback-\d{4}-\d\d-\d\d\.txt$/.test(dl89.suggestedFilename())&&dr89===null,[dl89.suggestedFilename(),(want89||'').slice(0,60),got89.slice(0,60),dr89]);
+  /* ----- v1.9.1 wave 1, group D: text, fonts and math (D1 to D8) ----- */
+  {
+    const v9dOpenPdf=async(q,name)=>{
+      const home=await q.evaluate(()=>!!__f.Home.on);
+      const [fc]=await Promise.all([q.waitForEvent('filechooser'),q.click(home?'#hmain .tile[data-act="open"]':'#top [data-act="open"]')]);
+      await fc.setFiles(path.join(D7,name));
+      await q.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await q.waitForTimeout(800);
+    };
+    const v9dp=await b.newPage({viewport:{width:1400,height:900}});v9dp.on('pageerror',e=>errs.push('v9d: '+e.message));
+    await v9dp.goto('http://127.0.0.1:'+HP+'/index.html');await v9dp.waitForFunction(()=>window.__f);
+    const v9dAt=re=>v9dp.evaluate(async re=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>new RegExp(re).test(l.text));return l&&{x:r.left+(l.ux0+40)*z,y:r.top+(l.uy-0.3*l.size)*z,text:l.text,w:l.ux1-l.ux0};},re);
+    const v9dEdit=async(re,text)=>{const q=await v9dAt(re);await v9dp.click('#rail [data-group="edit"]');await v9dp.keyboard.press('e');await v9dp.mouse.click(q.x,q.y);await v9dp.waitForTimeout(500);await v9dp.keyboard.press('Control+a');await v9dp.keyboard.type(text);await v9dp.keyboard.press('Escape');await v9dp.waitForTimeout(900);return q;};
+    /* the edit's own box: pressed in its middle, as the user does on the changed letter */
+    const v9dReopen=async()=>{const c=await v9dp.evaluate(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text'),r=document.querySelector('#desk .ob[data-oid="'+o.id+'"]').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};});await v9dp.keyboard.press('e');await v9dp.mouse.click(c.x,c.y);await v9dp.waitForTimeout(500);};
+    const v9dSave=async nm=>{const [dl]=await Promise.all([v9dp.waitForEvent('download',{timeout:30000}),v9dp.click('#top [data-act="save"]')]);const f=path.join(D7,nm);await dl.saveAs(f);return (facts(f).text?.[0]||'').replace(/\s+/g,' ');};
+    const v9dObj=()=>v9dp.evaluate(()=>{const p=__f.App.pages[0],o=p.objs.find(o=>o.type==='text'),pt=o&&p.objs.find(x=>x.id===o.patch);return o&&{text:o.text,kl:o.kl||0,inl:!!o.inl,pf:!!o.pf,pf0:!!o.pf0,pw:pt&&pt.w,ci:!!(pt&&pt.ci)};});
+    /* D1: a second session on an edit that kept the line's end */
+    await v9dOpenPdf(v9dp,'garden.pdf');
+    const v9dL1=await v9dEdit('tomatoes','The tomatoes did well this year, the beans less so.'.replace('tomatoes','tomatoas'));
+    const v9dA=await v9dObj();
+    await v9dReopen();await v9dp.keyboard.press('End');await v9dp.keyboard.type('ZZZ');await v9dp.keyboard.press('Escape');await v9dp.waitForTimeout(900);
+    const v9dB=await v9dObj(),v9dT1=await v9dSave('v9d-1.pdf');
+    ok('D1: an edit that kept its line\'s end, pressed again, opens as the whole line: the text is the whole line plus the new letters and the cover is the line\'s width',v9dA&&v9dA.text.length<20&&v9dB&&v9dB.text==='The tomatoas did well this year, the beans less so.ZZZ'&&!v9dB.kl&&!v9dB.ci&&v9dB.pw>=v9dL1.w-0.5,[v9dA,v9dB,v9dL1.w]);
+    ok('D1: the saved page reads the line once, in order, with no kept glyphs under the new text',/The tomatoas did well this year, the beans less so\.ZZZ/.test(v9dT1)&&(v9dT1.match(/this year, the beans less so/g)||[]).length===1,v9dT1);
+    await v9dOpenPdf(v9dp,'garden.pdf');
+    await v9dEdit('Next meeting','Next meeting: the first Tuesdoy of the month.');
+    await v9dReopen();await v9dp.keyboard.press('End');await v9dp.keyboard.press('Backspace');await v9dp.keyboard.press('Escape');await v9dp.waitForTimeout(900);
+    const v9dT2=await v9dSave('v9d-2.pdf');
+    ok('D1: a second session that deletes from the edit leaves no stray glyphs: the line is there once, shortened, with the changed word',/Next meeting: the first Tuesdoy of the month(?!\.)/.test(v9dT2)&&!/Tuesday/.test(v9dT2)&&(v9dT2.match(/Next meeting/g)||[]).length===1,v9dT2);
+    /* D2: Bold on and off keeps the PDF's own font for the chooser */
+    await v9dOpenPdf(v9dp,'garden.pdf');
+    await v9dEdit('meeting ends','The meeting ends at noon sharq');
+    const v9dC=await v9dp.evaluate(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='text'),had=!!o.pf;f.setTextProp([o],p,'bold',true,'bar');f.setTextProp([o],p,'bold',false,'bar');
+      return {had,pf:!!o.pf,pf0:!!o.pf0,row:f.FontPick.families(o).some(x=>x.id==='pdf')};});
+    ok('D2: bold on and off again on an edit in the PDF\'s own font keeps pf0 and the "This PDF" row in More fonts',v9dC.had&&v9dC.pf0&&v9dC.row,v9dC);
+    await v9dp.close();
+    /* D3, D4, D7, D8 on a blank document */
+    const v9db=await b.newPage({viewport:{width:1400,height:900}});v9db.on('pageerror',e=>errs.push('v9d: '+e.message));
+    await v9db.goto('http://127.0.0.1:'+HP+'/index.html');await v9db.waitForFunction(()=>window.__f&&window.__fi);
+    await v9db.evaluate(async()=>{await __f.newBlank();await new Promise(r=>setTimeout(r,500));__f.Lib.setAuto(false);});
+    await v9db.evaluate(()=>{const dt=new DataTransfer();dt.setData('text/plain','Name\tQty\nA\t3');document.dispatchEvent((()=>{const e=new ClipboardEvent('paste',{bubbles:true,cancelable:true});return Object.defineProperty(e,'clipboardData',{value:dt});})());});
+    await v9db.waitForTimeout(500);
+    const v9dD=await v9db.evaluate(()=>{const p=__f.App.pages[0],o=p.objs.find(o=>o.type==='text'),el=document.querySelector('#desk .ob[data-oid="'+o.id+'"]'),z=__f.App.z;
+      return o&&{text:o.text,w:o.w,drawn:Math.max(...[...el.querySelectorAll('.ln')].map(l=>l.getBoundingClientRect().width))/z,pad:o.pad||0};});
+    ok('D3: pasting "Name\\tQty\\nA\\t3" stores no tabs, and the box\'s frame is as wide as the lines drawn in it',v9dD&&v9dD.text==='Name Qty\nA 3'&&v9dD.drawn<=v9dD.w-2*v9dD.pad+1,v9dD);
+    await v9db.evaluate(()=>{const p=__f.App.pages[0],o=p.objs.find(o=>o.type==='text');__fi.TextEdit.start(o,p,{caret:0});});
+    await v9db.keyboard.insertText('x\ty');await v9db.waitForTimeout(200);
+    const v9dE=await v9db.evaluate(()=>({ta:document.querySelector('.tx-edit')?.value,sel:document.querySelector('.tx-edit')?.selectionStart,text:__f.App.pages[0].objs.find(o=>o.type==='text').text}));
+    ok('D3: a tab typed or pasted into the editor becomes a space, with the caret after it',/^x y/.test(v9dE.ta||'')&&!/\t/.test(v9dE.text)&&v9dE.sel===3,v9dE);
+    await v9db.keyboard.press('Escape');await v9db.waitForTimeout(300);
+    /* D4 */
+    const v9dWb=()=>v9db.evaluate(()=>{const row=[...document.querySelectorAll('.op-row')].find(r=>r.querySelector('.lab')?.textContent==='Width');return row?[...row.querySelectorAll('button')].map(x=>x.disabled):[];});
+    await v9db.evaluate(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='text');f.Sel.set(p.id,[o.id]);});await v9db.waitForTimeout(400);
+    const v9dW0=await v9dWb(),v9dW1=await v9db.evaluate(()=>{const f=__f,o=f.App.pages[0].objs.find(o=>o.type==='text'),row=[...document.querySelectorAll('.op-row')].find(r=>r.querySelector('.lab')?.textContent==='Width'),h0=f.History.undo.length;
+      row.querySelectorAll('button')[0].click();return {h:[h0,f.History.undo.length],auto:!!o.auto};});
+    await v9db.evaluate(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='text');o.locked=true;f.Sel.clear();f.Sel.set(p.id,[o.id]);});await v9db.waitForTimeout(400);
+    const v9dW2=await v9dWb(),v9dW3=await v9db.evaluate(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text'),row=[...document.querySelectorAll('.op-row')].find(r=>r.querySelector('.lab')?.textContent==='Width');row.querySelectorAll('button')[1].click();return {auto:!!o.auto};});
+    const v9dW={n:v9dW0.length,h:v9dW1.h,auto1:v9dW1.auto,auto2:v9dW3.auto,dis:v9dW2};
+    ok('D4: clicking the Width option already on adds no undo step',v9dW.n===2&&v9dW.auto1&&v9dW.h[1]===v9dW.h[0],v9dW);
+    ok('D4: for locked text the Width buttons are disabled and Wrap changes nothing',v9dW.dis.every(Boolean)&&v9dW.auto2,v9dW);
+    await v9db.evaluate(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text');delete o.locked;__f.Sel.clear();});
+    /* D7 and D8: the Fonts dialog */
+    const v9dFonts=[['DejaVuSansMono.ttf'],['Carlito-Regular.ttf']].map(([n])=>[n,fs.readFileSync(E.font(n)).toString('base64')]);
+    await v9db.evaluate(async F=>{for(const [n,b64] of F) await __f.UserFonts.add([new File([Uint8Array.from(atob(b64),c=>c.charCodeAt(0))],n)]);},v9dFonts);
+    await v9db.evaluate(()=>{window.__v9dDlg=__f.UserFonts.dialog();});
+    await v9db.waitForSelector('.dlg .uf-row',{timeout:10000});
+    const v9dF=async()=>v9db.evaluate(()=>({rows:document.querySelectorAll('.dlg .uf-row').length,inDlg:!!document.activeElement?.closest('.dlg'),txt:document.activeElement?.textContent,label:document.activeElement?.getAttribute('aria-label')}));
+    const v9dN0=await v9dF();
+    await v9db.evaluate(()=>document.querySelector('.dlg .uf-row button').focus());await v9db.keyboard.press('Enter');await v9db.waitForTimeout(600);
+    const v9dF1=await v9dF();
+    await v9db.keyboard.press('Enter');await v9db.waitForTimeout(600);
+    const v9dF2=await v9dF();
+    ok('D7: Remove in the Fonts dialog leaves the focus in the dialog, on the next Remove button, then on Add fonts… when none is left',v9dN0.rows>=2&&v9dF1.rows===v9dN0.rows-1&&v9dF1.inDlg&&v9dF1.txt==='Remove'&&v9dF2.rows===0&&v9dF2.inDlg&&v9dF2.txt==='Add fonts…',[v9dN0,v9dF1,v9dF2]);
+    const v9dToast=await v9db.evaluate(async()=>{const dt=new DataTransfer();dt.items.add(new File(['x'],'a.woff'));document.querySelector('.dlg').dispatchEvent(new DragEvent('drop',{dataTransfer:dt,bubbles:true,cancelable:true}));await new Promise(r=>setTimeout(r,200));return [...document.querySelectorAll('#toasts .toast')].map(t=>t.textContent);});
+    ok('D8: a wrong file dropped on the Fonts dialog names every extension that is accepted',v9dToast.includes('Drop font files here: .ttf, .otf, .ttc or .otc.'),v9dToast);
+    await v9db.evaluate(async()=>{for(const x of [...__f.UserFonts.list]) await __f.UserFonts.del(x.id);__f.UserFonts.list=[];});
+    await v9db.close();
+    /* D5: braket and set typeset */
+    if(MJNET){
+      const v9dm=await b.newPage({viewport:{width:1400,height:900}});v9dm.on('pageerror',e=>errs.push('v9d: '+e.message));
+      await v9dm.goto('http://127.0.0.1:'+HP+'/index.html');await v9dm.waitForFunction(()=>window.__fM&&window.__fi);
+      await v9dm.evaluate(async()=>{await __f.newBlank();await new Promise(r=>setTimeout(r,500));__f.Lib.setAuto(false);});
+      const v9dId=await v9dm.evaluate(()=>{const F=__f,p=F.App.pages[0],o=__fi.mkText(p,'See $\\braket{a|b}$ and $\\set{x|x>0}$',true);Object.assign(o,{x:100,y:100,size:24,font:'sans'});__fg.fitText(o,0,0);F.History.push('Add text');p.objs.push(o);F.objsChanged(p);return o.id;});
+      const v9dOk=await v9dm.waitForFunction(id=>document.querySelectorAll('#desk .ob[data-oid="'+id+'"] .mx > svg').length===2,v9dId,{timeout:20000}).then(()=>true,()=>false);
+      const v9dBad=await v9dm.evaluate(()=>[...__fM.MathCache.map.values()].filter(e=>e.err).map(e=>e.err));
+      ok('D5: $\\braket{a|b}$ and $\\set{x|x>0}$ typeset on screen, with no "can\u2019t draw" entry',v9dOk&&v9dBad.length===0,v9dBad);
+      await v9dm.evaluate(()=>document.querySelectorAll('.toast').forEach(t=>{t.dataset.v9dOld='1';}));
+      const [v9dDl,v9dSeen]=await Promise.all([v9dm.waitForEvent('download',{timeout:30000}),v9dm.waitForFunction(()=>{const t=[...document.querySelectorAll('.toast:not([data-v9d-old])')].filter(x=>/^Saved/.test(x.textContent));return t.length?t.map(x=>x.textContent).join('|'):false;},null,{timeout:10000}).then(h=>h.jsonValue(),()=>null),v9dm.click('#top [data-act="save"]')]);const v9dF5=path.join(D7,'v9d-math.pdf');await v9dDl.saveAs(v9dF5);
+      const v9dT5=v9dSeen??await v9dm.evaluate(()=>[...document.querySelectorAll('.toast:not([data-v9d-old])')].map(t=>t.textContent).join('|'));
+      ok('D5: saving writes both formulas as formulas: the save note doesn\u2019t say a formula was saved as typed',fs.statSync(v9dF5).size>0&&/^Saved/.test(v9dT5)&&!/saved as typed/.test(v9dT5),v9dT5);
+      await v9dm.close();
+    }
+    /* D6: the installed-fonts search, refused by keyboard, keeps the focus in the dialog (needs the Georgia fixture) */
+    if(CHROMIUM&&fs.existsSync(path.join(D7,'fm-georgia.pdf'))){
+      const v9dg=await b.newPage({viewport:{width:1400,height:900}});v9dg.on('pageerror',e=>errs.push('v9d: '+e.message));
+      await v9dg.addInitScript(()=>{window.__folioNoMatch=false;window.queryLocalFonts=async()=>{throw new DOMException('no','NotAllowedError');};});
+      await v9dg.goto('http://127.0.0.1:'+HP+'/index.html');await v9dg.waitForFunction(()=>window.__f&&window.__fx);
+      await v9dOpenPdf(v9dg,'fm-georgia.pdf');
+      await v9dg.click('#desk',{position:{x:5,y:5}});await v9dg.keyboard.press('Control+0');await v9dg.waitForTimeout(400);await v9dg.click('#rail [data-group="edit"]');
+      const v9dPos=await v9dg.evaluate(async()=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>l.text.startsWith('Quality'));return l&&{x:r.left+(l.ux0+20)*z,y:r.top+(l.uy-0.3*l.size)*z};});
+      await v9dg.keyboard.press('e');await v9dg.mouse.click(v9dPos.x,v9dPos.y);await v9dg.waitForTimeout(300);
+      await v9dg.evaluate(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text');__f.FontPick.open([o],__f.App.pages[0],'panel');});
+      await v9dg.waitForSelector('.dlg .fp-find',{timeout:30000});await v9dg.waitForTimeout(400);
+      await v9dg.focus('.dlg .fp-find');await v9dg.keyboard.press('Enter');
+      await v9dg.waitForFunction(()=>/wasn’t allowed/.test(document.querySelector('.dlg .fp-fml')?.textContent||''),null,{timeout:15000}).catch(()=>{});await v9dg.waitForTimeout(200);
+      const v9dFo=await v9dg.evaluate(()=>({line:document.querySelector('.dlg .fp-fml')?.textContent,inDlg:!!document.activeElement?.closest('.dlg'),cls:document.activeElement?.className}));
+      ok('D6: a refused installed-fonts search pressed with the keyboard leaves the focus in the dialog, on the search button',/wasn’t allowed/.test(v9dFo.line||'')&&v9dFo.inDlg&&/fp-find|fp-again/.test(v9dFo.cls||''),v9dFo);
+      await v9dg.close();
+    }else skips.push('v9d D6 (needs Chromium and fm-georgia.pdf)');
+  }
+  /* ----- v1.9.1 fix round 1, group T: every way into an edit of a kept line rebuilds it; vertical text and Highlight, Mark text ----- */
+  {
+    PYX([path.join(__dirname,'mkv92u.py'),D7]);
+    const v93tOpen=async(file)=>{
+      const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push('v93t: '+e.message));
+      await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+      const [fc]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(D7,file));
+      await q.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw canvas'),null,{timeout:20000});await q.waitForTimeout(800);
+      return q;
+    };
+    /* the D1 setup: 'tomatoes' changed to 'tomatoas' with Edit text, then Esc: an edit that kept both ends of its line */
+    const v93tKept=async()=>{
+      const q=await v93tOpen('garden.pdf');
+      const at=await q.evaluate(async()=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>/tomatoes/.test(l.text));return {x:r.left+(l.ux0+40)*z,y:r.top+(l.uy-0.3*l.size)*z,text:l.text,w:l.ux1-l.ux0};});
+      await q.click('#rail [data-group="edit"]');await q.keyboard.press('e');await q.mouse.click(at.x,at.y);await q.waitForTimeout(500);
+      await q.keyboard.press('Control+a');await q.keyboard.type('The tomatoas did well this year, the beans less so.');await q.keyboard.press('Escape');await q.waitForTimeout(900);
+      await q.keyboard.press('v');await q.waitForTimeout(200);
+      return {q,at};
+    };
+    const v93tObj=q=>q.evaluate(()=>{const p=__f.App.pages[0],o=p.objs.find(o=>o.type==='text'),pt=o&&p.objs.find(x=>x.id===o.patch);return o&&{id:o.id,text:o.text,kl:!!o.kl,ci:!!(pt&&pt.ci),pw:pt&&pt.w,undo:__f.History.undo.length,dirty:!!__f.App.dirty,ta:document.querySelector('.tx-edit')?.value??null,caret:document.querySelector('.tx-edit')?.selectionStart??null};});
+    const v93tCenter=q=>q.evaluate(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text'),r=document.querySelector('#desk .ob[data-oid="'+o.id+'"]').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};});
+    const WHOLE='The tomatoas did well this year, the beans less so.';
+    const v93tWays={
+      dbl:async(q,c)=>{await q.mouse.dblclick(c.x,c.y);},
+      enter:async(q,c)=>{await q.mouse.click(c.x,c.y);await q.waitForTimeout(200);await q.keyboard.press('Enter');},
+      f2:async(q,c)=>{await q.mouse.click(c.x,c.y);await q.waitForTimeout(200);await q.keyboard.press('F2');},
+      bar:async(q,c)=>{await q.mouse.click(c.x,c.y);await q.waitForTimeout(300);await q.click('.sb[aria-label="Edit text"]');},
+      menu:async(q,c)=>{await q.mouse.click(c.x,c.y,{button:'right'});await q.waitForTimeout(300);await q.click('.menu [role="menuitem"]:has-text("Edit text")');}
+    };
+    const v93tR={};
+    for(const [k,way] of Object.entries(v93tWays)){
+      const {q,at}=await v93tKept();
+      const a=await v93tObj(q),c=await v93tCenter(q);
+      await way(q,c);await q.waitForTimeout(600);
+      const s=await v93tObj(q);
+      await q.keyboard.press('End');await q.keyboard.type(' ZZZ and a much longer insertion');await q.keyboard.press('Escape');await q.waitForTimeout(900);
+      const e=await v93tObj(q);
+      let txt='';
+      if(k==='dbl'){const [dl]=await Promise.all([q.waitForEvent('download',{timeout:30000}),q.click('#top [data-act="save"]')]);const f=path.join(D7,'v93t-1.pdf');await dl.saveAs(f);txt=(facts(f).text?.[0]||'').replace(/\s+/g,' ');}
+      v93tR[k]={a:a&&a.text.length,s:s&&{ta:s.ta,caret:s.caret,kl:s.kl,ci:s.ci},e:e&&{text:e.text,pw:e.pw},w:at.w,txt};
+      await q.close();
+    }
+    for(const [k,r] of Object.entries(v93tR)) ok('T1: '+({dbl:'a double-click with the Select tool',enter:'Enter on the selected edit',f2:'F2 on the selected edit',bar:'the bar\u2019s Edit text',menu:'the menu\u2019s Edit text'})[k]+' opens the whole line (not the middle), the caret at the changed letter, and a long insertion has a cover over the whole line',
+      r.a<20&&r.s&&r.s.ta===WHOLE&&r.s.caret>=10&&r.s.caret<=11&&!r.s.kl&&!r.s.ci&&r.e&&r.e.text.startsWith('The tomatoas')&&/ZZZ and a much longer insertion/.test(r.e.text)&&r.e.pw>=r.w-0.5,r);
+    ok('T1: the double-click\u2019s saved page reads the line once, with the insertion and no kept glyphs under it',/The tomatoas did well this year, the beans less so\. ZZZ and a much longer insertion/.test(v93tR.dbl.txt)&&(v93tR.dbl.txt.match(/this year, the beans less so/g)||[]).length===1,v93tR.dbl.txt);
+    /* the page's text model not loaded (as after a reopen): Select's double-click still rebuilds */
+    {const {q}=await v93tKept();
+      await q.evaluate(()=>__f.TextModel.cache.clear());
+      const c=await v93tCenter(q);await q.mouse.dblclick(c.x,c.y);await q.waitForTimeout(1200);
+      const s=await v93tObj(q);
+      ok('T1: with the page\u2019s text model not loaded, Select\u2019s double-click loads it and opens the whole line',s.ta===WHOLE&&s.caret>=10&&!s.kl&&!s.ci,s);
+      await q.keyboard.press('Escape');await q.close();}
+    /* a locked kept edit: a press with Edit text changes nothing */
+    {const {q}=await v93tKept();
+      await q.evaluate(()=>{const p=__f.App.pages[0],o=p.objs.find(o=>o.type==='text');o.locked=true;__f.Sel.clear();document.querySelector('#status').textContent='';});await q.waitForTimeout(300);
+      const a=await v93tObj(q),c=await v93tCenter(q);
+      const hitsEdit=await q.evaluate(([x,y,id])=>!!document.elementFromPoint(x,y)?.closest('.ob[data-oid="'+id+'"]'),[c.x,c.y,a.id]);
+      await q.keyboard.press('e');await q.mouse.click(c.x,c.y);await q.waitForTimeout(600);
+      const s=await v93tObj(q),st=await q.evaluate(()=>document.querySelector('#status').textContent);
+      ok('T1: a press with Edit text on a locked kept edit changes nothing: the text, the cover and the undo steps stay, and no editor opens',hitsEdit&&/This text is locked/.test(st)&&s.text===a.text&&s.pw===a.pw&&s.undo===a.undo&&s.kl===a.kl&&s.ci===a.ci&&s.ta===null,[hitsEdit,st,a,s]);
+      await q.close();}
+    /* a press into a kept edit, then Esc: no undo step and no unsaved mark */
+    {const {q}=await v93tKept();
+      const auto=await q.evaluate(()=>__f.Lib.on());
+      await q.evaluate(async()=>{__f.Lib.setAuto(false);await __f.Lib.chain;/* a write already started finishes first (round 4 T2) */__f.App.dirty=false;__f.Sel.clear();});await q.waitForTimeout(300);/* round 2 T6: no selection handle over the edit's centre; round 3 T5: no autosave, so a late Esc is still checked against the press alone */
+      const a=await v93tObj(q),c=await v93tCenter(q);
+      const hitsEdit=await q.evaluate(([x,y,id])=>!!document.elementFromPoint(x,y)?.closest('.ob[data-oid="'+id+'"]'),[c.x,c.y,a.id]);
+      await q.keyboard.press('e');await q.mouse.click(c.x,c.y);await q.waitForTimeout(600);
+      const mid=await v93tObj(q);
+      await q.keyboard.press('Escape');
+      const s0=await v93tObj(q);/* read right after Esc, before the library's autosave (1.5 s after the press) can clear the mark */
+      await q.waitForTimeout(900);
+      const s=await v93tObj(q);
+      await q.evaluate(v=>__f.Lib.setAuto(v),auto);
+      ok('T1: a press into a kept edit, then Esc without typing, adds no undo step, leaves the document not dirty and the edit as it was',hitsEdit&&mid.ta===WHOLE&&s.undo===a.undo&&!s0.dirty&&!s.dirty&&s.text===a.text&&s.pw===a.pw,[hitsEdit,a,mid.ta,s0,s]);
+      await q.close();}
+    /* T2: vertical text */
+    {
+      const q=await v93tOpen('vert.pdf');
+      await q.click('#desk',{position:{x:5,y:5}});await q.keyboard.press('Control+0');await q.waitForTimeout(500);
+      const pt=await q.evaluate(async()=>{const p=__f.App.pages[0],t=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z;return [r.left+400*z,r.top+150*z];});
+      const clear=()=>q.evaluate(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());});
+      const toasts=()=>q.evaluate(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
+      const drag=async()=>{await q.mouse.move(...pt);await q.mouse.down();await q.mouse.move(pt[0]+30,pt[1]+30,{steps:4});await q.mouse.up();await q.waitForTimeout(300);};
+      const objs=()=>q.evaluate(()=>__f.App.pages[0].objs.map(o=>o.type+':'+(o.kind||'')));
+      const R={};
+      for(const id of ['highlight','underline','strike','redtext']){
+        await q.evaluate(g=>__f.setGroup(g),id==='redtext'?'redact':'comment');await q.waitForTimeout(150);await pickTool(q,id);
+        await clear();await q.evaluate(()=>{const p=__f.App.pages[0];p.objs.length=0;});await drag();R[id]={t:await toasts(),o:await objs()};
+      }
+      ok('T2: a Highlight drag over vertical text makes an area highlight and says so',R.highlight.o.join()==='markup:hl'&&/Vertical text is highlighted as an area\./.test(R.highlight.t),R.highlight);
+      ok('T2: a Mark text drag over vertical text makes an area mark and says so',R.redtext.o.join()==='redact:'&&/Vertical text is marked as an area\./.test(R.redtext.t),R.redtext);
+      ok('T2: Underline and Strikethrough over vertical text make nothing and say they can\u2019t, without the redaction advice',R.underline.o.length===0&&R.strike.o.length===0&&/Vertical text can.t be underlined\./.test(R.underline.t)&&/Vertical text can.t be struck through\./.test(R.strike.t)&&!/Mark area/.test(R.underline.t+R.strike.t),[R.underline,R.strike]);
+      await q.close();
+    }
+  }
+  /* ----- v1.9.1 fix round 2, group T: an unchanged session on a kept edit undoes in place; a press beside a kept edit starts through TextEdit.start; the vertical-text toast; a pending start ----- */
+  {
+    PYX([path.join(__dirname,'mkv92u.py'),D7]);
+    const v94tOpen=async(file)=>{
+      const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push('v94t: '+e.message));
+      await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+      const [fc]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(D7,file));
+      await q.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw canvas'),null,{timeout:20000});await q.waitForTimeout(800);
+      return q;
+    };
+    const v94tLineAt=(q,re,dx)=>q.evaluate(async([src,dx])=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>new RegExp(src).test(l.text));return {x:r.left+(l.ux0+dx)*z,y:r.top+(l.uy-0.3*l.size)*z,uy:l.uy,ux0:l.ux0,w:l.ux1-l.ux0,bottom:r.bottom};},[re,dx]);
+    /* 'tomatoes' changed to 'tomatoas', then Esc: an edit that kept both ends of its line */
+    const v94tKept=async()=>{
+      const q=await v94tOpen('garden.pdf'),at=await v94tLineAt(q,'tomatoes',40);
+      await q.click('#rail [data-group="edit"]');await q.keyboard.press('e');await q.mouse.click(at.x,at.y);await q.waitForTimeout(500);
+      await q.keyboard.press('Control+a');await q.keyboard.type('The tomatoas did well this year, the beans less so.');await q.keyboard.press('Escape');await q.waitForTimeout(900);
+      await q.keyboard.press('v');await q.waitForTimeout(200);
+      return {q,at};
+    };
+    const v94tObj=q=>q.evaluate(()=>{const p=__f.App.pages[0],o=p.objs.find(o=>o.type==='text'&&o.patch),pt=o&&p.objs.find(x=>x.id===o.patch);return o&&{id:o.id,text:o.text,pw:pt&&pt.w,undo:__f.History.undo.length,label:__f.History.undo.at(-1)?.label,dirty:!!__f.App.dirty,ta:document.querySelector('.tx-edit')?.value??null,caret:document.querySelector('.tx-edit')?.selectionStart??null};});
+    const v94tCenter=q=>q.evaluate(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text'&&o.patch),r=document.querySelector('#desk .ob[data-oid="'+o.id+'"]').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};});
+    const WHOLE='The tomatoas did well this year, the beans less so.';
+    /* T1: an unchanged session on a kept edit, then a press on another text box: the page objects stay, and the typed text is in the live box */
+    for(const tool of ['addtext','edittext','textbox']){
+      const {q,at}=await v94tKept();
+      await q.evaluate(([uy,ux0])=>{const p=__f.App.pages[0],o=__fi.mkText(p,'Other box',true);o.size=14;const L=__f.layoutText(o);o.w=L.W;o.h=L.H;o.x=ux0;o.y=uy+110;__f.History.push('Add other');p.objs.push(o);__f.Viewer.refresh(p);window.__v94tP=p;window.__v94tOid=o.id;},[at.uy,at.ux0]);
+      await q.waitForTimeout(300);
+      await q.evaluate(()=>__f.Sel.clear());
+      const u0=(await v94tObj(q)).undo,c=await v94tCenter(q);
+      await q.evaluate(t=>__f.setTool(t),tool);await q.waitForTimeout(150);
+      await q.mouse.click(c.x,c.y);await q.waitForTimeout(500);
+      const mid=await v94tObj(q);
+      const oc=await q.evaluate(()=>{const r=document.querySelector('#desk .ob[data-oid="'+window.__v94tOid+'"]').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};});
+      await q.mouse.click(oc.x,oc.y);await q.waitForTimeout(500);
+      await q.keyboard.press('End');await q.keyboard.type(' WORLD');await q.keyboard.press('Escape');await q.waitForTimeout(400);
+      const s=await q.evaluate(()=>{const p=__f.App.pages[0];return {same:p===window.__v94tP,other:p.objs.find(o=>o.id===window.__v94tOid)?.text,kept:p.objs.find(o=>o.type==='text'&&o.patch)?.text,undo:__f.History.undo.length,label:__f.History.undo.at(-1)?.label};});
+      ok('T1 (round 2): with '+({addtext:'Add text',edittext:'Edit text',textbox:'Text box'})[tool]+', an unchanged session on a kept edit then a press on another box keeps the page objects, the typed text is in the live box, and it is one Edit text step',mid.ta===WHOLE&&s.same&&/WORLD/.test(s.other||'')&&s.undo===u0+1&&s.label==='Edit text'&&s.kept&&s.kept!==WHOLE,[mid.ta,s,u0]);
+      await q.close();
+    }
+    /* T1: the first press on an empty spot after such a session makes a text box */
+    {const {q,at}=await v94tKept();
+      await q.evaluate(()=>{window.__v94tP=__f.App.pages[0];__f.Sel.clear();});
+      const c=await v94tCenter(q);
+      await q.evaluate(()=>__f.setTool('addtext'));await q.waitForTimeout(150);
+      await q.mouse.click(c.x,c.y);await q.waitForTimeout(500);
+      const n0=await q.evaluate(()=>__f.App.pages[0].objs.filter(o=>o.type==='text').length);
+      await q.mouse.click(at.x+100,at.y+200);await q.waitForTimeout(600);
+      const s=await q.evaluate(()=>{const p=__f.App.pages[0],E=__f.TextEdit.on;return {same:p===window.__v94tP,n:p.objs.filter(o=>o.type==='text').length,live:!!E&&p.objs.includes(E.o)};});
+      ok('T1 (round 2): after an unchanged session on a kept edit, the first press on an empty spot with Add text makes a text box and opens it',s.same&&s.n===n0+1&&s.live,[n0,s]);
+      await q.keyboard.press('Escape');await q.close();}
+    /* T1: an unchanged session from PDF text, then a press on another PDF line, opens a session on a live object */
+    {const q=await v94tOpen('garden.pdf'),a=await v94tLineAt(q,'Next meeting',30),b2=await v94tLineAt(q,'The meeting ends',30);
+      await q.click('#rail [data-group="edit"]');await q.keyboard.press('e');await q.mouse.click(a.x,a.y);await q.waitForTimeout(600);
+      const first=await q.evaluate(()=>!!__f.TextEdit.on&&!!document.querySelector('.tx-edit'));
+      await q.mouse.click(b2.x,b2.y);await q.waitForTimeout(900);
+      const s=await q.evaluate(()=>{const E=__f.TextEdit.on;return {on:!!E,live:!!E&&__f.App.pages[0].objs.includes(E.o),ta:document.querySelector('.tx-edit')?.value??null};});
+      ok('T1 (round 2): after an unchanged session from PDF text, a press on another PDF line with Edit text opens a session on a live object',first&&s.on&&s.live&&/The meeting ends/.test(s.ta||''),[first,s]);
+      await q.keyboard.press('Escape');await q.close();}
+    /* T2: a press on a kept line's kept text, beside the edit's own box */
+    {const {q,at}=await v94tKept();
+      const a=await v94tObj(q),beside=await v94tLineAt(q,'tomatoes',4);
+      const own=await q.evaluate(([x,y,id])=>!!document.elementFromPoint(x,y)?.closest('.ob[data-oid="'+id+'"]'),[beside.x,beside.y,a.id]);
+      const auto=await q.evaluate(()=>__f.Lib.on());
+      await q.evaluate(async()=>{__f.Lib.setAuto(false);await __f.Lib.chain;/* a write already started finishes first (round 4 T2) */__f.Sel.clear();__f.App.dirty=false;});await q.waitForTimeout(300);/* round 3 T5: no autosave, so a late Esc is still checked against the press alone */
+      await q.keyboard.press('e');await q.mouse.click(beside.x,beside.y);await q.waitForTimeout(500);
+      const mid=await v94tObj(q);
+      await q.keyboard.press('Escape');
+      const s=await v94tObj(q);
+      await q.evaluate(v=>__f.Lib.setAuto(v),auto);
+      ok('T2: a press on a kept line\u2019s kept text with Edit text opens the whole line with the caret where it was pressed, and Esc leaves the line, the undo steps and the unsaved mark as they were',!own&&mid.ta===WHOLE&&mid.caret<=3&&s.text===a.text&&s.pw===a.pw&&s.undo===a.undo&&!s.dirty,[own,a,mid.ta,mid.caret,s]);
+      await q.close();}
+    {const {q}=await v94tKept();
+      await q.evaluate(()=>{__f.App.pages[0].objs.find(o=>o.type==='text'&&o.patch).locked=true;__f.Sel.clear();});await q.waitForTimeout(300);
+      const a=await v94tObj(q),beside=await v94tLineAt(q,'tomatoes',4);
+      await q.evaluate(()=>{document.querySelector('#status').textContent='';});
+      await q.keyboard.press('e');await q.mouse.click(beside.x,beside.y);await q.waitForTimeout(500);
+      const s=await v94tObj(q),st=await q.evaluate(()=>document.querySelector('#status').textContent);
+      ok('T2: a press beside a locked kept edit with Edit text flashes that it is locked and changes nothing',/This text is locked/.test(st)&&s.text===a.text&&s.pw===a.pw&&s.undo===a.undo&&s.ta===null,[st,a,s]);
+      await q.close();}
+    /* T4: with autosave on, a session left open past the autosave delay, then Esc: the library ends up holding the narrow edit */
+    if(BN==='webkit') skips.push('round 2 T4: the library after a kept-edit session with autosave on (WebKit cannot store a Blob in IndexedDB)');
+    else{const {q}=await v94tKept();
+      await q.evaluate(async()=>{await __f.Lib.setAuto(true);__f.Sel.clear();});await q.waitForTimeout(600);/* round 3 T4: no selection handle over the press point */
+      const c=await v94tCenter(q);/* after the autosave chip may have moved the layout */
+      const id=(await v94tObj(q)).id,hitsEdit=await q.evaluate(([x,y,id])=>!!document.elementFromPoint(x,y)?.closest('.ob[data-oid="'+id+'"]'),[c.x,c.y,id]);
+      await q.keyboard.press('e');await q.mouse.click(c.x,c.y);await q.waitForSelector('.tx-edit',{timeout:10000}).catch(()=>{});await q.waitForTimeout(300);
+      const opened=await q.evaluate(()=>!!document.querySelector('.tx-edit'));
+      /* the rebuild marks the document dirty itself, so the autosave stores the whole line while the session is open */
+      const v94tStored=()=>q.evaluate(async()=>{const st=await __f.LibDB.tx(['states'],'readonly',S=>S.states.get(__f.App.docId));return JSON.stringify(st).includes('The tomatoas did well');});
+      let mid=false;for(let i=0;i<30&&!mid;i++){mid=await v94tStored();if(!mid) await q.waitForTimeout(500);}/* the autosave runs 1.5 s after the change: on a loaded machine later */
+      await q.keyboard.press('Escape');
+      await q.waitForFunction(()=>__f.Lib.st==='saved'&&__f.Lib.ver===__f.Lib.saved&&!__f.Lib.busy,null,{timeout:15000}).catch(()=>{});await q.waitForTimeout(300);
+      let whole=true;for(let i=0;i<20&&whole;i++){whole=await v94tStored();if(whole) await q.waitForTimeout(500);}
+      const s={whole};
+      ok('T4: with autosave on, a kept-edit session left open past the autosave delay stores the whole line, and Esc stores the narrow edit again',hitsEdit&&opened&&mid===true&&s.whole===false,[hitsEdit,opened,mid,s]);
+      await q.close();}
+    /* T5: a start that waits for the text model is cancelled by a tool switch or Escape */
+    for(const how of ['tool','escape']){
+      const {q}=await v94tKept(),c=await v94tCenter(q);
+      await q.evaluate(()=>{const T=__f.TextModel,orig=T.get;window.__v94tRel=[];window.__v94tOrig=orig;T.cache.clear();T.get=function(p){return new Promise(r=>{window.__v94tRel.push(()=>r(orig.call(T,p)));});};});
+      await q.mouse.dblclick(c.x,c.y);await q.waitForTimeout(400);
+      if(how==='tool') await q.evaluate(()=>__f.setTool('hand'));else await q.keyboard.press('Escape');
+      await q.evaluate(()=>{__f.TextModel.get=window.__v94tOrig;for(const f of window.__v94tRel) f();});await q.waitForTimeout(1200);
+      const s=await q.evaluate(()=>({on:!!__f.TextEdit.on,ta:!!document.querySelector('.tx-edit')}));
+      ok('T5: a start waiting for the text model is cancelled by '+(how==='tool'?'a tool switch':'Escape')+': no editor opens when the model arrives',!s.on&&!s.ta,s);
+      await q.close();
+    }
+    /* T3: vertical text: a thin drag and Escape mid-drag make nothing and say nothing */
+    {
+      const q=await v94tOpen('vert.pdf');
+      await q.click('#desk',{position:{x:5,y:5}});await q.keyboard.press('Control+0');await q.waitForTimeout(500);
+      const pt=await q.evaluate(async()=>{const p=__f.App.pages[0];await __f.TextModel.get(p);const r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z;return [r.left+400*z,r.top+150*z];});
+      const clear=()=>q.evaluate(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());});
+      const toasts=()=>q.evaluate(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
+      const objs=()=>q.evaluate(()=>__f.App.pages[0].objs.map(o=>o.type+':'+(o.kind||'')));
+      const R={};
+      for(const id of ['highlight','redtext']){
+        await q.evaluate(g=>__f.setGroup(g),id==='redtext'?'redact':'comment');await q.waitForTimeout(150);await pickTool(q,id);
+        await clear();await q.evaluate(()=>{__f.App.pages[0].objs.length=0;});
+        await q.mouse.move(...pt);await q.mouse.down();await q.mouse.move(pt[0]+1,pt[1]+60,{steps:4});await q.mouse.up();await q.waitForTimeout(400);
+        R[id+'-thin']={t:await toasts(),o:await objs()};
+        await clear();await q.evaluate(()=>{__f.App.pages[0].objs.length=0;});
+        await q.mouse.move(...pt);await q.mouse.down();await q.mouse.move(pt[0]+30,pt[1]+30,{steps:4});await q.keyboard.press('Escape');await q.mouse.up();await q.waitForTimeout(400);
+        R[id+'-esc']={t:await toasts(),o:await objs()};
+      }
+      for(const [k,r] of Object.entries(R)) ok('T3: '+k.replace('-',' ')+' over vertical text: no object and no \u201cas an area\u201d toast',r.o.length===0&&!/as an area/.test(r.t),r);
+      await q.close();
+    }
+  }
+  /* ----- v1.9.1 fix round 3, group T: the in-place undo keeps the edit's inline keys; Esc during an autosave write; a press cancels a waiting start ----- */
+  {
+    PYX([path.join(__dirname,'mkv92u.py'),D7]);
+    const v95tKept=async()=>{
+      const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push('v95t: '+e.message));
+      await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+      const [fc]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(D7,'garden.pdf'));
+      await q.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw canvas'),null,{timeout:20000});await q.waitForTimeout(800);
+      const at=await q.evaluate(async()=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>/tomatoes/.test(l.text));return {x:r.left+(l.ux0+40)*z,y:r.top+(l.uy-0.3*l.size)*z,uy:l.uy,ux0:l.ux0};});
+      /* 'tomatoes' changed to 'tomatoas', then Esc: an edit that kept both ends of its line */
+      await q.click('#rail [data-group="edit"]');await q.keyboard.press('e');await q.mouse.click(at.x,at.y);await q.waitForTimeout(500);
+      await q.keyboard.press('Control+a');await q.keyboard.type('The tomatoas did well this year, the beans less so.');await q.keyboard.press('Escape');await q.waitForTimeout(900);
+      await q.keyboard.press('v');await q.waitForTimeout(200);
+      return {q,at};
+    };
+    const v95tCenter=q=>q.evaluate(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text'&&o.patch),r=document.querySelector('#desk .ob[data-oid="'+o.id+'"]').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};});
+    const v95tHit=async(q,c)=>q.evaluate(([x,y])=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text'&&o.patch);return !!document.elementFromPoint(x,y)?.closest('.ob[data-oid="'+o.id+'"]');},[c.x,c.y]);
+    const v95tWHOLE='The tomatoas did well this year, the beans less so.';
+    const v95tKeys=q=>q.evaluate(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text'&&o.patch);return JSON.stringify(['inl' in o,o.inl,'inlS' in o,o.inlS,'inlA' in o,o.inlA,o.rot]);});
+    /* T1: a kept edit whose inl is stale because it was turned, and one from before v1.1.4: a press with Edit text, then Esc, changes none of the keys */
+    for(const how of ['turned','old']){
+      const {q}=await v95tKept();
+      const ready=await q.evaluate(how=>{const p=__f.App.pages[0],o=p.objs.find(o=>o.type==='text'&&o.patch);if(!o.inl||!o.inlA||!o.inlS) return false;
+        if(how==='turned') o.rot=15;else delete o.inlS;__f.Viewer.refresh(p);__f.Sel.clear();return true;},how);
+      await q.waitForTimeout(400);
+      const c=await v95tCenter(q),hit=await v95tHit(q,c),k0=await v95tKeys(q);
+      await q.keyboard.press('e');await q.mouse.click(c.x,c.y);await q.waitForTimeout(600);
+      const ta=await q.evaluate(()=>document.querySelector('.tx-edit')?.value??null);
+      await q.keyboard.press('Escape');await q.waitForTimeout(400);
+      const k1=await v95tKeys(q);
+      ok('T1 (round 3): a press into a kept edit '+(how==='turned'?'that was turned (its inl is stale)':'from before v1.1.4 (inlS missing)')+', then Esc, leaves inl, inlS and inlA as they were',ready&&hit&&ta===v95tWHOLE&&k1===k0,[ready,hit,ta,k0,k1]);
+      await q.close();}
+    /* T2: Esc while the autosave is writing the rebuilt line: another save stores the restored edit */
+    if(BN==='webkit') skips.push('round 3 T2: Esc during an autosave write (WebKit cannot store a Blob in IndexedDB)');
+    else{const {q}=await v95tKept();
+      const auto=await q.evaluate(()=>__f.Lib.on());
+      await q.evaluate(async()=>{await __f.Lib.setAuto(true);__f.Sel.clear();await __f.Lib.flush();});await q.waitForTimeout(600);
+      /* hold the next write's storing, after it has packed the state */
+      await q.evaluate(()=>{const D=__f.LibDB,tx=D.tx;window.__v95tHeld=false;window.__v95tGate=new Promise(r=>{window.__v95tRel=r;});
+        D.tx=async function(stores,mode,...a){if(mode==='readwrite'&&stores.includes('states')&&!window.__v95tHeld){window.__v95tHeld=true;await window.__v95tGate;}return tx.call(this,stores,mode,...a);};});
+      const c=await v95tCenter(q),hit=await v95tHit(q,c);
+      await q.keyboard.press('e');await q.mouse.click(c.x,c.y);await q.waitForTimeout(300);
+      const open=await q.evaluate(()=>!!document.querySelector('.tx-edit'));
+      const busy=await q.waitForFunction(()=>window.__v95tHeld&&!!__f.Lib.busy,null,{timeout:20000}).then(()=>true).catch(()=>false);
+      await q.keyboard.press('Escape');await q.evaluate(()=>window.__v95tRel());
+      await q.waitForFunction(()=>__f.Lib.st==='saved'&&__f.Lib.ver===__f.Lib.saved&&!__f.Lib.busy&&!__f.App.dirty,null,{timeout:20000}).catch(()=>{});await q.waitForTimeout(300);
+      const v95tStored=()=>q.evaluate(async()=>{const st=await __f.LibDB.tx(['states'],'readonly',S=>S.states.get(__f.App.docId));return JSON.stringify(st).includes('The tomatoas did well');});
+      let whole=true;for(let i=0;i<20&&whole;i++){whole=await v95tStored();if(whole) await q.waitForTimeout(500);}
+      const dirty=await q.evaluate(()=>!!__f.App.dirty);
+      await q.evaluate(v=>__f.Lib.setAuto(v),auto);
+      ok('T2 (round 3): Esc while an autosave is being written stores the narrow edit again and leaves the document clean',hit&&open&&busy&&whole===false&&!dirty,[hit,open,busy,whole,dirty]);
+      await q.close();}
+    /* T3: a press on another box (a real drag) cancels a start that waits for the text model */
+    {const {q,at}=await v95tKept();
+      await q.evaluate(([uy,ux0])=>{const p=__f.App.pages[0],o=__fi.mkText(p,'Other box',true);o.size=14;const L=__f.layoutText(o);o.w=L.W;o.h=L.H;o.x=ux0;o.y=uy+110;__f.History.push('Add other');p.objs.push(o);__f.Viewer.refresh(p);window.__v95tOid=o.id;__f.Sel.clear();},[at.uy,at.ux0]);
+      await q.waitForTimeout(300);
+      const c=await v95tCenter(q);
+      const box=()=>q.evaluate(()=>{const o=__f.App.pages[0].objs.find(o=>o.id===window.__v95tOid),r=document.querySelector('#desk .ob[data-oid="'+o.id+'"]').getBoundingClientRect();return {x:o.x,y:o.y,cx:r.left+r.width/2,cy:r.top+r.height/2,z:__f.App.z};});
+      const b0=await box();
+      await q.evaluate(()=>{const T=__f.TextModel,orig=T.get;window.__v95tRels=[];window.__v95tOrig=orig;T.cache.clear();T.get=function(p){return new Promise(r=>{window.__v95tRels.push(()=>r(orig.call(T,p)));});};});
+      await q.mouse.dblclick(c.x,c.y);await q.waitForTimeout(400);
+      const held=await q.evaluate(()=>!!__f.TextEdit.pending&&!__f.TextEdit.on);
+      await q.mouse.move(b0.cx,b0.cy);await q.mouse.down();await q.keyboard.down('Control');/* no snapping, so the distance is exact */await q.mouse.move(b0.cx+30,b0.cy+20,{steps:3});
+      await q.evaluate(()=>{__f.TextModel.get=window.__v95tOrig;for(const f of window.__v95tRels) f();});await q.waitForTimeout(1200);
+      await q.mouse.move(b0.cx+60,b0.cy+40,{steps:3});await q.mouse.up();await q.keyboard.up('Control');await q.waitForTimeout(400);
+      const b1=await box(),s=await q.evaluate(()=>({on:!!__f.TextEdit.on,ta:!!document.querySelector('.tx-edit'),labels:__f.History.undo.map(e=>e.label)}));
+      const dx=(b1.x-b0.x)*b1.z,dy=(b1.y-b0.y)*b1.z;
+      ok('T3 (round 3): a drag of another box cancels a start that waits for the text model: no editor, no Edit text step for it, and the box moves the whole way',held&&!s.on&&!s.ta&&s.labels.at(-1)!=='Edit text'&&Math.abs(dx-60)<3&&Math.abs(dy-40)<3,[held,dx,dy,s]);
+      await q.close();}
+    /* T3: so does a plain click elsewhere, over before the model arrives (no drag left for the start to see) */
+    {const {q,at}=await v95tKept();
+      await q.evaluate(()=>{__f.Sel.clear();});await q.waitForTimeout(300);
+      const c=await v95tCenter(q);
+      await q.evaluate(()=>{const T=__f.TextModel,orig=T.get;window.__v95tRels=[];window.__v95tOrig=orig;T.cache.clear();T.get=function(p){return new Promise(r=>{window.__v95tRels.push(()=>r(orig.call(T,p)));});};});
+      await q.mouse.dblclick(c.x,c.y);await q.waitForTimeout(400);
+      const held=await q.evaluate(()=>!!__f.TextEdit.pending&&!__f.TextEdit.on);
+      await q.mouse.click(at.x+100,at.y+200);await q.waitForTimeout(300);
+      await q.evaluate(()=>{__f.TextModel.get=window.__v95tOrig;for(const f of window.__v95tRels) f();});await q.waitForTimeout(1200);
+      const s=await q.evaluate(()=>({on:!!__f.TextEdit.on,ta:!!document.querySelector('.tx-edit'),labels:__f.History.undo.map(e=>e.label)}));
+      ok('T3 (round 3): a click elsewhere cancels a start that waits for the text model: no editor and no new step when it arrives',held&&!s.on&&!s.ta&&s.labels.length===1,[held,s]);
+      await q.close();}
+    /* T3: a start by a double click, by Enter and by a press with Edit text still opens when the model is slow */
+    {const got={};
+      for(const how of ['dblclick','enter','edittext']){
+        const {q}=await v95tKept();
+        await q.evaluate(()=>{__f.Sel.clear();});await q.waitForTimeout(300);
+        const c=await v95tCenter(q);
+        if(how==='enter'){await q.mouse.click(c.x,c.y);await q.waitForTimeout(300);}
+        await q.evaluate(()=>{const T=__f.TextModel,orig=T.get;window.__v95tRels=[];window.__v95tOrig=orig;T.cache.clear();T.get=function(p){return new Promise(r=>{window.__v95tRels.push(()=>r(orig.call(T,p)));});};});
+        if(how==='dblclick') await q.mouse.dblclick(c.x,c.y);else if(how==='enter') await q.keyboard.press('Enter');else{await q.keyboard.press('e');await q.mouse.click(c.x,c.y);}
+        await q.waitForTimeout(400);
+        const waiting=await q.evaluate(()=>!__f.TextEdit.on);
+        await q.evaluate(()=>{__f.TextModel.get=window.__v95tOrig;for(const f of window.__v95tRels) f();});
+        await q.waitForSelector('.tx-edit',{timeout:10000}).catch(()=>{});
+        got[how]=waiting&&await q.evaluate(w=>document.querySelector('.tx-edit')?.value===w,v95tWHOLE);
+        await q.close();
+      }
+      ok('T3 (round 3): a start by a double click, Enter or a press with Edit text still opens the whole line once a slow text model arrives',got.dblclick&&got.enter&&got.edittext,got);
+    }
+  }
+  /* ----- v1.9.1 fix round 4, group T: a turned edit is never written into its line upright ----- */
+  {
+    const v96tCode=[
+      'import sys',
+      'from reportlab.pdfgen import canvas',
+      'c=canvas.Canvas(sys.argv[1],pagesize=(612,792));c.setFont("Helvetica",12)',
+      'c.saveState();c.translate(72,660);c.rotate(-0.3);c.drawString(0,0,"The tomatoes did well this year, the beans less so.");c.restoreState()',
+      'c.drawString(72,600,"Next meeting: the first Tuesday of the month.");c.save()'].join('\n');
+    PYX(['-c',v96tCode,path.join(D7,'v96t-tilt.pdf')]);
+    /* garden.pdf comes from page.py's folder (D7) */
+    /* the saved page: its text as read, and the characters split into those turned 15 degrees and the rest */
+    const v96tAngles=[
+      'import sys,json,math,pypdfium2 as pdfium,pypdfium2.raw as raw',
+      'tp=pdfium.PdfDocument(sys.argv[1])[0].get_textpage()',
+      'r={"all":"","turned":"","level":""}',
+      'for i in range(tp.count_chars()):',
+      '    ch=tp.get_text_range(i,1);r["all"]+=ch',
+      '    if not ch.strip(): continue',
+      '    a=math.degrees(raw.FPDFText_GetCharAngle(tp.raw,i))%360',
+      '    r["turned" if min(abs(a-15),abs(a-345))<1 else "level"]+=ch',
+      'print(json.dumps(r))'].join('\n');
+    const v96tOpen=async file=>{
+      const q=await b.newPage({viewport:{width:1400,height:900},acceptDownloads:true});q.on('pageerror',e=>errs.push('v96t: '+e.message));
+      await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+      const [fc]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(D7,file));
+      await q.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw canvas'),null,{timeout:20000});await q.waitForTimeout(800);
+      return q;
+    };
+    /* a session on the tomatoes line with Edit text: the whole text replaced, ended with Esc */
+    const v96tFirst=async(q,text)=>{
+      const at=await q.evaluate(async()=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>/tomatoes/.test(l.text));return {x:r.left+(l.ux0+40)*z,y:r.top+(l.uy-0.3*l.size)*z};});
+      await q.click('#rail [data-group="edit"]');await q.keyboard.press('e');await q.mouse.click(at.x,at.y);await q.waitForTimeout(500);
+      await q.keyboard.press('Control+a');await q.keyboard.type(text);await q.keyboard.press('Escape');await q.waitForTimeout(900);
+      await q.keyboard.press('v');await q.waitForTimeout(200);
+    };
+    const v96tObj=q=>q.evaluate(()=>{const p=__f.App.pages[0],o=p.objs.find(o=>o.type==='text'&&o.patch),c=p.objs.find(x=>x.id===o.patch);return {text:o.text,rot:o.rot,crot:c.rot,ci:!!c.ci,has:'inl' in o,valid:o.inl===__f.inlKey(o),inlA:!!o.inlA};});
+    const v96tSaved=async(q,name)=>{
+      const [dl]=await Promise.all([q.waitForEvent('download',{timeout:30000}),q.click('#top [data-act="save"]')]);const f=path.join(D7,name);await dl.saveAs(f);
+      return JSON.parse(String(PYX(['-c',v96tAngles,f])));
+    };
+    const v96tTurn=q=>q.evaluate(()=>{const p=__f.App.pages[0],o=p.objs.find(o=>o.type==='text'&&o.patch);__f.History.push('Rotate');o.rot=15;__f.objsChanged(p);__f.Sel.clear();});
+    const v96tLINE='Xhe tomatoes did well in 2024, the beans less so!';
+    {const q=await v96tOpen('garden.pdf');
+      await v96tFirst(q,v96tLINE);
+      const a=await v96tObj(q);
+      await v96tTurn(q);await q.waitForTimeout(400);
+      const c=await q.evaluate(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text'&&o.patch),r=document.querySelector('#desk .ob[data-oid="'+o.id+'"]').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};});
+      await q.mouse.dblclick(c.x,c.y);await q.waitForSelector('.tx-edit',{timeout:10000}).catch(()=>{});await q.waitForTimeout(300);
+      const opened=await q.evaluate(()=>document.querySelector('.tx-edit')?.value??null);
+      await q.keyboard.press('Control+a');await q.keyboard.type(v96tLINE.replace('2024','2025'));await q.keyboard.press('Escape');await q.waitForTimeout(900);
+      const s=await v96tObj(q),f=await v96tSaved(q,'v96t-1.pdf');
+      ok('T1 (round 4): a whole-line edit that was turned and then changed at equal width gets no inline key, and is saved turned',a.valid&&opened===v96tLINE&&s.rot===15&&s.crot===0&&s.text.includes('2025')&&!s.valid&&s.inlA&&/2025/.test(f.turned)&&/Xhetomatoes/.test(f.turned)&&!/2025/.test(f.level),[a,opened,s,f]);
+      await q.close();}
+    /* a key stored for a turned edit before this fix (library, backups): the writer checks the turn too */
+    {const q=await v96tOpen('garden.pdf');
+      await v96tFirst(q,v96tLINE);
+      await v96tTurn(q);
+      await q.evaluate(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text'&&o.patch);o.inl=__f.inlKey(o);});
+      const s=await v96tObj(q),f=await v96tSaved(q,'v96t-2.pdf');
+      ok('T1 (round 4): an edit stored with a valid inline key while turned from its cover is saved turned, not written into the line it replaces',s.valid&&s.rot===15&&s.crot===0&&/2024/.test(f.turned)&&!/2024/.test(f.level),[s,f]);
+      await q.close();}
+    /* a kept line's own slight tilt is not a turn: its cover is levelled, and the edit is still written into the line */
+    {const q=await v96tOpen('v96t-tilt.pdf');
+      await v96tFirst(q,'The tomatoas did well this year, the beans less so.');
+      const s=await v96tObj(q),f=await v96tSaved(q,'v96t-3.pdf');
+      const i=f.all.indexOf('oa'),j=f.all.indexOf('Next meeting');
+      ok('T1 (round 4): a kept edit on a slightly tilted line keeps its inline key and is written into its line',s.ci&&s.crot===0&&s.rot!==0&&s.valid&&i>=0&&j>=0&&i<j,[s,i,j,f.all]);
+      await q.close();}
+  }
   /* ----- Stage 8 parts 3a and 3b: Send, to the real feedback service (server/feedback.js) with a stand-in for ntfy, and its panel ----- */
   for(const c of b.contexts()) await c.close();
   const fs90=require('fs'),os90=require('os'),http90=require('http'),spawn90=require('child_process').spawn;
@@ -12472,7 +14527,7 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   const l92=await api90('/api/reports');
   ok('Send posts the report; the service keeps it (with its details, not the hidden field or the time) and tells ntfy, on its topic, the kind and first line only',
     !s92.open&&/Thanks\. Your report was sent\./.test(s92.toast)&&s92.draft===null&&l92?.length===28&&l92[0].text==='Sent for real.\nSecond line.'&&l92[0].email==='me@example.com'&&l92[0].kind==='problem'
-    &&l92[0].details?.build===BUILD_NAME+stampSfx(BUILD_STAMP)&&BUILD_STAMP!==undefined&&/^Chrome \d+$/.test(l92[0].details?.browser||'')&&!('website' in l92[0])&&!('elapsed' in l92[0])
+    &&l92[0].details?.build===BUILD_NAME+stampSfx(BUILD_STAMP)&&BUILD_STAMP!==undefined&&new RegExp('^'+FBN+' \\d+$').test(l92[0].details?.browser||'')&&!('website' in l92[0])&&!('elapsed' in l92[0])
     &&nt90.length===1&&nt90[0].u==='/folio_feedback_alerts'&&nt90[0].h.title==='Folio: a problem'&&nt90[0].b==='Sent for real.'&&!/me@example/.test(JSON.stringify(nt90)),[s92,l92?.length,l92?.[0],nt90]);
   const a93=await b.newPage({viewport:{width:1000,height:900}});
   await a93.goto('http://127.0.0.1:'+PP+'/');
@@ -12522,8 +14577,1446 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   await p90.click('.dlg.fbk-dlg footer .btn.primary');
   await p90.waitForFunction(()=>{const m=document.querySelector('.fbk-msg');return m&&!m.hidden;},null,{timeout:15000}).catch(()=>{});
   const m95=await e90(()=>({open:!!document.querySelector('.dlg.fbk-dlg'),msg:document.querySelector('.fbk-msg')?.textContent,draft:__f.Prefs.get('fbDraft',null)?.text}));
-  await p90.keyboard.press('Escape');ntfy90.close();fs90.rmSync(dir90,{recursive:true,force:true});
+  await p90.keyboard.press('Escape');ntfy90.close();fs90.rmSync(dir90,{recursive:true,force:true,maxRetries:5,retryDelay:200});
   ok('with the service down, the form says it couldn’t be reached and keeps the draft',m95.open&&m95.msg==='The feedback server couldn’t be reached. Copy the report or download it instead.'&&m95.draft==='A second one.',m95);
+  /* ----- v1.9.1 wave 1, group E1: content streams and redaction (E1a an inline image's end, E1b a predictor, E1c ActualText, E1d header and watermark under a mark, E1e F3 in the Find field) ----- */
+  {
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  const v9e1Mk=String.raw`import sys,zlib,pikepdf
+from pikepdf import Dictionary,Name,Stream
+out=sys.argv[1]
+P=pikepdf.Pdf.new()
+font=P.make_indirect(Dictionary(Type=Name.Font,Subtype=Name.Type1,BaseFont=Name.Helvetica,Encoding=Name.WinAnsiEncoding))
+def page(body,pred=False,props=None):
+    pg=P.add_blank_page(page_size=(612,792))
+    if pred:
+        body=body+b' '*((-len(body))%16)
+        rows=[body[i:i+16] for i in range(0,len(body),16)]
+        prev=bytes(16);raw=b''
+        for r in rows:
+            raw+=b'\x02'+bytes((a-b)&255 for a,b in zip(r,prev));prev=r
+        s=Stream(P,zlib.compress(raw));s['/Filter']=Name.FlateDecode;s['/DecodeParms']=Dictionary(Predictor=12,Columns=16)
+    else:
+        s=Stream(P,body)
+    res=Dictionary(Font=Dictionary(F1=font))
+    if props: res['/Properties']=props
+    pg.Contents=P.make_indirect(s);pg.Resources=res
+img=b'q 100 0 0 100 72 600 cm BI /W 2 /H 2 /BPC 8 /CS /G %s ID %s EI Q BT /F1 24 Tf 72 400 Td (%s) Tj ET BT /F1 24 Tf 72 300 Td (%s) Tj ET'
+page(img%(b'',b'\x01\x02\x03\x04',b'\xc9lise secret',b'Keep this'))
+page(b'q 100 0 0 100 72 600 cm BI /W 2 /H 2 /BPC 8 /CS /G /F /AHx ID 80 90 A0 B0>EI Q BT /F1 24 Tf 72 400 Td (Secret two) Tj ET BT /F1 24 Tf 72 300 Td (Keep two) Tj ET')
+page(b'BT /F1 24 Tf 72 400 Td (Secret words) Tj ET BT /F1 24 Tf 72 300 Td (Public text) Tj ET',pred=True)
+page(b'/Span <</ActualText (TOPSECRET42)>> BDC BT /F1 14 Tf 72 700 Td (TOPSECRET42) Tj ET EMC /Span /MC0 BDC BT /F1 14 Tf 72 600 Td (NAMEDSECRET77) Tj ET EMC /Span <</ActualText <FEFF0078005E0032>>> BDC BT /F1 14 Tf 72 500 Td (HEXFORMULA) Tj ET EMC BT /F1 14 Tf 72 300 Td (Other visible words) Tj ET',props=Dictionary(MC0=Dictionary(ActualText=pikepdf.String('NAMEDSECRET77'),MCID=0)))
+P.save(out)
+Q=pikepdf.Pdf.new()
+for t in ('Body one','Body two'):
+    pg=Q.add_blank_page(page_size=(612,792))
+    pg.Contents=Q.make_indirect(Stream(Q,('BT /F1 18 Tf 72 400 Td (%s) Tj ET'%t).encode()))
+    pg.Resources=Dictionary(Font=Dictionary(F1=Q.make_indirect(Dictionary(Type=Name.Font,Subtype=Name.Type1,BaseFont=Name.Helvetica))))
+Q.save(sys.argv[2])
+`,v9e1Rd=String.raw`import sys,json,pikepdf,pypdfium2 as pd
+f=sys.argv[1];P=pikepdf.open(f);D=pd.PdfDocument(f);out=[]
+for i,pg in enumerate(P.pages):
+    c=pg.Contents;ss=list(c) if isinstance(c,pikepdf.Array) else [c]
+    body=b'\n'.join(s.read_bytes() for s in ss).decode('latin-1')
+    pr=pg.Resources.get('/Properties')
+    props={str(k):[str(x) for x in v.keys()] for k,v in pr.items()} if pr is not None else {}
+    im=D[i].render(scale=1).to_pil().convert('L')
+    box=lambda b:list(im.crop(tuple(b)).getextrema())
+    out.append({'text':D[i].get_textpage().get_text_range(),'body':body,'props':props,'public':box((60,470,330,500)),'mark':box((60,365,420,400))})
+print(json.dumps(out))
+`;
+  const v9e1A=path.join(D7,'v9e1-a.pdf'),v9e1C=path.join(D7,'v9e1-c.pdf');
+  PYX(['-c',v9e1Mk,v9e1A,v9e1C],{stdio:['ignore','pipe','pipe']});
+  const v9e1Read=f=>JSON.parse(PYX(['-c',v9e1Rd,f],{stdio:['ignore','pipe','pipe']}).toString());
+  const v9e1Open=async(file,n)=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});
+    q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    const [fcq]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+    await fcq.setFiles(file);await q.waitForFunction(k=>__f.App.pages.length===k,n);
+    await q.waitForTimeout(500);
+    return q;
+  };
+  const v9e1Save=async(q,name)=>{const [dl]=await Promise.all([q.waitForEvent('download',{timeout:30000}),q.click('#top [data-act="save"]')]);const f=path.join(D7,name);await dl.saveAs(f);await q.waitForTimeout(200);return f;};
+  /* marks (page index, display x, y, w, h), applied for real */
+  const v9e1Apply=async(q,marks)=>{
+    await q.evaluate(m=>{const f=__f;f.History.push('Mark');m.forEach(([i,x,y,w,h],k)=>{const p=f.App.pages[i];p.objs.push({id:'v9e1m'+k,type:'redact',x,y,w,h,rot:0});f.objsChanged(p);});f.Redact.apply();},marks);
+    await q.waitForSelector('.dlg footer .btn.danger');await q.click('.dlg footer .btn.danger');
+    await q.waitForFunction(n=>__f.App.pages.reduce((k,p)=>k+p.objs.filter(o=>o.type==='redbox').length,0)>=n,marks.length,{timeout:30000});await q.waitForTimeout(500);
+  };
+  /* E1a, E1b, E1c: four pages, a mark over each secret line */
+  const v9e1P=await v9e1Open(v9e1A,4);
+  await v9e1Apply(v9e1P,[[0,60,365,360,36],[1,60,365,360,36],[2,60,365,360,36],[3,60,75,400,30],[3,60,175,400,30],[3,60,275,400,30]]);
+  const v9e1F=await v9e1Save(v9e1P,'v9e1-a-out.pdf'),v9e1R=v9e1Read(v9e1F);
+  ok('E1a: text after an inline image of raw bytes (a high byte in the next 37) is redacted: gone from pdfium’s text and the saved content, the unmarked line stays',v9e1R.length===4&&!/secret/i.test(v9e1R[0].text)&&!/lise secret/.test(v9e1R[0].body)&&/Keep this/.test(v9e1R[0].text),[v9e1R[0].text,v9e1R[0].body.slice(0,300)]);
+  ok('E1a: the same for an ASCIIHex inline image ending in >EI',!/Secret two/.test(v9e1R[1].text)&&!/Secret two/.test(v9e1R[1].body)&&/Keep two/.test(v9e1R[1].text),[v9e1R[1].text,v9e1R[1].body.slice(0,300)]);
+  ok('E1b: a page whose content is Flate with a PNG predictor, redacted, still renders (the unmarked line is drawn, the mark is black) and its marked text is gone',!/Secret words/.test(v9e1R[2].text)&&v9e1R[2].public[0]<120&&v9e1R[2].mark[1]<40&&!/Secret words/.test(v9e1R[2].body),[v9e1R[2].text,v9e1R[2].public,v9e1R[2].mark,v9e1R[2].body.slice(0,120)]);
+  ok('E1c: ActualText of a marked word (inline, named in /Properties, and a hex string as Folio’s own formulas write it) is out of the saved content, the unmarked line stays',!/TOPSECRET42|NAMEDSECRET77|FEFF0078005E0032|HEXFORMULA/.test(v9e1R[3].body)&&!/ActualText/.test(v9e1R[3].body+JSON.stringify(v9e1R[3].props))&&!/TOPSECRET42|NAMEDSECRET77|x\^2/.test(v9e1R[3].text)&&/Other visible words/.test(v9e1R[3].text),[v9e1R[3].body.slice(0,400),v9e1R[3].props,v9e1R[3].text]);
+  await v9e1P.close();
+  /* the same file with nothing marked keeps every page's content */
+  const v9e1N=await v9e1Open(v9e1A,4);
+  const v9e1Fn=await v9e1Save(v9e1N,'v9e1-a-plain.pdf'),v9e1Rn=v9e1Read(v9e1Fn);
+  ok('E1a, E1b: with nothing marked the pages keep their content (the inline images, the words after them, the predictor page)',v9e1Rn.length===4&&/BI/.test(v9e1Rn[0].body)&&/lise secret/.test(v9e1Rn[0].body)&&/Secret two/.test(v9e1Rn[1].body)&&/Secret words/.test(v9e1Rn[2].text)&&/Public text/.test(v9e1Rn[2].text)&&/TOPSECRET42/.test(v9e1Rn[3].body),[v9e1Rn.map(x=>x.text)]);
+  await v9e1N.close();
+  /* E1d: a header and a text watermark under a mark leave the saved page; the page without a mark keeps both */
+  const v9e1H=await v9e1Open(v9e1C,2);
+  await v9e1H.evaluate(()=>{const f=__f;f.History.push('Header and watermark');
+    f.App.hf={top:{l:'HDRSECRET client',c:'',r:''},bot:{l:'',c:'',r:''},size:10,font:'sans',margin:36,pages:'',start:1,bates:{prefix:'',start:1,digits:6}};
+    f.App.wm={kind:'text',text:'WMSECRET',font:'sans',bold:true,size:40,color:'#666666',asset:null,scale:0.5,opacity:0.25,rot:0,mode:'behind',pages:''};f.markDirty();});
+  await v9e1Apply(v9e1H,[[0,30,28,260,28],[0,150,360,320,70]]);
+  const v9e1Fh=v9e1Read(await v9e1Save(v9e1H,'v9e1-h-behind.pdf'));
+  ok('E1d: a header and a Behind text watermark under a mark are not in the saved page’s text; the unmarked page keeps both',!/HDRSECRET/.test(v9e1Fh[0].text)&&!/WMSECRET/.test(v9e1Fh[0].text)&&!/HDRSECRET|WMSECRET/.test(v9e1Fh[0].body)&&/HDRSECRET/.test(v9e1Fh[1].text)&&/WMSECRET/.test(v9e1Fh[1].text)&&/Body one/.test(v9e1Fh[0].text),[v9e1Fh.map(x=>x.text)]);
+  await v9e1H.evaluate(()=>{const f=__f;f.History.push('Watermark above');f.App.wm={...f.App.wm,mode:'above'};f.markDirty();});
+  const v9e1Fa=v9e1Read(await v9e1Save(v9e1H,'v9e1-h-above.pdf'));
+  ok('E1d: the same for an Above text watermark',!/WMSECRET/.test(v9e1Fa[0].text)&&/WMSECRET/.test(v9e1Fa[1].text)&&!/HDRSECRET/.test(v9e1Fa[0].text),[v9e1Fa.map(x=>x.text)]);
+  await v9e1H.close();
+  /* E1e: F3 and Ctrl+G in the Find field */
+  const v9e1K=await v9e1Open(path.join(D7,'test.pdf'),2);
+  const v9e1Kv=await v9e1K.evaluate(async()=>{
+    const f=__f,F=f.Find;F.open();F.inp.value='the';await F.run();
+    const odd=document.createElement('input');odd.id='v9e1odd';document.body.append(odd);
+    return {hits:F.hits.length,cur:F.cur,inFind:document.activeElement===F.inp};});
+  await v9e1K.evaluate(()=>{window.__v9e1seen=[];window.addEventListener('keydown',e=>window.__v9e1seen.push([e.key,e.defaultPrevented,__f.Find.cur]));});
+  await v9e1K.keyboard.press('F3');await v9e1K.waitForTimeout(150);
+  const v9e1S1=await v9e1K.evaluate(()=>({cur:__f.Find.cur,seen:window.__v9e1seen.slice()}));
+  await v9e1K.keyboard.press('Control+g');await v9e1K.waitForTimeout(150);
+  const v9e1S2=await v9e1K.evaluate(()=>({cur:__f.Find.cur,seen:window.__v9e1seen.slice()}));
+  await v9e1K.keyboard.press('Shift+F3');await v9e1K.waitForTimeout(150);
+  const v9e1S3=await v9e1K.evaluate(()=>({cur:__f.Find.cur}));
+  await v9e1K.keyboard.press('Control+Shift+g');await v9e1K.waitForTimeout(150);
+  const v9e1S4=await v9e1K.evaluate(()=>({cur:__f.Find.cur}));
+  await v9e1K.evaluate(()=>{document.getElementById('v9e1odd').focus();});
+  await v9e1K.keyboard.press('F3');await v9e1K.waitForTimeout(150);
+  const v9e1S5=await v9e1K.evaluate(()=>({cur:__f.Find.cur,seen:window.__v9e1seen.slice()}));
+  ok('E1e: with the focus in the Find field, F3 and Ctrl+G go to the next hit and the browser’s own find is prevented; Shift+F3 and Ctrl+Shift+G go back',v9e1Kv.hits>3&&v9e1Kv.inFind&&v9e1S1.cur===v9e1Kv.cur+1&&v9e1S1.seen[0]?.[1]===true&&v9e1S2.cur===v9e1Kv.cur+2&&v9e1S2.seen.some(x=>x[0]==='g'&&x[1]===true)&&v9e1S3.cur===v9e1Kv.cur+1&&v9e1S4.cur===v9e1Kv.cur,[v9e1Kv,v9e1S1,v9e1S2,v9e1S3,v9e1S4]);
+  ok('E1e: in another text field F3 is left to the browser (Find doesn’t move)',v9e1S5.cur===v9e1S4.cur&&v9e1S5.seen[v9e1S5.seen.length-1]?.[1]===false,v9e1S5);
+  await v9e1K.close();
+  }
+  /* ----- v1.9.1 fix round 1, group R: redaction (words along a line, a mark whose box changed, the extent of a run without widths) ----- */
+  {
+  const v93rD=fs.mkdtempSync(path.join(os.tmpdir(),'v191-r1r-fx-')),v93rPy=path.join(__dirname,'mk_r1r.py'),v93rPL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
+  PYX([v93rPy,'make',v93rD],{stdio:['ignore','pipe','pipe']});
+  const v93rI=JSON.parse(fs.readFileSync(path.join(v93rD,'r1r.json'),'utf8'));
+  const v93rChk=(f,spec)=>JSON.parse(PYX([v93rPy,'check',f,JSON.stringify(spec||{})],{stdio:['ignore','pipe','pipe']}).toString());
+  const v93rOpen=async name=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:v93rPL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    const [c]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+    await c.setFiles(path.join(v93rD,name));await q.waitForFunction(()=>__f.App.pages.length===1,null,{timeout:20000});return q;
+  };
+  /* a mark in view units (y down) as a Find mark is made: ln = [size, x, y of a point on the baseline], lb = its box */
+  const v93rMark=(q,m)=>q.evaluate(m=>{const f=__f,p=f.App.pages[0];f.History.push('Mark');const o={id:'v93rm'+Math.random().toString(36).slice(2),type:'redact',x:m.x,y:m.y,w:m.w,h:m.h,rot:0};
+    if(m.ln){o.ln=[[0,m.ln[0],(m.ln[1]-m.x)/m.w,(m.ln[2]-m.y)/m.h]];o.lb=[m.x,m.y,m.w,m.h];}if(m.txt) o.txt=m.txt;p.objs.push(o);f.objsChanged(p);return o.id;},m);
+  const v93rApply=async q=>{
+    await q.evaluate(()=>{__f.Redact.apply();});await q.waitForSelector('.dlg footer .btn.danger');
+    await q.click('.dlg footer .btn.danger');await q.waitForFunction(()=>!__f.App.pages.some(p=>p.objs.some(o=>o.type==='redact')),null,{timeout:30000});
+    await q.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/^Redacted/.test(t.textContent)),null,{timeout:30000});
+  };
+  const v93rSave=async(q,name)=>{const [d]=await Promise.all([q.waitForEvent('download',{timeout:90000}),q.click('#top [data-act="save"]')]);const f=path.join(v93rD,name);await d.saveAs(f);await q.waitForTimeout(200);return f;};
+  const v93rLines=R=>R.text[0].split(/\r?\n/).map(l=>l.split(/\s+/).filter(Boolean));
+  /* R1: a word is taken whole along its line, and no neighbour with it, however the file writes the line */
+  for(const [nm,key,what] of [['r1r-ar-tj.pdf','a','one TJ with word gaps of -240'],['r1r-ar-glyph.pdf','g','one Tj per glyph']]){
+    const q=await v93rOpen(nm),A=v93rI[key],L1=A.lines[0],T0=v93rLines(v93rChk(path.join(v93rD,nm))),w=L1.words[4],base=792-L1.y,sz=A.size;
+    await v93rMark(q,{x:w[0]+(w[1]-w[0])*0.3,w:(w[1]-w[0])*0.4,y:base-0.95*sz,h:1.5*sz,ln:[sz,w[0]+(w[1]-w[0])*0.3,base],txt:w[2]});
+    await v93rApply(q);const f=await v93rSave(q,'r1r-out-'+key+'.pdf'),T1=v93rLines(v93rChk(f));
+    const want=T0[0].filter((t,i)=>i!==4);
+    ok('R1 ('+what+', no space glyphs): the marked word is gone, both neighbouring words are whole, and the line below is untouched',T0[0].length===9&&T0[1].length===5&&JSON.stringify(T1[0])===JSON.stringify(want)&&JSON.stringify(T1[1])===JSON.stringify(T0[1]),[T0,T1]);
+    await q.close();
+  }
+  /* R6: the real Find path for Arabic: Find, Mark for redaction, Apply */
+  {
+    const q=await v93rOpen('r1r-ar-tj.pdf'),T0=v93rLines(v93rChk(path.join(v93rD,'r1r-ar-tj.pdf'))),word=[...v93rI.a.lines[0].words[4][2]].reverse().join('');/* PDF.js hands a right-to-left line over in logical order: the word's letters reversed */
+    const m=await q.evaluate(async word=>{const f=__f,F=f.Find;F.open();F.inp.value=word;await F.run();const n=F.hits.length;f.History.push('Mark for redaction');await f.Redact.markHits();
+      const o=f.App.pages[0].objs.filter(x=>x.type==='redact');F.close();return {n,marks:o.length,ln:!!o[0]?.ln,lb:!!o[0]?.lb,rtl:/[\u0600-\u06FF\uFB50-\uFEFF]/.test(o[0]?.txt||'')};},word);
+    await v93rApply(q);const f=await v93rSave(q,'r1r-out-find.pdf'),T1=v93rLines(v93rChk(f));
+    ok('R6: Find for an Arabic word and Mark for redaction make one mark with its line and its box; Apply takes the word, and the neighbours and the line below stay',m.n===1&&m.marks===1&&m.ln&&m.lb&&m.rtl&&JSON.stringify(T1[0])===JSON.stringify(T0[0].filter((t,i)=>i!==4))&&JSON.stringify(T1[1])===JSON.stringify(T0[1]),[m,T0,T1]);
+    await q.close();
+  }
+  /* R2: a mark made from text keeps its line only for the box it was made for (1.7 em tall: over a third of the line below, not its middle, which would take
+     that line whatever the mark's own line says: v1.9.1 fix round 11) */
+  {
+    const L=v93rI.l,x=L.x0+5*L.adv+0.5,w=4*L.adv-1,base=792-L.y[0],sz=L.size,mk={x,w,y:base-0.95*sz,h:1.7*sz,ln:[sz,x,base],txt:'BETA'};
+    const run=async(nm,act)=>{
+      const q=await v93rOpen('r1r-latin.pdf'),id=await v93rMark(q,mk);
+      await q.evaluate(act,id);await v93rApply(q);const f=await v93rSave(q,nm),T=v93rChk(f).text[0].split(/\r?\n/).map(s=>s.replace(/\s/g,''));await q.close();return T;
+    };
+    const T1=await run('r1r-out-tall.pdf',id=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===id);f.History.push('Resize');o.h+=0.5;f.objsChanged(p);});
+    ok('R2: a mark made half a point taller takes the text it covers a third of on both lines, not just what its old line held',T1[0]==='AAAACCCC'&&T1[1]==='DDDDFFFF',T1);
+    const T2=await run('r1r-out-moved.pdf',id=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===id);f.History.push('Move');o.y+=0.5;f.objsChanged(p);});
+    ok('R2: a mark moved down half a point takes the text it covers a third of on both lines, not just what its old line held',T2[0]==='AAAACCCC'&&T2[1]==='DDDDFFFF',T2);
+    const T3=await run('r1r-out-undone.pdf',id=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===id);f.History.push('Resize');o.h*=2;f.objsChanged(p);f.History.undoNow();});
+    ok('R2: undo back to the original box brings the line test back: the line below stays',T3[0]==='AAAACCCC'&&T3[1]==='DDDDEPSIFFFF',T3);
+  }
+  /* R3: a run without widths and with Tc reaches as far as its glyphs do */
+  {
+    const q=await v93rOpen('r1r-vert-tc.pdf'),V=v93rI.v,cx=V.x,y0=792-(V.top-8*V.step)-5;
+    await v93rMark(q,{x:cx-20,w:40,y:y0,h:30});
+    await v93rApply(q);const f=await v93rSave(q,'r1r-out-vert.pdf'),R=v93rChk(f,{dark:[[0,cx-20,y0,cx+20,y0+30]]});
+    ok('R3: an area mark over the lower glyphs of a column spaced by Tc takes the column out of the file (the page is saved as a picture), and the black box is on the page',R.text[0].replace(/\s/g,'')===''&&R.dark[0]<40,[R.text[0],R.dark]);
+    await q.close();
+  }
+  fs.rmSync(v93rD,{recursive:true,force:true,maxRetries:5,retryDelay:200});
+  }
+  /* ----- v1.9.1 fix round 2, group R: redaction (a right-to-left mark whose box drifted: taken by its text, and loosely when it has none) ----- */
+  {
+  const v94rD=fs.mkdtempSync(path.join(os.tmpdir(),'v191-r2r-fx-')),v94rPy=path.join(__dirname,'mk_r2r.py'),v94rPL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
+  PYX([v94rPy,'make',v94rD],{stdio:['ignore','pipe','pipe']});
+  const v94rI=JSON.parse(fs.readFileSync(path.join(v94rD,'r2r.json'),'utf8'));
+  const v94rChk=(f,spec)=>JSON.parse(PYX([v94rPy,'check',f,JSON.stringify(spec||{})],{stdio:['ignore','pipe','pipe']}).toString());
+  const v94rOpen=async name=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:v94rPL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    const [c]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+    await c.setFiles(path.join(v94rD,name));await q.waitForFunction(()=>__f.App.pages.length===1,null,{timeout:20000});return q;
+  };
+  const v94rApply=async q=>{
+    await q.evaluate(()=>{__f.Redact.apply();});await q.waitForSelector('.dlg footer .btn.danger');
+    await q.click('.dlg footer .btn.danger');await q.waitForFunction(()=>!__f.App.pages.some(p=>p.objs.some(o=>o.type==='redact')),null,{timeout:30000});
+    await q.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/^Redacted/.test(t.textContent)),null,{timeout:30000});
+  };
+  const v94rSave=async(q,name)=>{const [d]=await Promise.all([q.waitForEvent('download',{timeout:90000}),q.click('#top [data-act="save"]')]);const f=path.join(v94rD,name);await d.saveAs(f);await q.waitForTimeout(200);return f;};
+  const v94rWords=f=>v94rChk(f).text[0].split(/\r?\n/).join(' ').split(/\s+/).filter(Boolean);
+  const v94rA=v94rI.a,v94rW=v94rA.words,v94rAll=v94rW.map(w=>w.vis),v94rTw=v94rW.filter(w=>w.role==='T'),v94rXw=v94rW.find(w=>w.role==='X');
+  /* pdfium splits the words of a saved line where it likes: compare the letters joined, and count the found word (it also stands inside the longer word, once) */
+  const v94rLg=w=>[...w].reverse().join('').normalize('NFKC'),v94rJ=L=>L.join('').normalize('NFKC'),v94rCnt=(L,w)=>v94rJ(L).split(v94rLg(w)).length-1,v94rHas=(L,w)=>v94rJ(L).includes(v94rLg(w));/* (pdfium gives the base letters, in logical order) */
+  /* R1: a mark without an anchor (drawn by hand, or a text mark whose box has drifted onto the neighbour) takes every word its box touches at all */
+  {
+    const q=await v94rOpen('r2r-ar.pdf'),T=v94rTw[1],k=v94rW.indexOf(T),N=v94rW[k+1],g=(T.x1-T.x0)/3,sz=v94rA.size,base=792-v94rA.y;/* the word to its right, in visual order */
+    const bx=T.x1-0.24*g,bw=(N.x0+0.84*(N.x1-N.x0))-bx;
+    await q.evaluate(m=>{const f=__f,p=f.App.pages[0];f.History.push('Mark');p.objs.push({id:'v94rm1',type:'redact',x:m.x,y:m.y,w:m.w,h:m.h,rot:0,ln:[[0,m.sz,0,(m.base-m.y)/m.h]],lb:[m.x,m.y,m.w,m.h],txt:m.txt});f.objsChanged(p);},
+      {x:bx,w:bw,y:base-0.95*sz,h:1.5*sz,sz,base,txt:v94rA.T});
+    await v94rApply(q);const f=await v94rSave(q,'r2r-out-loose.pdf'),L=v94rWords(f);
+    ok('R1: a right-to-left mark without an anchor whose box covers a quarter of the true word\u2019s first glyph and most of its neighbour takes the true word too (none of its letters are left)',
+      v94rCnt(L,T.vis)===2&&v94rHas(L,v94rXw.vis)&&v94rW.filter(w=>w.role!=='T'&&(w.x1<bx-2||w.x0>bx+bw+2)).every(w=>v94rHas(L,w.vis)),L);
+    await q.close();
+  }
+  /* R2: Find's boxes drift past the word in a long line; the mark names its place among the item's occurrences of its text, and Apply finds those glyphs by their own text */
+  {
+    const q=await v94rOpen('r2r-ar.pdf'),m=await q.evaluate(async t=>{const f=__f,F=f.Find;F.open();F.opt.word=true;F.inp.value=t;await F.run();const n=F.hits.length;f.History.push('Mark for redaction');await f.Redact.markHits();
+      F.opt.word=false;F.close();
+      return {n,marks:f.App.pages[0].objs.filter(x=>x.type==='redact').map(o=>({x:o.x,w:o.w,an:o.an,txt:o.txt,ln:!!o.ln}))};},v94rA.T);
+    const miss=m.marks.map(o=>{const t=v94rTw.find(w=>!(w.x1<o.x||w.x0>o.x+o.w));return t?1:0;});
+    ok('R2: Find with Whole words finds the word twice (not inside the longer word), each mark has its anchor (its rank and the count of occurrences in the item), and its box misses the word it was made for',
+      m.n===2&&m.marks.length===2&&m.marks.every(o=>o.an&&o.an.n===3&&o.ln&&o.txt===v94rA.T)&&m.marks.map(o=>o.an.r).sort().join()==='0,2'&&miss.every(x=>x===0),m);
+    await v94rApply(q);
+    const bo=await q.evaluate(()=>__f.App.pages[0].objs.filter(x=>x.type==='redbox').map(o=>({an:!!o.an,txt:!!o.txt})));
+    const f=await v94rSave(q,'r2r-out-find.pdf'),L=v94rWords(f),under=w=>m.marks.some(o=>!(w.x1<o.x||w.x0>o.x+o.w));
+    ok('R2: the applied boxes keep the anchor and the text, and the saved file has none of the found word, the longer word whole and every word the boxes don\u2019t cover whole',
+      bo.length===2&&bo.every(o=>o.an&&o.txt)&&v94rCnt(L,v94rTw[0].vis)===1&&v94rHas(L,v94rXw.vis)&&!under(v94rXw)&&v94rW.filter(w=>w.role!=='T'&&!under(w)).every(w=>v94rHas(L,w.vis)),[L,m.marks]);
+    await q.close();
+  }
+  fs.rmSync(v94rD,{recursive:true,force:true,maxRetries:5,retryDelay:200});
+  }
+  /* ----- v1.9.1 fix round 3, group R: redaction (rules under a right-to-left word, presentation forms, the whole line burned into a picture) ----- */
+  {
+  const v95rD=fs.mkdtempSync(path.join(os.tmpdir(),'v191-r3r-fx-')),v95rPy=path.join(__dirname,'mk_r3r.py'),v95rPL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
+  PYX([v95rPy,'make',v95rD],{stdio:['ignore','pipe','pipe']});
+  const v95rI=JSON.parse(fs.readFileSync(path.join(v95rD,'r3r.json'),'utf8'));
+  const v95rText=f=>JSON.parse(PYX([v95rPy,'check',f,'{}'],{stdio:['ignore','pipe','pipe']}).toString()).text[0];
+  const v95rDark=(o,f,w,y)=>JSON.parse(PYX([v95rPy,'dark',o,f,String(w.x0),String(w.x1),String(y)],{stdio:['ignore','pipe','pipe']}).toString());
+  const v95rOpen=async name=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:v95rPL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    const [c]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+    await c.setFiles(path.join(v95rD,name));await q.waitForFunction(()=>__f.App.pages.length===1,null,{timeout:20000});return q;
+  };
+  /* Find the words (each in turn), mark all their hits */
+  const v95rFind=(q,words)=>q.evaluate(async words=>{const f=__f,F=f.Find,n=[];for(const t of words){F.open();F.inp.value=t;await F.run();n.push(F.hits.length);f.History.push('Mark for redaction');await f.Redact.markHits();F.close();}
+    return {n,marks:f.App.pages[0].objs.filter(x=>x.type==='redact').map(o=>({x:o.x,w:o.w,r:o.an?.r,n:o.an?.n}))};},words);
+  const v95rApply=async q=>{
+    await q.evaluate(()=>{__f.Redact.apply();});await q.waitForSelector('.dlg footer .btn.danger');
+    await q.click('.dlg footer .btn.danger');await q.waitForFunction(()=>!__f.App.pages.some(p=>p.objs.some(o=>o.type==='redact')),null,{timeout:30000});
+    await q.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/^Redacted/.test(t.textContent)),null,{timeout:30000});
+  };
+  const v95rSave=async(q,name)=>{const [d]=await Promise.all([q.waitForEvent('download',{timeout:90000}),q.click('#top [data-act="save"]')]);const f=path.join(v95rD,name);await d.saveAs(f);await q.waitForTimeout(500);
+    return {f,pic:await q.evaluate(()=>[...document.querySelectorAll('.toast')].some(t=>/saved as a picture/.test(t.textContent)))};};
+  /* pdfium gives the base letters in logical order, and splits words where it likes: compare the letters joined */
+  const v95rLg=w=>[...w].reverse().join('').normalize('NFKC').replace(/[\s\u0640]/g,''),v95rJ=t=>t.normalize('NFKC').replace(/[\s\u0640]/g,'');
+  /* R1 (a), (b): the name twice, the second under a separate run of underscores or hyphens on the same baseline */
+  for(const [nm,key,what,ch] of [['r3r-under.pdf','u','over a run of underscores','_'],['r3r-struck.pdf','h','struck over with hyphens','-']]){
+    const V=v95rI[key],T=v95rLg([...V.words.find(w=>w.role==='T').vis].join('')),q=await v95rOpen(nm),m=await v95rFind(q,[V.T]);
+    await v95rApply(q);const s=await v95rSave(q,'out-'+key+'.pdf'),t=v95rText(s.f),J=v95rJ(t);
+    ok('R1 (the second name '+what+'): both names go by their own glyphs, none of their letters are left, the page is saved in place and the other words stay',
+      m.n[0]===2&&m.marks.length===2&&m.marks.every(o=>o.n===2)&&!s.pic&&[...T].every(c=>!J.includes(c))&&J.includes(ch)&&V.words.filter(w=>w.role==='f'&&!m.marks.some(o=>!(w.x1<o.x||w.x0>o.x+o.w))).every(w=>J.includes(v95rLg(w.vis))),[m,s.pic,t]);
+    await q.close();
+  }
+  /* R1 (c): forty dots as one run with the name typed over them as its own item */
+  {
+    const V=v95rI.c,q=await v95rOpen('r3r-dots.pdf'),m=await v95rFind(q,[V.T]);
+    await v95rApply(q);const s=await v95rSave(q,'out-dots.pdf'),t=v95rText(s.f),J=v95rJ(t),T=v95rLg(V.words[0].vis),dots=(t.match(/\./g)||[]).length;
+    ok('R1 (a name typed over a dotted line): the name goes, the page keeps its text (the labels and the dots outside the name), and is not a picture',
+      m.n[0]===1&&!s.pic&&[...T].every(c=>!J.includes(c))&&V.words.slice(1).every(w=>J.includes(v95rLg(w.vis)))&&dots>=25,[m,s.pic,dots,t]);
+    await q.close();
+  }
+  /* R2: one presentation-form character for a lam-alef and for Allah */
+  {
+    const V=v95rI.l,q=await v95rOpen('r3r-lig.pdf'),m=await v95rFind(q,[V.L,V.A]);
+    await v95rApply(q);const s=await v95rSave(q,'out-lig.pdf'),t=v95rText(s.f),J=v95rJ(t),rest=V.words.filter(w=>w.role==='f').map(w=>v95rLg(w.vis));
+    ok('R2: words holding a lam-alef or the Allah ligature as one character are found again by their glyphs: the page is saved in place, the words are gone and the rest stays',
+      m.n.join()==='1,1'&&m.marks.length===2&&m.marks.every(o=>o.n===1)&&!s.pic&&J.length===rest.join('').length&&rest.every(w=>J.includes(w)),[m,s.pic,t,rest]);
+    await q.close();
+  }
+  /* R3: no ToUnicode, so the page becomes a picture, and the whole line of each anchored mark is burned in (the boxes miss the words) */
+  for(const nm of ['r3r-notu.pdf','r3r-notu90.pdf']){
+    const V=v95rI[nm],q=await v95rOpen(nm),m=await v95rFind(q,[V.T]),TW=V.words.filter(w=>w.role==='T');
+    const miss=m.marks.every(o=>TW.every(w=>Math.min(w.x1,o.x+o.w)-Math.max(w.x0,o.x)<0.2*(w.x1-w.x0)));/* no box covers more than a fifth of either word */
+    await v95rApply(q);
+    let rec=null,sh=null;
+    if(nm==='r3r-notu.pdf'){
+      /* the recognition render is burned too, and recognized words under the line are left out of the file */
+      rec=await q.evaluate(async([ws,y])=>{const f=__f,p=f.App.pages[0],r=await f.ocrCanvas(p,2),x=r.c.getContext('2d');
+        const dk=ws.map(w=>{const d=x.getImageData(Math.round((w.x0+1)*2),Math.round((792-y-9)*2),Math.round((w.x1-w.x0-2)*2),14).data;let mx=0;for(let i=0;i<d.length;i+=4) mx=Math.max(mx,d[i]);return mx;});r.c.width=0;
+        p.ocr={id:'v95r',lines:[{a:0,s:14,w:ws.map((w,i)=>['zzfound'+i,w.x0+1,792-y,w.x1-w.x0-2])},{a:0,s:14,w:[['zzfar',72,500,60]]}]};return dk;},[TW,V.y]);
+    }
+    const s=await v95rSave(q,'out-'+nm),t=v95rText(s.f),D=TW.map(w=>v95rDark(path.join(v95rD,nm),s.f,w,V.y));
+    ok('R3 ('+(nm==='r3r-notu.pdf'?'unrotated':'/Rotate 90')+'): the writer can\u2019t read the glyphs, so the page is a picture, with both found words black although the boxes miss them',
+      m.n[0]===2&&m.marks.length===2&&miss&&s.pic&&D.every(d=>d.chars>=3&&d.dark>=0.95),[m,miss,s.pic,D]);
+    if(rec) ok('R3: the recognition render has the found words black too, and recognized words on the burned line are left out of the file (one elsewhere stays)',
+      rec.every(v=>v<60)&&!t.includes('zzfound')&&t.includes('zzfar'),[rec,t]);
+    await q.close();
+  }
+  fs.rmSync(v95rD,{recursive:true,force:true,maxRetries:5,retryDelay:200});
+  }
+  /* ----- v1.9.1 fix round 4, group R: redaction (a Find hit with a comma or full stop is taken by its letters; any other right-to-left hit is marked over its whole run) ----- */
+  {
+  const v96rD=fs.mkdtempSync(path.join(os.tmpdir(),'v191-r4r-fx-')),v96rPy=path.join(__dirname,'mk_r4r.py'),v96rPL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
+  PYX([v96rPy,'make',v96rD],{stdio:['ignore','pipe','pipe']});
+  const v96rI=JSON.parse(fs.readFileSync(path.join(v96rD,'r4r.json'),'utf8'));
+  const v96rText=f=>JSON.parse(PYX([v96rPy,'check',f,'{}'],{stdio:['ignore','pipe','pipe']}).toString()).text[0];
+  const v96rOpen=async name=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:v96rPL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    const [c]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+    await c.setFiles(path.join(v96rD,name));await q.waitForFunction(()=>__f.App.pages.length===1,null,{timeout:20000});return q;
+  };
+  /* Find the text and mark its hits; the marks' boxes, and the right-to-left runs of the page */
+  const v96rFind=(q,t)=>q.evaluate(async t=>{const f=__f,F=f.Find,p=f.App.pages[0];F.open();F.inp.value=t;await F.run();const n=F.hits.length;f.History.push('Mark for redaction');await f.Redact.markHits();F.close();
+    const m=await f.TextModel.get(p);
+    return {n,marks:p.objs.filter(x=>x.type==='redact').map(o=>({x:o.x,w:o.w,r:o.an?.r,n:o.an?.n})),runs:m.items.filter(it=>it.dir==='rtl').map(it=>({x:it.ux,w:it.w,s:it.str}))};},t);
+  const v96rApply=async q=>{
+    await q.evaluate(()=>{__f.Redact.apply();});await q.waitForSelector('.dlg footer .btn.danger');
+    await q.click('.dlg footer .btn.danger');await q.waitForFunction(()=>!__f.App.pages.some(p=>p.objs.some(o=>o.type==='redact')),null,{timeout:30000});
+    await q.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/^Redacted/.test(t.textContent)),null,{timeout:30000});
+  };
+  const v96rSave=async(q,name)=>{const [d]=await Promise.all([q.waitForEvent('download',{timeout:90000}),q.click('#top [data-act="save"]')]);const f=path.join(v96rD,name);await d.saveAs(f);await q.waitForTimeout(500);
+    return {f,pic:await q.evaluate(()=>[...document.querySelectorAll('.toast')].some(t=>/saved as a picture/.test(t.textContent)))};};
+  /* pdfium gives the base letters in logical order, and splits words where it likes: compare the letters joined */
+  const v96rLg=w=>[...w].reverse().join('').normalize('NFKC').replace(/[\s\u0640]/g,''),v96rJ=t=>t.normalize('NFKC').replace(/[\s\u0640]/g,'');
+  /* R1: the word with its comma (or full stop) among two without it (the full stop itself stays: the writer keeps dots out of an anchored word) */
+  for(const [key,what] of [['comma','an Arabic comma'],['stop','a full stop']]){
+    const V=v96rI[key],W=v96rLg(V.words.find(w=>w.role==='T').vis),M=V.words.find(w=>w.role==='M'),was=v96rJ(v96rText(path.join(v96rD,V.file))).split(W).length-1;
+    const q=await v96rOpen(V.file),m=await v96rFind(q,v96rI.T+V.mark);
+    const miss=m.marks.every(o=>Math.min(M.x1,o.x+o.w)-Math.max(M.x0,o.x)<0.2*(M.x1-M.x0));
+    await v96rApply(q);const s=await v96rSave(q,'out-'+key+'.pdf'),J=v96rJ(v96rText(s.f));
+    ok('R1 r4: Find of a word with '+what+' in a long right-to-left line, whose box misses it: that occurrence\u2019s letters go by their own glyphs, the two without it and the words the box doesn\u2019t cover stay, the page is not a picture',
+      was===3&&m.n===1&&m.marks.length===1&&m.marks[0].r===0&&m.marks[0].n===3&&miss&&!s.pic&&J.split(W).length-1===2&&(key!=='comma'||!J.includes(V.mark))&&V.words.filter(w=>w.role==='f'&&!m.marks.some(o=>!(w.x1<o.x||w.x0>o.x+o.w))).every(w=>J.includes(v96rLg(w.vis))),[was,m,miss,s.pic,J]);/* (the black box itself still takes what lies under it) */
+    await q.close();
+  }
+  /* R2: digits, and a Latin word, inside a right-to-left run */
+  for(const [word,key,what] of [['2030','num','a number'],['PDF','lat','a Latin word']]){
+    const V=v96rI[key],q=await v96rOpen(V.file),m=await v96rFind(q,word),run=m.runs.find(r=>r.s.includes(word));
+    ok('R2 r4: Find of '+what+' inside a right-to-left run marks the whole run, from its start to its end along the line',
+      m.n===1&&m.marks.length===1&&m.marks[0].n===undefined&&!!run&&Math.abs(m.marks[0].x-run.x)<=1&&Math.abs(m.marks[0].x+m.marks[0].w-run.x-run.w)<=1,m);
+    await v96rApply(q);const s=await v96rSave(q,'out-'+key+'.pdf'),t=v96rText(s.f),J=v96rJ(t);
+    ok('R2 r4: and '+what+' is gone from the saved file, the page is not a picture, and the line below stays',
+      !s.pic&&!J.includes(word)&&V.below.every(w=>J.includes(v96rLg(w.vis))),[s.pic,t]);
+    await q.close();
+  }
+  fs.rmSync(v96rD,{recursive:true,force:true,maxRetries:5,retryDelay:200});
+  }
+  /* ----- v1.9.1 fix round 4b, group R: redaction (a hit whose letters all lie in one run is anchored by that run; a comma in a run of its own) ----- */
+  {
+  const v97rD=fs.mkdtempSync(path.join(os.tmpdir(),'v191-r4br-fx-')),v97rPy=path.join(__dirname,'mk_r4br.py'),v97rPL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
+  PYX([v97rPy,'make',v97rD],{stdio:['ignore','pipe','pipe']});
+  const v97rI=JSON.parse(fs.readFileSync(path.join(v97rD,'r4br.json'),'utf8'));
+  const v97rText=f=>JSON.parse(PYX([v97rPy,'check',f,'{}'],{stdio:['ignore','pipe','pipe']}).toString()).text[0];
+  /* pdfium gives the base letters in logical order, and splits words where it likes: compare the letters joined */
+  const v97rLg=w=>[...w].reverse().join('').normalize('NFKC').replace(/[\s\u0640]/g,''),v97rJ=t=>t.normalize('NFKC').replace(/[\s\u0640]/g,'');
+  const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+  await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:v97rPL,contentType:'text/javascript'}));
+  await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+  const [v97rC]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+  await v97rC.setFiles(path.join(v97rD,v97rI.file));await q.waitForFunction(()=>__f.App.pages.length===1,null,{timeout:20000});
+  const v97rM=await q.evaluate(async t=>{const f=__f,F=f.Find,p=f.App.pages[0];F.open();F.inp.value=t;await F.run();const n=F.hits.length;f.History.push('Mark for redaction');await f.Redact.markHits();F.close();
+    const m=await f.TextModel.get(p),D=await F.pageData(p),a=D.T.s.indexOf(t);
+    return {n,pieces:a<0?0:new Set(D.T.map.slice(a,a+t.length).filter(Boolean).map(x=>x[0])).size,
+      marks:p.objs.filter(x=>x.type==='redact').map(o=>({x:o.x,w:o.w,r:o.an?.r,n:o.an?.n})),runs:m.items.filter(it=>it.dir==='rtl'&&it.str.length>1).map(it=>({x:it.ux,w:it.w}))};},v97rI.T+v97rI.comma);
+  const v97rSum=v97rM.runs.reduce((a,r)=>a+r.w,0);
+  ok('R3 r4b: Find of a word with its comma drawn in a run of its own (two runs): one mark, anchored by the word\u2019s run, the size of the word and its comma, not of the whole runs',
+    v97rM.pieces===2&&v97rM.n===1&&v97rM.marks.length===1&&v97rM.marks[0].r===0&&v97rM.marks[0].n===1&&v97rM.runs.length===2&&v97rM.marks[0].w<0.4*v97rSum,v97rM);
+  await q.evaluate(()=>{__f.Redact.apply();});await q.waitForSelector('.dlg footer .btn.danger');
+  await q.click('.dlg footer .btn.danger');await q.waitForFunction(()=>!__f.App.pages.some(p=>p.objs.some(o=>o.type==='redact')),null,{timeout:30000});
+  await q.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/^Redacted/.test(t.textContent)),null,{timeout:30000});
+  const [v97rDl]=await Promise.all([q.waitForEvent('download',{timeout:90000}),q.click('#top [data-act="save"]')]);const v97rF=path.join(v97rD,'out.pdf');await v97rDl.saveAs(v97rF);await q.waitForTimeout(500);
+  const v97rPic=await q.evaluate(()=>[...document.querySelectorAll('.toast')].some(t=>/saved as a picture/.test(t.textContent)));
+  const v97rW=v97rLg(v97rI.words.find(w=>w.role==='T').vis),v97rJo=v97rJ(v97rText(v97rF)),v97rWas=v97rJ(v97rText(path.join(v97rD,v97rI.file))).split(v97rW).length-1;
+  const v97rFree=v97rI.words.filter(w=>w.role==='f'&&!v97rM.marks.some(o=>!(w.x1<o.x||w.x0>o.x+o.w)));
+  ok('R3 r4b: and in the saved file only that occurrence is gone (the two without a comma stay), the page is not a picture, and the words of the line the box doesn\u2019t cover stay',
+    v97rWas===3&&!v97rPic&&v97rJo.split(v97rW).length-1===2&&!v97rJo.includes(v97rI.comma)&&v97rFree.length>=7&&v97rFree.every(w=>v97rJo.includes(v97rLg(w.vis))),[v97rWas,v97rPic,v97rFree.length,v97rJo]);
+  await q.close();
+  fs.rmSync(v97rD,{recursive:true,force:true,maxRetries:5,retryDelay:200});
+  }
+  /* ----- v1.9.1 fix round 5, group R: redaction (a Find hit beside right-to-left text goes whole and the Latin words stay; a hit that also holds Folio's own text; an /Encoding dictionary) ----- */
+  {
+  const v98rD=fs.mkdtempSync(path.join(os.tmpdir(),'v191-r5r-fx-')),v98rPy=path.join(__dirname,'mk_r5r.py'),v98rR4=path.join(__dirname,'mk_r4r.py'),v98rChk=path.join(__dirname,'mk_r3r.py'),v98rPL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
+  PYX([v98rPy,'make',v98rD],{stdio:['ignore','pipe','pipe']});
+  PYX([v98rR4,'make',v98rD],{stdio:['ignore','pipe','pipe']});
+  const v98rI=JSON.parse(fs.readFileSync(path.join(v98rD,'r5r.json'),'utf8'));
+  const v98rText=f=>JSON.parse(PYX([v98rChk,'check',f,'{}'],{stdio:['ignore','pipe','pipe']}).toString()).text[0];
+  const v98rLg=w=>[...w].reverse().join('').normalize('NFKC').replace(/[\sـ]/g,''),v98rJ=t=>t.normalize('NFKC').replace(/[\sـ]/g,''),v98rRev=w=>[...w].reverse().join('');
+  const v98rOpen=async name=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:v98rPL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    const [c]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+    await c.setFiles(path.join(v98rD,name));await q.waitForFunction(()=>__f.App.pages.length===1,null,{timeout:20000});return q;
+  };
+  /* Find the text and mark its hits: the hits, the marks' boxes with the box of each hit's estimate, and the page's runs */
+  const v98rFind=(q,t)=>q.evaluate(async t=>{const f=__f,F=f.Find,p=f.App.pages[0];F.open();F.inp.value=t;await F.run();for(let k=0;k<200&&(F.busy||F.stale);k++) await new Promise(r=>setTimeout(r,50));/* a quiet rerun from the marks just cleared can overtake this one */
+    const hits=F.hits.map(h=>{const xs=h.quads.flatMap(z=>[z[0],z[2],z[4],z[6]]);return {mq:!!(h.mq||h.pdf?.mq),x:Math.min(...xs),w:Math.max(...xs)-Math.min(...xs)};});
+    f.History.push('Mark for redaction');await f.Redact.markHits();F.close();
+    const m=await f.TextModel.get(p);
+    return {n:hits.length,hits,marks:p.objs.filter(x=>x.type==='redact').map(o=>({x:o.x,w:o.w,an:!!o.an})),items:m.items.filter(it=>it.str.trim()).map(it=>({x:it.ux,w:it.w,dir:it.dir,s:it.str}))};},t);
+  const v98rSave=async(q,name)=>{
+    await q.evaluate(()=>{__f.Redact.apply();});await q.waitForSelector('.dlg footer .btn.danger');
+    await q.click('.dlg footer .btn.danger');await q.waitForFunction(()=>!__f.App.pages.some(p=>p.objs.some(o=>o.type==='redact')),null,{timeout:30000});
+    await q.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/^Redacted/.test(t.textContent)),null,{timeout:30000});
+    const [d]=await Promise.all([q.waitForEvent('download',{timeout:90000}),q.click('#top [data-act="save"]')]);const f=path.join(v98rD,name);await d.saveAs(f);await q.waitForTimeout(500);
+    return {f,pic:await q.evaluate(()=>[...document.querySelectorAll('.toast')].some(t=>/saved as a picture/.test(t.textContent)))};
+  };
+  /* R1: one line, one left-to-right item, the right-to-left words in it searched one at a time in a fresh copy */
+  const L=v98rI.lines,v98rCases=[
+    ['a',L.a.words[0],'the first word of a three-word name in brackets',['Levi','on']],
+    ['a',L.a.words[2],'the last word of that name',['Levi','on']],
+    ['b',L.b.words[1],'the surname of a name between commas',['Sarah','Cohen,']],
+    ['c',L.c.words[1],'the surname of a name with a long number drawn to its right',['The','claim','was','filed','for','under','the','policy','of','insurer','that','year.']],
+    ['c',L.c.words[0],'the first name before that number',['The','claim','was','filed','for','under','the','policy','of','insurer','that','year.']],
+    ['c',L.c.num,'the number itself',['The','claim','was','filed','for','under','the','policy','of','insurer','that','year.']]];
+  for(const [i,[key,word,what,stay]] of v98rCases.entries()){
+    const q=await v98rOpen(L[key].file),m=await v98rFind(q,word),s=await v98rSave(q,'out-'+i+'.pdf'),t=v98rText(s.f),J=v98rJ(t);
+    await q.close();
+    ok('R1 r5: Find of '+what+' inside a left-to-right run: the found text is gone from the saved file in either order, the page is not a picture, and the Latin words stay',
+      m.n===1&&m.marks.length===1&&!m.marks[0].an&&m.items.length===1&&m.items[0].dir==='ltr'&&!s.pic&&!J.includes(v98rJ(word))&&!J.includes(v98rJ(v98rRev(word)))&&(!/^\d+$/.test(word)||!/\d/.test(J))&&stay.every(w=>J.includes(w)),[m,s.pic,t]);/* a number: not one digit of it stays */
+  }
+  /* guard: a Latin hit is marked where its word is drawn, in a line with no right-to-left text and, outside the stretch, in one that holds Hebrew (v1.9.1 fix round 8: the mark is the drawn extent, not Find's estimate) */
+  for(const [key,file,cases,where] of [['g',L.g.file,[['meeting',['next','planned']],['2041',['of','library']]],'in a line with no right-to-left text'],['a',L.a.file,[['Levi',['David']],['behalf',['company']]],'outside the stretch in a line that holds Hebrew']]){
+    for(const [word,near2] of cases){
+      const q=await v98rOpen(file),m=await v98rFind(q,word),s=await v98rSave(q,'out-guard-'+word+'.pdf'),J=v98rJ(v98rText(s.f));
+      await q.close();
+      const [x0,x1]=L[key].ext[word];
+      ok('R1 r5 guard: '+where+' the mark of '+word+' covers its drawn extent, the word goes and the words beside it stay',
+        m.n===1&&m.marks.length===1&&Math.abs(m.marks[0].x-x0)<=0.6&&Math.abs(m.marks[0].x+m.marks[0].w-x1)<=0.6&&!s.pic&&!J.includes(word)&&near2.every(w=>J.includes(w)),[m,L[key].ext[word],s.pic,J]);
+    }
+  }
+  /* R3: a hit that runs from the PDF's right-to-left run into Folio's own edit of the line below */
+  {
+    const q=await v98rOpen('r4r-num.pdf');
+    await q.click('#desk',{position:{x:5,y:5}});await q.keyboard.press('Control+0');await q.waitForTimeout(600);
+    const at=await q.evaluate(async()=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=[...m.lines].sort((a,b)=>b.uy-a.uy).pop(),L=m.lines.reduce((a,c)=>c.uy>a.uy?c:a);
+      return {x:r.left+(L.ux0+L.ux1)/2*z,y:r.top+(L.uy-0.3*L.size)*z};});
+    await q.evaluate(()=>{__f.setGroup('edit');__f.setTool('edittext');});
+    await q.mouse.click(at.x,at.y);await q.waitForTimeout(500);await q.keyboard.press('Control+a');await q.keyboard.type('Zebra crossing');await q.keyboard.press('Escape');await q.waitForTimeout(900);
+    await q.evaluate(()=>__f.setTool('select'));
+    const query=await q.evaluate(async()=>{const D=await __f.Find.pageData(__f.App.pages[0]),a=D.T.s.indexOf('2030'),z=D.T.s.indexOf('Zebra');return a<0||z<a?'':D.T.s.slice(a,z+5);});
+    const m=await v98rFind(q,query),run=m.items.find(r=>r.s.includes('2030')),s=await v98rSave(q,'out-own.pdf'),J=v98rJ(v98rText(s.f));
+    await q.close();
+    ok('R3 r5: a hit from 2030 into an edited line: the PDF part’s mark spans the whole right-to-left run, and 2030 is gone from the saved file',
+      query.startsWith('2030')&&m.n===1&&!!run&&m.marks.some(o=>Math.abs(o.x-run.x)<=1&&Math.abs(o.x+o.w-run.x-run.w)<=1)&&!s.pic&&!J.includes('2030'),[query,m,s.pic,J]);
+  }
+  /* R4: a WinAnsi font without ToUnicode given by an /Encoding dictionary (round 4's group W case a: a name over forty dots) */
+  for(const [key,V] of Object.entries(v98rI.enc)){
+    const q=await v98rOpen(V.file),m=await v98rFind(q,V.T),s=await v98rSave(q,'out-enc-'+key+'.pdf'),t=v98rText(s.f),J=v98rJ(t);
+    await q.close();
+    const name=v98rLg(V.words[0].vis),r={n:m.n,pic:s.pic,dots:(t.match(/\./g)||[]).length,gone:[...name].every(c=>!J.includes(c)),kept:V.words.slice(1).every(w=>J.includes(v98rLg(w.vis))),t};
+    if(key==='i') ok('R4 r5: a name typed over dots in a font whose /Encoding dictionary has /BaseEncoding WinAnsiEncoding and renames an unused code: the name goes, the page is saved in place, and the labels and the dots outside the name stay',
+      r.n===1&&!r.pic&&r.gone&&r.kept&&r.dots>=25,r);
+    else ok('R4 r5: with the period’s code renamed to a letter by /Differences it is not read as a dot: the letters under the name can’t be read, so the page is saved as a picture, without the name',
+      r.n===1&&r.pic&&r.gone,r);
+  }
+  fs.rmSync(v98rD,{recursive:true,force:true,maxRetries:5,retryDelay:200});
+  }
+  /* ----- v1.9.1 fix round 6, group R: redaction (the punctuation PDF.js moves to the front of a right-to-left stretch is part of it) ----- */
+  {
+  const v99rD=fs.mkdtempSync(path.join(os.tmpdir(),'v191-r6r-fx-')),v99rChk=path.join(__dirname,'mk_r3r.py'),v99rPL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
+  PYX([path.join(__dirname,'mk_r6r.py'),'make',v99rD],{stdio:['ignore','pipe','pipe']});
+  const v99rI=JSON.parse(fs.readFileSync(path.join(v99rD,'r6r.json'),'utf8'));
+  const v99rText=f=>JSON.parse(PYX([v99rChk,'check',f,'{}'],{stdio:['ignore','pipe','pipe']}).toString()).text[0];
+  const v99rJ=t=>t.normalize('NFKC').replace(/[\sـ]/g,''),v99rRev=w=>[...w].reverse().join('');
+  /* a fresh copy: Find the word, mark it, Apply, Download; then what pdfium reads */
+  const v99rRun=async(file,word,out)=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:v99rPL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    const [c]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+    await c.setFiles(path.join(v99rD,file));await q.waitForFunction(()=>__f.App.pages.length===1,null,{timeout:20000});
+    const m=await q.evaluate(async t=>{const f=__f,F=f.Find,p=f.App.pages[0];F.open();F.inp.value=t;await F.run();for(let k=0;k<200&&(F.busy||F.stale);k++) await new Promise(r=>setTimeout(r,50));
+      const n=F.hits.length;f.History.push('Mark for redaction');await f.Redact.markHits();F.close();
+      return {n,marks:p.objs.filter(x=>x.type==='redact').length,items:(await f.TextModel.get(p)).items.filter(it=>it.str.trim()).map(it=>({dir:it.dir,s:it.str}))};},word);
+    await q.evaluate(()=>{__f.Redact.apply();});await q.waitForSelector('.dlg footer .btn.danger');
+    await q.click('.dlg footer .btn.danger');await q.waitForFunction(()=>!__f.App.pages.some(p=>p.objs.some(o=>o.type==='redact')),null,{timeout:30000});
+    await q.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/^Redacted/.test(t.textContent)),null,{timeout:30000});
+    const [d]=await Promise.all([q.waitForEvent('download',{timeout:90000}),q.click('#top [data-act="save"]')]);const f=path.join(v99rD,out);await d.saveAs(f);await q.waitForTimeout(500);
+    const pic=await q.evaluate(()=>[...document.querySelectorAll('.toast')].some(t=>/saved as a picture/.test(t.textContent)));
+    await q.close();
+    const J=v99rJ(v99rText(f));
+    return {word,...m,pic,J,gone:!J.includes(v99rJ(word))&&!J.includes(v99rJ(v99rRev(word)))};
+  };
+  /* the key, the searches (the name's last word, then its first), what PDF.js's str shows at the stretch's front, the Latin words that stay, the one-letter word after the name */
+  const v99rCases=[
+    ['d',[1,0],(a,z)=>'( ,)'+a+' '+z+'a resident',['Gal','resident'],'a resident','a name in brackets before a comma and the word a'],
+    ['e',[1,0],(a,z)=>'.......... '+a+' '+z+'I agree',['Name:','agree'],'Iagree','a name before a dotted leader and the word I'],
+    ['f',[0],a=>'........ '+a+'I agree',['Signed:','agree'],null,'a one-word name before a dotted leader and the word I'],
+    ['g',[1],(a,z)=>' ,'+a+' '+z+'a resident',['resident','signed'],'aresident','a name at the start of its run before a comma and the word a']];
+  for(const [key,pick,front,stay,one,what] of v99rCases){
+    const V=v99rI[key],rs=[];
+    for(const i of pick) rs.push(await v99rRun(V.file,V.words[i],'out-'+key+i+'.pdf'));
+    const moved=front(...V.words);
+    if(one) console.log('  (v99r '+key+': the one-letter word after the name '+rs.map(r=>r.J.includes(v99rJ(one))?'stayed':'went').join(', ')+')');
+    ok('R1 r6 ('+key+'): PDF.js moves the punctuation after '+what+' to its front; Find of '+(pick.length>1?'its last word and of its first':'its last word')+' removes it from the saved file, the page is not a picture, and the Latin words stay',
+      rs.every(r=>r.n===1&&r.marks===1&&r.items.length===1&&r.items[0].dir==='ltr'&&(!PDFJS3||r.items[0].s.includes(moved))&&!r.pic&&r.gone&&stay.every(w=>r.J.includes(v99rJ(w)))),rs);/* the moved punctuation shows in mode 3 only: the stand-in (mode 5) reverses the stretch without PDF.js 3.11's N1 fault */
+  }
+  fs.rmSync(v99rD,{recursive:true,force:true,maxRetries:5,retryDelay:200});
+  }
+  /* ----- v1.9.1 fix round 7, group R: redaction (a hit on a line that draws '<' and '>' goes and the other line stays; a one-letter word at a stretch's end goes too; Arabic question marks go with their words) ----- */
+  {
+  const v100rD=fs.mkdtempSync(path.join(os.tmpdir(),'v191-r7r-fx-')),v100rChk=path.join(__dirname,'mk_r3r.py'),v100rPL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
+  PYX([path.join(__dirname,'mk_r7r.py'),'make',v100rD],{stdio:['ignore','pipe','pipe']});
+  const v100rI=JSON.parse(fs.readFileSync(path.join(v100rD,'r7r.json'),'utf8'));
+  const v100rText=f=>JSON.parse(PYX([v100rChk,'check',f,'{}'],{stdio:['ignore','pipe','pipe']}).toString()).text[0];
+  const v100rJ=t=>t.normalize('NFKC').replace(/[\sـ]/g,''),v100rRev=w=>[...w].reverse().join('');
+  const v100rOpen=async file=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:v100rPL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    const [c]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+    await c.setFiles(path.join(v100rD,file));await q.waitForFunction(()=>__f.App.pages.length===1,null,{timeout:20000});return q;
+  };
+  /* Find the text and mark its hits: the hits (with their estimates' boxes), the marks' boxes, the page's runs */
+  const v100rFind=(q,t)=>q.evaluate(async t=>{const f=__f,F=f.Find,p=f.App.pages[0];F.open();F.inp.value=t;await F.run();for(let k=0;k<200&&(F.busy||F.stale);k++) await new Promise(r=>setTimeout(r,50));
+    const hits=F.hits.map(h=>{const xs=h.quads.flatMap(z=>[z[0],z[2],z[4],z[6]]);return {mq:!!(h.mq||h.pdf?.mq),x:Math.min(...xs),w:Math.max(...xs)-Math.min(...xs)};});
+    f.History.push('Mark for redaction');await f.Redact.markHits();F.close();
+    return {n:hits.length,hits,marks:p.objs.filter(x=>x.type==='redact').map(o=>({x:o.x,w:o.w})),items:(await f.TextModel.get(p)).items.filter(it=>it.str.trim()).map(it=>({dir:it.dir,s:it.str}))};},t);
+  /* a fresh copy: Find the word, mark it, Apply, Download; then what pdfium reads */
+  const v100rRun=async(key,word,out)=>{
+    const q=await v100rOpen(v100rI[key].file),m=await v100rFind(q,word);
+    await q.evaluate(()=>{__f.Redact.apply();});await q.waitForSelector('.dlg footer .btn.danger');
+    await q.click('.dlg footer .btn.danger');await q.waitForFunction(()=>!__f.App.pages.some(p=>p.objs.some(o=>o.type==='redact')),null,{timeout:30000});
+    await q.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/^Redacted/.test(t.textContent)),null,{timeout:30000});
+    const [d]=await Promise.all([q.waitForEvent('download',{timeout:90000}),q.click('#top [data-act="save"]')]);const f=path.join(v100rD,out);await d.saveAs(f);await q.waitForTimeout(500);
+    const pic=await q.evaluate(()=>[...document.querySelectorAll('.toast')].some(t=>/saved as a picture/.test(t.textContent)));
+    await q.close();
+    const J=v100rJ(v100rText(f));
+    return {word,...m,pic,J,gone:!J.includes(v100rJ(word))&&!J.includes(v100rJ(v100rRev(word))),other:J.includes('Anotherlinestayshere.')};
+  };
+  /* the line of the right-to-left text is one left-to-right item */
+  const v100rLine=r=>{const L=r.items.filter(it=>/[֐-ۿ]/.test(it.s));return L.length===1&&L[0].dir==='ltr'?L[0].s:null;};
+  const v100rDone=r=>r.n===1&&r.marks.length===1&&!r.pic&&r.gone&&r.other;
+  /* R1: the line draws '<' and '>' that PDF.js 3.11 (and the stand-in) leaves out of its text: a Find hit there is gone from the saved file, the other line stays */
+  for(const [key,pick,what] of [['a',[0],'a one-word name after two addresses'],['b',[0,1],'the first word, and the last, of a two-word name after two addresses'],['c',[0],'the first word of a name after two bare addresses'],['d',[0],'a Latin name before a Hebrew one, after two addresses']]){
+    const rs=[];
+    for(const i of pick) rs.push(await v100rRun(key,v100rI[key].words[i],'out-'+key+i+'.pdf'));
+    ok('R1 r7 ('+key+'): the line draws < and > that PDF.js’s text of it lacks; Find of '+what+' removes it from the saved file, the page is not a picture, and the other line stays',
+      rs.every(r=>{const s=v100rLine(r);return s!==null&&!/[<>]/.test(s)&&v100rDone(r);}),rs);
+  }
+  {
+  const [name,word]=v100rI.e.words,r=await v100rRun('e',name,'out-e.pdf');
+  ok('R1 r7 guard: on a page whose < and > are all in a line without right-to-left text, Find of a Hebrew name takes its stretch alone: the name goes and the Latin words of its line stay',
+    v100rLine(r)!==null&&v100rDone(r)&&r.J.includes('budget')&&r.J.includes('Present:'),r);
+  const m=await v100rRun('e',word,'out-e2.pdf'),[x0,x1]=v100rI.e.ext;
+  ok('R1 r7 guard: there a Latin word of the name’s line is marked where it is drawn, not a wider box, the word goes and its neighbours stay',
+    m.n===1&&m.marks.length===1&&Math.abs(m.marks[0].x-x0)<=0.6&&Math.abs(m.marks[0].x+m.marks[0].w-x1)<=0.6&&!m.pic&&!m.J.includes('budget')&&m.J.includes('schedule')&&m.J.includes('about'),[m,v100rI.e.ext]);
+  }
+  /* R2: a name ending in a one-letter word, or a single letter, before the word a: the letter goes too (mode 3: the stand-in moves no space, so in mode 5 these two rows check the result alone) */
+  for(const [key,what] of [['f','a name whose last word is one letter, before the word a'],['g','a single Hebrew letter before the word a']]){
+    const r=await v100rRun(key,v100rI[key].words[0],'out-'+key+'.pdf'),left=key==='f'?'י':'ו';
+    ok('R2 r7 ('+key+'): Find of '+what+' removes the letter too from the saved file, the page is not a picture, and the other line stays',
+      v100rLine(r)!==null&&v100rDone(r)&&!r.J.includes(left),r);
+  }
+  /* R3: Arabic question marks are reversed with their stretch */
+  for(const [key,what] of [['h','the first word of a question ending in three Arabic question marks'],['i','the first two words of a question in brackets ending in an Arabic question mark']]){
+    const r=await v100rRun(key,v100rI[key].words[0],'out-'+key+'.pdf'),left=v100rI[key].words[0].split(' ')[0];
+    ok('R3 r7 ('+key+'): Find of '+what+' removes them from the saved file, the page is not a picture, and the other line stays',
+      v100rLine(r)!==null&&v100rDone(r)&&!r.J.includes(left)&&!r.J.includes(v100rRev(left)),r);
+  }
+  fs.rmSync(v100rD,{recursive:true,force:true,maxRetries:5,retryDelay:200});
+  }
+  /* ----- v1.9.1 fix round 8, group R: redaction (Find's marks are placed from the page's own glyphs) ----- */
+  {
+  const v101rD=fs.mkdtempSync(path.join(os.tmpdir(),'v191-r8r-fx-')),v101rChk=path.join(__dirname,'mk_r3r.py'),v101rPL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
+  PYX([path.join(__dirname,'mk_r8r.py'),'make',v101rD],{stdio:['ignore','pipe','pipe']});
+  PYX([path.join(__dirname,'mk_r7r.py'),'make',v101rD],{stdio:['ignore','pipe','pipe']});
+  const v101rI=JSON.parse(fs.readFileSync(path.join(v101rD,'r8r.json'),'utf8')),v101rI7=JSON.parse(fs.readFileSync(path.join(v101rD,'r7r.json'),'utf8'));
+  const v101rText=f=>JSON.parse(PYX([v101rChk,'check',f,'{}'],{stdio:['ignore','pipe','pipe']}).toString()).text.join('');
+  const v101rJ=t=>t.normalize('NFKC').replace(/[\sـ]/g,''),v101rRev=w=>[...w].reverse().join('');
+  /* gone in either order; a number: not one digit of the file's text stays */
+  const v101rGone=(J,w)=>/^[\d-]+$/.test(w)?!/\d/.test(J):!J.includes(v101rJ(w))&&!J.includes(v101rJ(v101rRev(w)));
+  const v101rOpen=async(file,pages=1)=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:v101rPL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    const [c]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+    await c.setFiles(path.join(v101rD,file));await q.waitForFunction(n=>__f.App.pages.length===n,pages,{timeout:30000});return q;
+  };
+  /* Find the text (a string, or {pointed}: the page's word that is it without its points) and mark its hits */
+  const v101rMark=(q,t)=>q.evaluate(async t=>{const f=__f,F=f.Find;F.open();
+    if(t.pointed){const D=await F.pageData(f.App.pages[0]),bare=w=>w.normalize('NFD').replace(/\p{Mn}/gu,'');t=D.T.s.split(' ').find(w=>bare(w)===t.pointed||bare(w)===[...t.pointed].reverse().join(''))||'?';}
+    F.inp.value=t;await F.run();for(let k=0;k<200&&(F.busy||F.stale);k++) await new Promise(r=>setTimeout(r,50));
+    const n=F.hits.length;f.History.push('Mark for redaction');await f.Redact.markHits();F.close();
+    const M=f.App.pages.flatMap(p=>p.objs.filter(x=>x.type==='redact'));
+    return {t,n,marks:M.length,boxes:M.map(o=>[o.x,o.x+o.w])};},t);
+  /* a fresh copy: Find, mark, Apply, Download; then what pdfium reads */
+  const v101rRun=async(file,word,out,pages)=>{
+    const q=await v101rOpen(file,pages),m=await v101rMark(q,word);
+    await q.evaluate(()=>{__f.Redact.apply();});await q.waitForSelector('.dlg footer .btn.danger');
+    await q.click('.dlg footer .btn.danger');await q.waitForFunction(()=>!__f.App.pages.some(p=>p.objs.some(o=>o.type==='redact')),null,{timeout:60000});
+    await q.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/^Redacted/.test(t.textContent)),null,{timeout:60000});
+    const [d]=await Promise.all([q.waitForEvent('download',{timeout:90000}),q.click('#top [data-act="save"]')]);const f=path.join(v101rD,out);await d.saveAs(f);await q.waitForTimeout(500);
+    const pic=await q.evaluate(()=>[...document.querySelectorAll('.toast')].some(t=>/saved as a picture/.test(t.textContent)));
+    await q.close();
+    return {...m,pic,J:v101rJ(v101rText(f))};
+  };
+  /* (a) docs.6: a line proportioned unlike the canvas font */
+  for(const key of ['carlito','dejavu']){
+    const r=await v101rRun('r8r-num-'+key+'.pdf','482-91-5533','out-num-'+key+'.pdf');
+    ok('R r8 (a, '+key+'): Find of a number after a capitals label removes every digit of it, the label and the word after it stay, the page is not a picture',
+      r.n===1&&r.marks===1&&!r.pic&&v101rGone(r.J,'482-91-5533')&&r.J.includes('NUMBER:')&&r.J.includes('(applicant)'),r);
+    const l=await v101rRun('r8r-li-'+key+'.pdf','Li','out-li-'+key+'.pdf');
+    ok('R r8 (a, '+key+'): Find of a two-letter name after a long capitals label removes it, the surname stays, the page is not a picture',
+      l.n===1&&l.marks===1&&!l.pic&&v101rGone(l.J,'Li')&&l.J.includes('NAME:Wei'),l);/* what stands where the word was: a half-removed word leaves a letter here (v1.9.1 fix round 9) */
+  }
+  /* (b) spacing operators, a form with a /Matrix, a turned line: the TJ, Tc and turned rows pass at c2d3960 by the luck of its estimate (regression rows) */
+  for(const [key,[word,before,after]] of Object.entries(v101rI.spacing).filter(([k])=>k!=='formbox')){
+    const r=await v101rRun('r8r-space.pdf',word,'out-space-'+key+'.pdf');
+    if(key==='form'){
+      /* a form XObject that a mark touches makes the page a picture (its content can't be rewritten): the mark's box must cover the word's drawn extent */
+      const [x0,x1]=v101rI.spacing.formbox;
+      ok('R r8 (b, form): Find of a word in a form with a /Matrix marks its drawn extent (the page becomes a picture, as a mark on a form does) and it is gone from the saved file',
+        r.n===1&&r.marks===1&&r.boxes.length===1&&Math.abs(r.boxes[0][0]-x0)<=0.6&&Math.abs(r.boxes[0][1]-x1)<=0.6&&v101rGone(r.J,word),[r,v101rI.spacing.formbox]);
+    }else ok('R r8 (b, '+key+'): Find of a word in the middle of a line removes it, its neighbours stay, the page is not a picture',
+      r.n===1&&r.marks===1&&!r.pic&&v101rGone(r.J,word)&&r.J.includes(before+after),r);
+  }
+  /* (c) PDF.js 3.11's own pen: a run's width and places are wrong (the stand-in, mode 5, has no such quirks to pin the neighbours to) */
+  {
+    const r=await v101rRun('r8r-shy.pdf','48291553','out-shy.pdf');
+    ok('R r8 (c): soft hyphens (PDF.js leaves them out of the run’s width): Find of the number after them removes it, the page is not a picture',
+      r.n===1&&r.marks===1&&!r.pic&&v101rGone(r.J,'48291553')&&(!PDFJS3||r.J.includes('number')),r);/* every letter is followed by a soft hyphen, so the run's width ends far short of its glyphs */
+    const n=await v101rRun('r8r-nfd.pdf','482915','out-nfd.pdf');
+    ok('R r8 (c): a ToUnicode with decomposed letters (PDF.js gives them no width): Find of the number after them removes it, the page is not a picture',
+      n.n===1&&n.marks===1&&!n.pic&&v101rGone(n.J,'482915')&&(!PDFJS3||n.J.includes('num')),n);
+    const t=await v101rRun('r8r-tw2.pdf','Quill','out-tw2.pdf');
+    ok('R r8 (c): Tw on a two-byte space (only PDF.js’s text adds it): Find of a word near the line’s end removes it, the words beside it stay, the page is not a picture',
+      t.n===1&&t.marks===1&&!t.pic&&v101rGone(t.J,'Quill')&&(!PDFJS3||t.J.includes('Margarettoday')),t);
+    const h=await v101rRun('r8r-ptd.pdf',{pointed:'בני'},'out-ptd.pdf'),J=h.J.normalize('NFD').replace(/\p{Mn}/gu,'');
+    ok('R r8 (c): pointed Hebrew (letter and point glyphs, which PDF.js takes for marks without width): Find of a name removes it from the saved file, the page is not a picture',
+      h.n===1&&h.marks===1&&!h.pic&&!J.includes('בני')&&!J.includes('ינב'),h);
+  }
+  /* (d) docs.7: the ends of a right-to-left stretch */
+  {
+    const r=await v101rRun('r8r-two.pdf',v101rI.gan,'out-two.pdf');
+    ok('R r8 (d): Find of a two-letter word at a right-to-left stretch’s end after a capitals label removes it, the Latin words stay, the page is not a picture',
+      r.n===1&&r.marks===1&&!r.pic&&v101rGone(r.J,v101rI.gan)&&r.J.includes('MEMORANDUM')&&r.J.includes('fill'),r);
+    const e=await v101rRun('r8r-emp.pdf','482915','out-emp.pdf');
+    ok('R r8 (d): Find of a number beside a Hebrew name in a left-to-right line removes every digit, the Latin words stay, the page is not a picture',
+      e.n===1&&e.marks===1&&!e.pic&&v101rGone(e.J,'482915')&&e.J.includes('EMPLOYEE')&&e.J.includes('sign'),e);
+  }
+  /* (e) round 7's address line: the '<' and '>' PDF.js drops no longer widen the mark to the whole line */
+  {
+    const word=v101rI7.a.words[0],r=await v101rRun(v101rI7.a.file,word,'out-addr.pdf');
+    ok('R r8 (e): Find of a Hebrew name after two addresses in angle brackets removes it, the other address and the Latin name beside it stay, the page is not a picture',
+      r.n===1&&r.marks===1&&!r.pic&&v101rGone(r.J,word)&&r.J.includes('a@x.org')&&r.J.includes('Ruth'),r);
+  }
+  /* (f) the punctuation of the Latin words beside a right-to-left stretch stays (passes at c2d3960, whose stretch rule kept it; fails with the gap's trim off) */
+  {
+    const word='דוד',r=await v101rRun('r8r-report.pdf',word,'out-report.pdf');
+    ok('R r8 (f): Find of a Hebrew name between a Latin name’s comma and the word and removes it; the comma of the Latin name and the word after stay',
+      r.n===1&&r.marks===1&&!r.pic&&v101rGone(r.J,word)&&r.J.includes('Cohen,')&&r.J.includes('and'),r);
+  }
+  /* (g) an operator list cut short at a bad operator: the runs after it can't be matched and are marked across their line, so no other part of the hit's
+     line stays (at c2d3960 the mixed line leaks the found word's 'V') */
+  for(const word of ['Zo','Vq']){
+    const r=await v101rRun('r8r-cut.pdf',word,'out-cut-'+word+'.pdf');
+    ok('R r8 (g): after a bad operator, Find of '+word+(word==='Vq'?' in a line with Hebrew':' in a Latin line')+' removes it, the line before stays, the page is not a picture',
+      r.n===1&&r.marks===1&&!r.pic&&v101rGone(r.J,word)&&r.J.includes('before')&&!r.J.includes(word==='Vq'?'wrote':'theclerk'),r);
+  }
+  /* (h) the document goes while Mark for redaction waits: every wait ends with it (a document's close is refused while the marks are placed, so it is parked, which emits 'reset' as a close does) */
+  {
+    const q=await v101rOpen(v101rI7.e.file),name=v101rI7.e.words[0];
+    const r=await q.evaluate(async t=>{const f=__f,F=f.Find,p=f.App.pages[0],wait=ms=>new Promise(r=>setTimeout(r,ms));
+      F.open();F.inp.value='plan';await F.run();for(let k=0;k<200&&(F.busy||F.stale);k++) await wait(50);
+      const m=await f.TextModel.get(p),P=Object.getPrototypeOf(m.page),g0=P.getOperatorList;let held=0;
+      P.getOperatorList=function(){held++;return new Promise(()=>{});};
+      try{
+        const t0=[...document.querySelectorAll('.toast')];
+        F.inp.value=t;F.inp.dispatchEvent(new Event('input'));const mk=f.Redact.markHits();
+        for(let k=0;k<100&&!held;k++) await wait(50);await wait(100);
+        const mid=f.Redact.marking;await f.Docs.park();await Promise.race([mk,wait(3000)]);await wait(300);
+        return {held,mid,after:f.Redact.marking,busy:document.querySelector('#app').classList.contains('busy'),marks:p.objs.filter(x=>x.type==='redact').length,
+          toasts:[...document.querySelectorAll('.toast')].filter(x=>!t0.includes(x)).map(x=>x.textContent)};
+      }finally{P.getOperatorList=g0;}
+    },name);
+    ok('R r8 (h): the document goes while Mark for redaction waits for an operator list: the button is free again, no marks, no message, and nothing stays busy',
+      r.held>0&&r.mid===true&&r.after===false&&!r.busy&&r.marks===0&&!r.toasts.length,r);
+    await q.close();
+  }
+  /* (h) the document changes while the marks are placed: nothing is marked, and the status line says to mark again */
+  {
+    const q=await v101rOpen('r8r-many.pdf',6);
+    const r=await q.evaluate(async()=>{const f=__f,F=f.Find,p=f.App.pages[0],wait=ms=>new Promise(r=>setTimeout(r,ms));
+      F.open();F.inp.value='NUMBER';await F.run();for(let k=0;k<200&&(F.busy||F.stale);k++) await wait(50);
+      const m=await f.TextModel.get(p),P=Object.getPrototypeOf(m.page),g0=P.getOperatorList;let n=0,release=null;
+      P.getOperatorList=function(...a){const got=g0.apply(this,a);return ++n===3?new Promise(res=>{release=()=>res(got);}):got;};
+      try{
+        const mk=f.Redact.markHits();for(let k=0;k<200&&!release;k++) await wait(50);
+        const during=document.querySelector('#status').textContent;f.objsChanged(p);if(release) release();await mk;/* no release: nothing waited on an operator list, and the row fails */
+        return {during,status:document.querySelector('#status').textContent,marks:f.App.pages.reduce((a,x)=>a+x.objs.filter(o=>o.type==='redact').length,0),marking:f.Redact.marking,busy:document.querySelector('#app').classList.contains('busy')};
+      }finally{P.getOperatorList=g0;}});
+    ok('R r8 (h): the status line shows the page being placed; a change meanwhile stops it with no marks and the message to mark again',
+      r.during==='Placing the marks: page 3 of 6'&&r.status==='The document changed. Mark the results again.'&&r.marks===0&&r.marking===false&&!r.busy,r);
+    await q.close();
+  }
+  /* (i) no operator list of a live document's page is read */
+  {
+    const q=await v101rOpen('r8r-report.pdf');
+    const r=await q.evaluate(async()=>{const f=__f,F=f.Find,p=f.App.pages[0],wait=ms=>new Promise(r=>setTimeout(r,ms));
+      const m=await f.TextModel.get(p),P=Object.getPrototypeOf(m.page),g0=P.getOperatorList,live=[...f.App.sources.values()].map(s=>s.pdf._transport),calls=[];
+      P.getOperatorList=function(...a){calls.push(live.includes(this._transport));return g0.apply(this,a);};
+      try{F.open();F.inp.value='others';await F.run();for(let k=0;k<200&&(F.busy||F.stale);k++) await wait(50);await f.Redact.markHits();F.close();
+        return {marks:p.objs.filter(x=>x.type==='redact').length,all:calls.length,live:calls.filter(Boolean).length};
+      }finally{P.getOperatorList=g0;}});
+    ok('R r8 (i): Find and Mark for redaction on a line with Hebrew read no operator list of the open document (only of their own copy)',r.marks===1&&r.all>0&&r.live===0,r);
+    await q.close();
+    const q2=await v101rOpen('r8r-pics.pdf',16);
+    const s=await q2.evaluate(async()=>{const f=__f,F=f.Find,wait=ms=>new Promise(r=>setTimeout(r,ms));
+      F.open();F.inp.value='Kestrel';await F.run();for(let k=0;k<200&&(F.busy||F.stale);k++) await wait(50);await f.Redact.markHits();F.close();await wait(800);
+      const src=[...f.App.sources.values()][0],task=pdfjsLib.getDocument({data:src.bytes.slice(),worker:f.pdfWorker(),isEvalSupported:false}),copy=await task.promise,got=[];
+      let names=0;
+      for(let i=10;i<=16;i++){
+        const ol=await (await copy.getPage(i)).getOperatorList(),live=await src.pdf.getPage(i);
+        ol.fnArray.forEach((fn,k)=>{if(fn===pdfjsLib.OPS.paintImageXObject){const n=ol.argsArray[k][0];names++;if(live.objs.has(n)) got.push(i);}});
+      }
+      await task.destroy();
+      return {marks:f.App.pages.filter(p=>p.objs.some(x=>x.type==='redact')).length,names,got};});
+    ok('R r8 (i): after Mark for redaction on picture pages, no picture of the pages away from the view is decoded in the open document',s.marks===16&&s.names===7&&!s.got.length,s);
+    await q2.close();
+  }
+  /* (j) more pages with hits than Find keeps (Find.KEEP): every page's marks are placed */
+  {
+    const q=await v101rOpen('r8r-many.pdf',6);
+    await q.evaluate(()=>{window.__v101rKeep=__f.Find.KEEP;__f.Find.KEEP=3;});
+    const m=await v101rMark(q,'482-91-5533');
+    await q.evaluate(()=>{__f.Find.KEEP=window.__v101rKeep;__f.Redact.apply();});await q.waitForSelector('.dlg footer .btn.danger');
+    await q.click('.dlg footer .btn.danger');await q.waitForFunction(()=>!__f.App.pages.some(p=>p.objs.some(o=>o.type==='redact')),null,{timeout:60000});
+    await q.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/^Redacted/.test(t.textContent)),null,{timeout:60000});
+    const [d]=await Promise.all([q.waitForEvent('download',{timeout:90000}),q.click('#top [data-act="save"]')]);const f=path.join(v101rD,'out-many.pdf');await d.saveAs(f);await q.waitForTimeout(500);
+    const J=v101rJ(v101rText(f));
+    await q.close();
+    ok('R r8 (j): with Find.KEEP at 3, a six-page file with a number on every page: every number is gone from the saved file',m.n===6&&m.marks===6&&v101rGone(J,'482-91-5533')&&J.includes('(applicant)'),[m,J]);
+  }
+  /* a capped search (Find.CAP) holds only the first hits of its last page: they are marked, and nothing says the document changed (passes at c2d3960) */
+  {
+    const q=await v101rOpen('r8r-many.pdf',6);
+    const r=await q.evaluate(async()=>{const f=__f,F=f.Find,cap=F.CAP,wait=ms=>new Promise(r=>setTimeout(r,ms));
+      F.CAP=3;
+      try{F.open();F.inp.value='a';await F.run();for(let k=0;k<200&&(F.busy||F.stale);k++) await wait(50);
+        const n=F.hits.length,capped=F.capped,perPage=F.hits.filter(h=>h.p===f.App.pages[0]).length;f.History.push('Mark for redaction');await f.Redact.markHits();
+        return {n,capped,perPage,marks:f.App.pages.reduce((a,x)=>a+x.objs.filter(o=>o.type==='redact').length,0),status:document.querySelector('#status').textContent};
+      }finally{F.CAP=cap;F.close();}});
+    ok('R r8 (j): a capped search that stops inside a page marks the hits it lists',r.capped&&r.n===3&&r.perPage===3&&r.marks===3&&!/document changed/.test(r.status),r);
+    await q.close();
+  }
+  fs.rmSync(v101rD,{recursive:true,force:true,maxRetries:5,retryDelay:200});
+  }
+  /* ----- v1.9.1 fix round 9, group R: redaction (drifting lines are matched; Find after Apply is line-aware; nothing reads the marks while they are placed) ----- */
+  {
+  const v102rD=fs.mkdtempSync(path.join(os.tmpdir(),'v191-r9r-fx-')),v102rChk=path.join(__dirname,'mk_r3r.py'),v102rPL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
+  PYX([path.join(__dirname,'mk_r9r.py'),'make',v102rD],{stdio:['ignore','pipe','pipe']});
+  const v102rI=JSON.parse(fs.readFileSync(path.join(v102rD,'r9r.json'),'utf8'));
+  const v102rText=(f,pw)=>pw?PYX(['-c','import sys,pypdfium2 as pd\nd=pd.PdfDocument(sys.argv[1],password=sys.argv[2]);sys.stdout.buffer.write("".join(d[i].get_textpage().get_text_range() for i in range(len(d))).encode())',f,pw],{stdio:['ignore','pipe','pipe']}).toString()
+    :JSON.parse(PYX([v102rChk,'check',f,'{}'],{stdio:['ignore','pipe','pipe']}).toString()).text.join('');/* a protected file is saved protected */
+  const v102rJ=t=>t.normalize('NFKC').replace(/[\sـ]/g,''),v102rRev=w=>[...w].reverse().join('');
+  const v102rGone=(J,w)=>!J.includes(v102rJ(w))&&!J.includes(v102rJ(v102rRev(w)));
+  const v102rCount=(J,w)=>J.split(v102rJ(w)).length-1;
+  const v102rOpen=async(file,pages=1,pw)=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:v102rPL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    const [c]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+    await c.setFiles(path.join(v102rD,file));
+    if(pw){await q.fill('.dlg input[type=password]',pw);await q.click('.dlg footer .btn.primary');}
+    await q.waitForFunction(n=>__f.App.pages.length===n,pages,{timeout:30000});return q;
+  };
+  const v102rFind=(q,t)=>q.evaluate(async t=>{const F=__f.Find;F.open();F.inp.value=t;await F.run();for(let k=0;k<200&&(F.busy||F.stale);k++) await new Promise(r=>setTimeout(r,50));
+    return {n:F.hits.length,count:F.count.textContent};},t);
+  const v102rMarks=q=>q.evaluate(()=>__f.App.pages.flatMap(p=>p.objs.filter(o=>o.type==='redact').map(o=>({x:o.x,y:o.y,w:o.w,h:o.h,base:o.ln?o.y+o.h*o.ln[0][3]:null}))));
+  const v102rMark=async(q,t)=>{const f=await v102rFind(q,t);await q.evaluate(async()=>{await __f.Redact.markHits();__f.Find.close();});return {...f,marks:await v102rMarks(q)};};
+  const v102rApply=async q=>{
+    await q.evaluate(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());__f.Redact.apply();});await q.waitForSelector('.dlg footer .btn.danger');
+    await q.click('.dlg footer .btn.danger');await q.waitForFunction(()=>!__f.App.pages.some(p=>p.objs.some(o=>o.type==='redact')),null,{timeout:60000});
+    await q.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/^Redacted/.test(t.textContent)),null,{timeout:60000});
+  };
+  const v102rSave=async(q,out,pw)=>{
+    const [d]=await Promise.all([q.waitForEvent('download',{timeout:90000}),q.click('#top [data-act="save"]')]);const f=path.join(v102rD,out);await d.saveAs(f);await q.waitForTimeout(500);
+    return {pic:await q.evaluate(()=>[...document.querySelectorAll('.toast')].some(t=>/saved as a picture/.test(t.textContent))),J:v102rJ(v102rText(f,pw))};
+  };
+  /* a fresh copy: Find, mark, Apply, Download; then what pdfium reads */
+  const v102rRun=async(file,word,out,pages,pw)=>{
+    const q=await v102rOpen(file,pages,pw),m=await v102rMark(q,word);
+    await v102rApply(q);const s=await v102rSave(q,out,pw);await q.close();
+    return {...m,...s};
+  };
+  /* (a) walker.1: four 10 pt lines, one upright Tm per word, each line 1 degree down */
+  {
+    const r=await v102rRun('r9r-skew1.pdf','1980','out-skew.pdf');
+    ok('R r9 (a): on lines set word by word on a slope, Find of 1980 removes every one, the words at the start of each line stay, the page is not a picture',
+      r.n===4&&r.marks.length===4&&!r.pic&&!/\d/.test(r.J)&&v102rCount(r.J,'The applicant named below was born in Haifa')===4,r);
+    const q=await v102rOpen('r9r-scan1.pdf'),m=await v102rMark(q,'1980');await q.close();
+    const got=[...m.marks].sort((a,b)=>a.base-b.base),want=[...v102rI.skew].sort((a,b)=>a.base-b.base);
+    ok('R r9 (a, scan): as invisible text over a picture of the lines, each mark lies on 1980, along its line and on its baseline',
+      m.n===4&&got.length===4&&got.every((o,i)=>Math.abs(o.x-want[i].x0)<=1&&Math.abs(o.x+o.w-want[i].x1)<=1&&Math.abs(o.base-want[i].base)<=1),[got,want]);
+  }
+  /* (b) walker.2 and the drifting right-to-left run */
+  {
+    const r=await v102rRun('r9r-mix42.pdf',v102rI.shalom,'out-mix.pdf');
+    ok('R r9 (b, mix): Find of a Hebrew name 0.4 em off its line’s first baseline removes it from the saved file, the words beside it stay, the page is not a picture',
+      r.n===1&&!r.pic&&v102rGone(r.J,v102rI.shalom)&&r.J.includes('withand'),r);
+    const t=await v102rRun('r9r-rtl8.pdf',v102rI.far,'out-rtl.pdf');
+    ok('R r9 (b, rtl): Find of a word at the far end of a right-to-left line that drifts 0.8 em removes it from the saved file, the page is not a picture',
+      t.n===1&&!t.pic&&v102rGone(t.J,v102rI.far),t);
+  }
+  /* (c) walker.n3 */
+  {
+    const r=await v102rRun('r9r-super.pdf','Ruth','out-super.pdf');
+    ok('R r9 (c): with a raised number set back by a TJ number after it, Find of Ruth removes Ruth alone, the page is not a picture',
+      r.n===1&&r.marks.length===1&&!r.pic&&v102rGone(r.J,'Ruth')&&r.J.includes('ReportofCohen,'),r);
+  }
+  /* (d) marks.4: after Apply, Find compares its estimate with each mark's kept estimate */
+  {
+    const q=await v102rOpen('r8r-li-carlito.pdf');
+    await v102rMark(q,'Wei');await v102rApply(q);/* a later Apply only when something was marked: the dialog opens for nothing else */
+    const li=await v102rMark(q,'Li');
+    if(li.marks.length) await v102rApply(q);
+    const s=await v102rSave(q,'out-li.pdf'),again=await v102rFind(q,'Li');await q.close();
+    ok('R r9 (d): after redacting Wei, Find of the word beside it, Li, still finds it; marked, applied and downloaded it is gone, NAME stays, and Find then says No results',
+      li.n===1&&li.marks.length===1&&!s.pic&&v102rGone(s.J,'Li')&&s.J.includes('NAME:,admitted')&&again.n===0&&again.count==='No results',[li,s,again]);
+    const h=await v102rOpen('r9r-hollis.pdf');
+    await v102rMark(h,'William');await v102rApply(h);
+    const m=await v102rMark(h,'Hollis');
+    if(m.marks.length) await v102rApply(h);
+    const t=await v102rSave(h,'out-hollis.pdf');await h.close();
+    ok('R r9 (d): after redacting a first name, Find of the surname still finds it, and it goes while the words around the name stay',
+      m.n===1&&m.marks.length===1&&!t.pic&&v102rGone(t.J,'Hollis')&&v102rGone(t.J,'William')&&t.J.includes('Dr.(NHS'),[m,t]);
+  }
+  /* (e) marks.5: stacked lines */
+  {
+    const q=await v102rOpen('r9r-stack.pdf'),a=await v102rMark(q,'Oliver Finch');await v102rApply(q);
+    const m=await v102rMark(q,'Margaret Quill');
+    if(m.marks.length) await v102rApply(q);
+    const s=await v102rSave(q,'out-stack.pdf');await q.close();
+    ok('R r9 (e): after redacting the name on each first line (leadings 12 to 14 pt), Find of the name below finds all four, and all go; the rest of both lines stays',
+      a.n===4&&m.n===4&&m.marks.length===4&&!s.pic&&s.J===v102rJ('lives at 4 Elm Road is his sister').repeat(4),[a,m,s]);
+  }
+  /* (f) cost.6 and (g) cost.n7: placing held at the private copy's first operator list */
+  const v102rHold=async q=>{
+    await q.evaluate(async()=>{const f=__f,m=await f.TextModel.get(f.App.pages[0]),P=Object.getPrototypeOf(m.page),g0=P.getOperatorList;
+      window.__v102r={release:null,restore:()=>{P.getOperatorList=g0;}};
+      P.getOperatorList=function(...a){const got=g0.apply(this,a);return window.__v102r.release?got:new Promise(res=>{window.__v102r.release=()=>res(got);});};
+      document.querySelectorAll('.toast').forEach(t=>t.remove());window.__v102r.mk=f.Redact.markHits();});
+    await q.waitForFunction(()=>!!window.__v102r.release,null,{timeout:30000});
+  };
+  const v102rRelease=q=>q.evaluate(async()=>{window.__v102r.release();await window.__v102r.mk;window.__v102r.restore();});
+  const v102rState=q=>q.evaluate(()=>({marking:__f.Redact.marking,dlg:!!document.querySelector('.dlg'),marks:__f.App.pages.reduce((n,p)=>n+p.objs.filter(o=>o.type==='redact').length,0),
+    toasts:[...document.querySelectorAll('.toast')].map(t=>t.textContent)}));
+  {
+    const q=await v102rOpen('r8r-many.pdf',6);
+    await v102rFind(q,'482-91-5533');await v102rHold(q);
+    const dl=q.waitForEvent('download',{timeout:2500}).then(()=>true,()=>false);
+    await q.click('#top [data-act="save"]');
+    const got=await dl,s=await v102rState(q);
+    await SHOT(q,'v191-r9r-wait-toast.png');
+    if(process.env.SHOTS){await q.setViewportSize({width:2560,height:900});await q.waitForTimeout(200);await SHOT(q,'v191-r9r-wait-toast-wide.png');await q.setViewportSize({width:1400,height:900});}
+    if(s.dlg) await q.keyboard.press('Escape');
+    await v102rRelease(q);const e=await v102rState(q);await q.close();
+    ok('R r9 (f): a Download clicked while the marks are placed saves nothing and asks nothing, a toast says to wait, and every mark is then made',
+      s.marking&&!got&&!s.dlg&&s.toasts.some(t=>t==='Wait for the marks to be placed, then try again.')&&e.marks===6,[got,s,e]);
+    const q2=await v102rOpen('r8r-many.pdf',6);
+    await q2.evaluate(()=>{const f=__f,p=f.App.pages[0];f.History.push('Mark for redaction');p.objs.push({id:'v102rhand',type:'redact',x:400,y:600,w:50,h:30,rot:0});f.objsChanged(p);});
+    await v102rFind(q2,'482-91-5533');await v102rHold(q2);
+    await q2.evaluate(()=>{__f.Redact.apply();});await q2.waitForTimeout(800);
+    const a=await v102rState(q2);
+    if(a.dlg) await q2.keyboard.press('Escape');
+    await v102rRelease(q2);const z=await v102rState(q2);await q2.close();
+    ok('R r9 (f): Apply redactions while the marks are placed, with a mark drawn earlier, opens nothing and applies nothing; every mark is then made',
+      a.marking&&!a.dlg&&a.marks===1&&a.toasts.some(t=>t==='Wait for the marks to be placed, then try again.')&&z.marks===7,[a,z]);
+  }
+  /* (g) a drag of a text box while the marks are placed: they wait for it; undone with Esc they are made, dropped they are not */
+  for(const how of ['Escape','drop']){
+    const q=await v102rOpen('r8r-report.pdf');
+    await q.evaluate(()=>{const f=__f,p=f.App.pages[0],t={id:'v102rbox',type:'text',text:'Drag me',font:'sans',size:14,color:'#000000',align:'left',lh:1.2,pad:2,rot:0,auto:true,x:100,y:300,w:100,h:20},L=f.layoutText(t);
+      t.w=L.W;t.h=L.H;f.History.push('Add text');p.objs.push(t);f.objsChanged(p);f.setTool('select');});
+    await v102rFind(q,'others');await v102rHold(q);
+    const at=await q.evaluate(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id==='v102rbox'),r=f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=f.App.z;return {x:r.left+(o.x+o.w/2)*z,y:r.top+(o.y+o.h/2)*z};});
+    const box=()=>q.evaluate(()=>__f.App.pages[0].objs.find(x=>x.id==='v102rbox').x);
+    await q.mouse.move(at.x,at.y);await q.mouse.down();await q.mouse.move(at.x+60,at.y+30,{steps:5});
+    const moved=await box();
+    await q.evaluate(()=>window.__v102r.release());await q.waitForTimeout(900);
+    const during=await v102rState(q);
+    if(how==='Escape') await q.keyboard.press('Escape');
+    await q.mouse.up();
+    await q.evaluate(async()=>{await window.__v102r.mk;window.__v102r.restore();});
+    const end=await v102rState(q),x=await box(),status=await q.evaluate(()=>document.querySelector('#status').textContent);
+    await q.close();
+    if(how==='Escape') ok('R r9 (g): a drag of a text box while the marks are placed: they wait for it, Esc takes the box back, and then they are made',
+      moved>130&&during.marks===0&&during.marking&&Math.abs(x-100)<0.01&&end.marks===1&&!end.marking,[moved,during,end,x,status]);
+    else ok('R r9 (g): a drag dropped while the marks wait for it changes the document: no marks, and the message to mark again',
+      moved>130&&during.marks===0&&during.marking&&x>130&&end.marks===0&&!end.marking&&status==='The document changed. Mark the results again.',[moved,during,end,x,status]);
+  }
+  /* (h) tests.9: pages and files the private copy must get right (guards: the re-review's mutations fail them) */
+  for(const [file,what] of [['r9r-crop.pdf','a CropBox away from the origin and /Rotate 90'],['r9r-media.pdf','a MediaBox that starts at -100 -50']]){
+    const r=await v102rRun(file,'482-91-5533','out-'+file);
+    ok('R r9 (h): on a page with '+what+', Find of a number removes every digit of it, the word after it stays, the page is not a picture',
+      r.n===1&&r.marks.length===1&&!r.pic&&!/\d/.test(r.J)&&r.J.includes('(applicant)'),r);
+  }
+  {
+    const r=await v102rRun('r9r-three.pdf','Quill','out-three.pdf',3);
+    ok('R r9 (h): a word found only on page 3 goes, its mark no wider than the word, and the words beside it and the other pages stay',
+      r.n===1&&r.marks.length===1&&r.marks[0].w<60&&!r.pic&&v102rGone(r.J,'Quill')&&r.J.includes('Margaretconfirms')&&r.J.includes('garden')&&r.J.includes('tenant'),r);
+    const q=await v102rOpen('r9r-three.pdf',3),b64=fs.readFileSync(path.join(v102rD,'r9r-second.pdf')).toString('base64');
+    await q.evaluate(async b64=>{const bin=atob(b64),u=new Uint8Array(bin.length);for(let i=0;i<u.length;i++) u[i]=bin.charCodeAt(i);await __f.Pages.insertFiles([new File([u],'second.pdf',{type:'application/pdf'})],__f.App.pages.length);},b64);
+    await q.waitForFunction(()=>__f.App.pages.length===4,null,{timeout:30000});
+    const m=await v102rMark(q,'Quill');await v102rApply(q);const s=await v102rSave(q,'out-two.pdf');await q.close();
+    ok('R r9 (h): with a second PDF inserted and a hit in each, both marks are no wider than the word and both go, the words beside them stay',
+      m.n===2&&m.marks.length===2&&m.marks.every(o=>o.w<60)&&!s.pic&&v102rGone(s.J,'Quill')&&s.J.includes('Margaretconfirms')&&s.J.includes('sayswas'),[m,s]);
+    const plain=await v102rOpen('r8r-num-carlito.pdf'),a=await v102rMark(plain,'482-91-5533');await plain.close();
+    const p=await v102rRun('r9r-pw.pdf','482-91-5533','out-pw.pdf',1,'fixture 9'),A=a.marks[0],B=p.marks[0];
+    ok('R r9 (h): in a password-protected file the mark is the same as in the plain one, and the number goes',
+      a.marks.length===1&&p.marks.length===1&&['x','y','w','h'].every(k=>Math.abs(A[k]-B[k])<=0.6)&&!/\d/.test(p.J)&&p.J.includes('(applicant)'),[a,p]);
+  }
+  fs.rmSync(v102rD,{recursive:true,force:true,maxRetries:5,retryDelay:200});
+  }
+  /* ----- v1.9.1 fix round 10, group R: redaction (the writer's line margin, pointed letters and drifting right-to-left lines, Find after Apply for touching text and area boxes, recognized lines split at a removed word, the Find bar locked while the marks are placed, the tour's Redact step) ----- */
+  {
+  const v103rD=fs.mkdtempSync(path.join(os.tmpdir(),'v191-r10r-fx-')),v103rChk=path.join(__dirname,'mk_r3r.py'),v103rPL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
+  PYX([path.join(__dirname,'mk_r10r.py'),'make',v103rD],{stdio:['ignore','pipe','pipe']});
+  const v103rI=JSON.parse(fs.readFileSync(path.join(v103rD,'r10r.json'),'utf8'));
+  const v103rText=f=>JSON.parse(PYX([v103rChk,'check',f,'{}'],{stdio:['ignore','pipe','pipe']}).toString()).text.join('');
+  const v103rJ=t=>t.normalize('NFKC').replace(/[\sـ]/g,'');
+  const v103rCount=(J,w)=>J.split(v103rJ(w)).length-1;
+  /* a right-to-left line's words joined, as pdfium may read them: in logical order or as drawn */
+  const v103rLine=(J,ws)=>J.includes(v103rJ(ws.join('')))||J.includes(v103rJ([...ws].reverse().map(w=>[...w].reverse().join('')).join('')));
+  const v103rOpen=async(file,pages=1)=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:v103rPL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    if(file){
+      const [c]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+      await c.setFiles(path.join(v103rD,file));
+      await q.waitForFunction(n=>__f.App.pages.length===n,pages,{timeout:30000});
+    }
+    return q;
+  };
+  const v103rFind=(q,t)=>q.evaluate(async t=>{const F=__f.Find;F.open();F.inp.value=t;await F.run();for(let k=0;k<200&&(F.busy||F.stale);k++) await new Promise(r=>setTimeout(r,50));
+    return {n:F.hits.length,count:F.count.textContent};},t);
+  const v103rMarks=q=>q.evaluate(()=>__f.App.pages.reduce((n,p)=>n+p.objs.filter(o=>o.type==='redact').length,0));
+  const v103rMark=async(q,t)=>{const f=await v103rFind(q,t);await q.evaluate(async()=>{await __f.Redact.markHits();__f.Find.close();});return {...f,marks:await v103rMarks(q)};};
+  const v103rApply=async q=>{
+    await q.evaluate(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());__f.Redact.apply();});await q.waitForSelector('.dlg footer .btn.danger');
+    await q.click('.dlg footer .btn.danger');await q.waitForFunction(()=>!__f.App.pages.some(p=>p.objs.some(o=>o.type==='redact')),null,{timeout:60000});
+    await q.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/^Redacted/.test(t.textContent)),null,{timeout:60000});
+  };
+  const v103rSave=async(q,out)=>{
+    const [d]=await Promise.all([q.waitForEvent('download',{timeout:90000}),q.click('#top [data-act="save"]')]);const f=path.join(v103rD,out);await d.saveAs(f);await q.waitForTimeout(500);
+    return {pic:await q.evaluate(()=>[...document.querySelectorAll('.toast')].some(t=>/saved as a picture/.test(t.textContent))),J:v103rJ(v103rText(f))};
+  };
+  /* a fresh copy: Find, mark, Apply; Find again; Download; then what pdfium reads */
+  const v103rRun=async(file,word,out)=>{
+    const q=await v103rOpen(file),m=await v103rMark(q,word);
+    await v103rApply(q);const after=await v103rFind(q,word),s=await v103rSave(q,out);await q.close();
+    return {...m,after,...s};
+  };
+  /* (a) matcher.1: words set one by one, sloping down, on a 0.1 pt grid */
+  {
+    const r=await v103rRun('r10r-slope.pdf','city','out-slope.pdf');
+    ok('R r10 (a): on sloping lines written on a 0.1 pt grid, Find of city removes every one, the words beside it stay, the page is not a picture, and Find then says No results',
+      r.n===4&&r.marks===4&&!r.pic&&!r.J.includes('city')&&v103rCount(r.J,'movedtothewith')===4&&r.after.n===0&&r.after.count==='No results',r);
+  }
+  /* (b) matcher.2: a pointed letter from the next line glued into a flat line's run */
+  {
+    const w=v103rI.ptd[0][5],r=await v103rRun('r10r-ptd.pdf',w,'out-ptd.pdf');
+    ok('R r10 (b): with a pointed letter drawn first on the line below, Find of a word removes it alone: the rest of its line and the whole next line stay',
+      r.n===1&&r.marks===1&&!r.pic&&v103rLine(r.J,v103rI.ptd[0].filter((_,i)=>i!==5))&&v103rLine(r.J,v103rI.ptd[1]),r);
+  }
+  /* (c) matcher.3: stacked sloping right-to-left lines */
+  {
+    const r=await v103rRun('r10r-heb.pdf','בית','out-heb.pdf');
+    ok('R r10 (c): a word of a sloping right-to-left line at 12 pt leading takes its own line only: every word of the lines above and below stays',
+      r.n===1&&!r.pic&&!r.J.includes('בית')&&!r.J.includes('תיב')&&v103rLine(r.J,v103rI.heb[1])&&v103rLine(r.J,v103rI.heb[3]),r);
+  }
+  /* (d) find.4: text that only touches what was redacted is still found */
+  {
+    const q=await v103rOpen('r10r-ref.pdf'),a=[],found=[];
+    for(const num of v103rI.nums) a.push((await v103rMark(q,num)).n);
+    await v103rApply(q);
+    for(const rest of v103rI.rests) found.push((await v103rMark(q,rest)).n);
+    if(await v103rMarks(q)) await v103rApply(q);
+    const s=await v103rSave(q,'out-ref.pdf');await q.close();
+    ok('R r10 (d): after redacting numbers, Find of the rest of a longer one against each finds it, and it goes; the words around stay',
+      a.every(n=>n===1)&&found.every(n=>n===1)&&!s.pic&&!s.J.includes('GBR')&&v103rCount(s.J,'Refend')===24,[a,found,s]);
+    const h=await v103rOpen('r10r-part.pdf'),o=await v103rMark(h,'or');await v103rApply(h);
+    const p=[];
+    for(const [,head] of v103rI.parts) p.push((await v103rMark(h,head)).n);
+    if(await v103rMarks(h)) await v103rApply(h);
+    const t=await v103rSave(h,'out-part.pdf');await h.close();
+    ok('R r10 (d): after redacting or, Find of the part of each word that ends where it began finds it, and it goes',
+      o.n===24&&p.every(n=>n===1)&&!t.pic&&v103rI.parts.every(([,,tail],i)=>t.J.includes(`Item${i+1}:${tail}noted`)),[o,p,t]);
+  }
+  /* (e) find.5: a box drawn as an area over one line, at 12 pt leading */
+  {
+    const q=await v103rOpen('r10r-stack.pdf'),[x,y,w]=v103rI.finch;
+    await q.evaluate(([x,y,w])=>{const f=__f,p=f.App.pages[0],base=792-y;f.History.push('Mark for redaction');p.objs.push({id:'v103rarea',type:'redact',x:x-1,y:base-9,w:w+2,h:12,rot:0});f.objsChanged(p);},[x,y,w]);
+    await v103rApply(q);
+    const m=await v103rMark(q,'Margaret Quill');
+    if(m.marks) await v103rApply(q);
+    const s=await v103rSave(q,'out-stack.pdf');await q.close();
+    ok('R r10 (e): after a box drawn over a name, Find of the name on the line below finds it, and it goes',
+      m.n===1&&m.marks===1&&!s.pic&&s.J==='livesat4ElmRoadishissister',[m,s]);
+  }
+  /* (f) find.6: recognized lines are split where a word went */
+  {
+    const q=await v103rOpen('r10r-blank.pdf');
+    await q.evaluate(()=>{
+      const line=(y,ws)=>{let x=72;return {a:0,s:11,w:ws.map(t=>{const len=t.length*5.5,w=[t,x,y,len,90];x+=len+3;return w;})};};
+      __f.App.pages[0].ocr={id:'v103rocr',lines:[line(200,['Dr.','William','Hollis','(NHS','943)']),line(230,['Wei','pays','1,250.00','today'])]};__f.OcrView.sync();
+    });
+    const a=await v103rMark(q,'Hollis'),b1=await v103rMark(q,'Wei'),c=await v103rMark(q,'today');await v103rApply(q);
+    const lines=await q.evaluate(()=>__f.App.pages[0].ocr.lines.map(l=>l.w.map(w=>w[0]).join(' ')));
+    const m=await v103rMark(q,'William'),p=await v103rFind(q,'pays');
+    if(m.marks) await v103rApply(q);
+    const s=await v103rSave(q,'out-ocr.pdf');await q.close();
+    ok('R r10 (f): after a surname is redacted from a recognized line, Find of the first name before it finds it, and it goes; the other words stay',
+      a.n===1&&b1.n===1&&c.n===1&&m.n===1&&m.marks===1&&p.n===1&&!s.pic&&s.J.includes('Dr.(NHS943)')&&s.J.includes('pays1,250.00')&&!/William|Hollis|Wei|today/.test(s.J),[a,b1,c,lines,m,p,s]);
+  }
+  /* the doubtful-words card holds word positions: open across Apply, its Keep mustn't write the removed word over another */
+  {
+    const q=await v103rOpen('r10r-blank.pdf');
+    await q.evaluate(()=>{
+      const line=(y,ws)=>{let x=72;return {a:0,s:11,w:ws.map(([t,c])=>{const len=t.length*5.5,w=[t,x,y,len,c];x+=len+3;return w;})};};
+      __f.App.pages[0].ocr={id:'v103rcard',lines:[line(200,[['Alpha',90],['Xray',90],['Bravo',90],['Charlie',90]]),line(230,[['Dr.',90],['Hollis',20],['(NHS',90]])]};__f.OcrView.sync();
+    });
+    const a=await v103rMark(q,'Xray'),c=await v103rMark(q,'Hollis');
+    const shown=await q.evaluate(()=>{__f.setGroup('ocr');__f.OcrCheck.start();return __f.OcrCheck.inp?.value;});
+    await v103rApply(q);
+    const open=await q.evaluate(()=>{const on=__f.OcrCheck.on;if(on) __f.OcrCheck.keep();return on;});
+    const s=await v103rSave(q,'out-card.pdf');await q.close();
+    ok('R r10 (f): Apply closes the doubtful-words card when it removes recognized words, and the removed word isn\u2019t written back',
+      a.n===1&&c.n===1&&shown==='Hollis'&&!open&&!/Hollis|Xray/.test(s.J)&&s.J.includes('BravoCharlie')&&s.J.includes('Dr.(NHS'),[a,c,shown,open,s.J]);
+  }
+  /* (g) guards.7: the Find bar is locked while the marks are placed (held at the private copy's first operator list) */
+  const v103rHold=async q=>{
+    await q.evaluate(async()=>{const f=__f,m=await f.TextModel.get(f.App.pages[0]),P=Object.getPrototypeOf(m.page),g0=P.getOperatorList;
+      window.__v103r={release:null,restore:()=>{P.getOperatorList=g0;}};
+      P.getOperatorList=function(...a){const got=g0.apply(this,a);return window.__v103r.release?got:new Promise(res=>{window.__v103r.release=()=>res(got);});};
+      document.querySelectorAll('.toast').forEach(t=>t.remove());window.__v103r.mk=f.Redact.markHits();});
+    await q.waitForFunction(()=>!!window.__v103r.release,null,{timeout:30000});
+  };
+  const v103rRelease=q=>q.evaluate(async()=>{window.__v103r.release();await window.__v103r.mk;window.__v103r.restore();});
+  const v103rState=q=>q.evaluate(()=>({marking:__f.Redact.marking,open:!!__f.Find.el&&!__f.Find.el.hidden,q:__f.Find.inp.value,marks:__f.App.pages.reduce((n,p)=>n+p.objs.filter(o=>o.type==='redact').length,0),
+    cs:__f.Find.opt.case,status:document.querySelector('#status').textContent,wait:[...document.querySelectorAll('.toast')].filter(t=>t.textContent==='Wait for the marks to be placed, then try again.').length}));
+  const v103rNoToasts=q=>q.evaluate(()=>document.querySelectorAll('.toast').forEach(t=>t.remove()));
+  {
+    const q=await v103rOpen('r8r-many.pdf',6),n='482-91-5533';
+    await q.evaluate(()=>{__f.setGroup('redact');});
+    await v103rFind(q,n);await v103rHold(q);
+    /* typing */
+    await q.focus('.findbar input');await q.keyboard.press('Control+a');await q.keyboard.type('zz');
+    const typed=await v103rState(q);
+    await SHOT(q,'v191-r10r-locked-find.png');
+    if(process.env.SHOTS){await q.setViewportSize({width:2560,height:900});await q.waitForTimeout(200);await SHOT(q,'v191-r10r-locked-find-wide.png');await q.setViewportSize({width:1400,height:900});}
+    /* where the field's own clear button sits when it is editable (Firefox has none): just inside the right edge */
+    if(BN!=='firefox'){
+      await v103rNoToasts(q);const bx=await q.locator('.findbar input').boundingBox();await q.mouse.click(bx.x+bx.width-20,bx.y+bx.height/2);await q.waitForTimeout(100);const clr=await v103rState(q);
+      ok('R r10 (g): a press where the Find field\u2019s clear button was leaves the query while the marks are placed (a read-only field shows none), and says to wait',clr.marking&&clr.open&&clr.q===n&&clr.wait===1,clr);
+    }
+    /* Esc and the close button */
+    await v103rNoToasts(q);await q.focus('.findbar input');await q.keyboard.press('Escape');const esc=await v103rState(q);
+    await v103rNoToasts(q);await q.evaluate(()=>document.querySelector('.findbar [aria-label="Close (Esc)"]').click());const x=await v103rState(q);
+    /* an option */
+    await v103rNoToasts(q);await q.evaluate(()=>document.querySelector('.findbar [aria-label="Match case"]').click());const opt=await v103rState(q);
+    /* a second click on Mark (the button, shown while the bar has hits) */
+    await v103rNoToasts(q);await q.evaluate(()=>{const b=document.querySelector('.findbar .btn.danger');b.hidden=false;b.click();});const again=await v103rState(q);
+    /* Ctrl+F with text selected on the page leaves the query alone */
+    await v103rNoToasts(q);
+    await q.evaluate(()=>{const s=[...document.querySelectorAll('.textLayer span')].find(s=>s.textContent.includes('SOCIAL')),r=document.createRange();r.selectNodeContents(s);getSelection().removeAllRanges();getSelection().addRange(r);});
+    await q.keyboard.press('Control+f');const sel=await v103rState(q);
+    await v103rRelease(q);const end=await v103rState(q);await q.close();
+    const held=s=>s.marking&&s.open&&s.q===n&&s.marks===0;
+    ok('R r10 (g): while the marks are placed, typing in the Find field changes nothing and says to wait once',held(typed)&&typed.wait===1,typed);
+    ok('R r10 (g): Esc and the close button leave the Find bar open and say to wait',held(esc)&&esc.wait===1&&held(x)&&x.wait===1,[esc,x]);
+    ok('R r10 (g): an option toggle is refused and says to wait',held(opt)&&!opt.cs&&opt.wait===1,opt);
+    ok('R r10 (g): a second click on Mark says to wait',held(again)&&again.wait===1,again);
+    ok('R r10 (g): Find opened with text selected on the page keeps the query, and every mark is then made',held(sel)&&end.marks===6&&!end.marking,[sel,end]);
+    const q2=await v103rOpen('r8r-many.pdf',6);
+    await v103rFind(q2,n);await v103rHold(q2);
+    await q2.evaluate(()=>{__f.Find.inp.value='another';});
+    await v103rRelease(q2);const z=await v103rState(q2);
+    await SHOT(q2,'v191-r10r-search-changed.png');
+    if(process.env.SHOTS){await q2.setViewportSize({width:2560,height:900});await q2.waitForTimeout(100);await SHOT(q2,'v191-r10r-search-changed-wide.png');}
+    await q2.close();
+    ok('R r10 (g): a search changed while the marks are placed makes no marks, and the status line says to mark the results again',
+      z.marks===0&&!z.marking&&z.status==='The search changed. Mark the results again.',z);
+  }
+  /* (h) docs-user.1: the tour's Redact step, followed as written */
+  {
+    const q=await v103rOpen();
+    await q.evaluate(()=>{__f.Tour.fresh();});
+    await q.waitForFunction(()=>__f.App.docName==='Folio tour.pdf'&&__f.App.pages.length===11&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,null,{timeout:30000});
+    const step=await q.evaluate(async()=>{const s=[...__f.App.sources.values()][0].pdf;let t='';for(let i=1;i<=s.numPages;i++) t+=(await (await s.getPage(i)).getTextContent()).items.map(it=>it.str).join(' ')+' ';return t.replace(/\s+/g,' ');});
+    await q.evaluate(()=>{__f.setGroup('redact');});
+    await q.keyboard.press('Control+f');await q.keyboard.type('(555) 014-2297');
+    await q.waitForFunction(()=>__f.Find.count.textContent&&!__f.Find.busy&&!__f.Find.stale,null,{timeout:30000});
+    const found=await q.evaluate(()=>({count:__f.Find.count.textContent,btn:document.querySelector('.findbar .btn.danger').textContent}));
+    await SHOT(q,'v191-r10r-tour-redact.png');
+    if(process.env.SHOTS){await q.setViewportSize({width:2560,height:900});await q.waitForTimeout(600);await SHOT(q,'v191-r10r-tour-redact-wide.png');await q.setViewportSize({width:1400,height:900});await q.waitForTimeout(400);}
+    await q.click('.findbar .btn.danger');await q.waitForFunction(()=>__f.App.pages.some(p=>p.objs.some(o=>o.type==='redact'))&&!__f.Redact.marking,null,{timeout:30000});
+    const marks=await v103rMarks(q);await v103rApply(q);const s=await v103rSave(q,'out-tour.pdf');await q.close();
+    ok('R r10 (h): the tour says to type the whole Phone number, which finds one hit; marked, applied and downloaded it is gone and the Office number stays',
+      step.includes('type the whole number beside Phone')&&found.count==='1 of 1'&&found.btn==='Mark it for redaction'&&marks===1&&!s.J.includes('(555)014-2297')&&s.J.includes('(555)018-6630'),[found,marks,s.J.slice(0,200)]);
+  }
+  fs.rmSync(v103rD,{recursive:true,force:true,maxRetries:5,retryDelay:200});
+  }
+  /* ----- v1.9.1 fix round 11, group R: redaction (two runs on a sloping line, a Mark text drag on stepped words, Find after Apply for recognized and right-to-left words, the read-only Find field, drawings under a mark) ----- */
+  {
+  const v104rD=fs.mkdtempSync(path.join(os.tmpdir(),'v191-r11r-fx-')),v104rChk=path.join(__dirname,'mk_r3r.py'),v104rMk=path.join(__dirname,'mk_r11r.py'),v104rPL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
+  PYX([v104rMk,'make',v104rD],{stdio:['ignore','pipe','pipe']});
+  const v104rI=JSON.parse(fs.readFileSync(path.join(v104rD,'r11r.json'),'utf8'));
+  const v104rText=f=>JSON.parse(PYX([v104rChk,'check',f,'{}'],{stdio:['ignore','pipe','pipe']}).toString()).text.join('');
+  const v104rPage=(f,n)=>JSON.parse(PYX([v104rMk,'page',f,String(n)],{stdio:['ignore','pipe','pipe']}).toString());
+  const v104rJ=t=>t.normalize('NFKC').replace(/[\sـ]/g,'');
+  const v104rHas=(J,w)=>J.includes(v104rJ(w))||J.includes(v104rJ([...w].reverse().join('')));
+  const v104rOpen=async(file,pages=1)=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:v104rPL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    if(file){
+      const [c]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+      await c.setFiles(path.join(v104rD,file));
+      await q.waitForFunction(n=>__f.App.pages.length===n,pages,{timeout:30000});
+    }
+    return q;
+  };
+  const v104rFind=(q,t)=>q.evaluate(async t=>{const F=__f.Find;F.open();F.inp.value=t;await F.run();for(let k=0;k<200&&(F.busy||F.stale);k++) await new Promise(r=>setTimeout(r,50));
+    return {n:F.hits.length,count:F.count.textContent};},t);
+  const v104rMarks=q=>q.evaluate(()=>__f.App.pages.reduce((n,p)=>n+p.objs.filter(o=>o.type==='redact').length,0));
+  const v104rMark=async(q,t)=>{const f=await v104rFind(q,t);await q.evaluate(async()=>{await __f.Redact.markHits();__f.Find.close();});return {...f,marks:await v104rMarks(q)};};
+  const v104rApply=async q=>{
+    await q.evaluate(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());__f.Redact.apply();});await q.waitForSelector('.dlg footer .btn.danger');
+    const dlg=await q.evaluate(()=>document.querySelector('.dlg').textContent);
+    await q.click('.dlg footer .btn.danger');await q.waitForFunction(()=>!__f.App.pages.some(p=>p.objs.some(o=>o.type==='redact')),null,{timeout:60000});
+    await q.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/^Redacted/.test(t.textContent)),null,{timeout:60000});
+    return dlg;
+  };
+  const v104rSave=async(q,out)=>{
+    await q.evaluate(()=>document.querySelectorAll('.toast').forEach(t=>t.remove()));
+    const [d]=await Promise.all([q.waitForEvent('download',{timeout:90000}),q.click('#top [data-act="save"]')]);const f=path.join(v104rD,out);await d.saveAs(f);await q.waitForTimeout(500);
+    return {f,pic:await q.evaluate(()=>[...document.querySelectorAll('.toast')].some(t=>/saved as a picture/.test(t.textContent))),J:v104rJ(v104rText(f))};
+  };
+  /* client point of a point given in PDF coordinates of page pi (612 x 792) */
+  const v104rXY=(q,pi,x,y)=>q.evaluate(([pi,x,y])=>{const el=document.querySelectorAll('#pages .pw')[pi],r=el.getBoundingClientRect(),s=r.width/612;return [r.left+x*s,r.top+(792-y)*s];},[pi,x,y]);
+  const v104rDrag=async(q,a,b2)=>{await q.mouse.move(a[0],a[1]);await q.mouse.down();await q.mouse.move(b2[0],b2[1],{steps:10});await q.mouse.up();await q.waitForTimeout(200);};
+  /* (a) matcher.1: a found name that spans two runs on a sloping line (a wide gap; a font change) */
+  for(const [file,word,parts,joined,what] of [['r11r-gap.pdf','Miriam Anne Cohen',['Miriam','Anne','Cohen'],'takeninHaifafromonMondaymorning','a wide gap'],
+      ['r11r-font.pdf','John Smith of Haifa',['John','Smith','Haifa'],'whosignedwasMrandknownhere','a font change']]){
+    const q=await v104rOpen(file),m=await v104rMark(q,word);
+    const quads=await q.evaluate(()=>__f.App.pages[0].objs.filter(o=>o.type==='redact').map(o=>o.q.length));
+    await v104rApply(q);const after=[];
+    for(const p of parts) after.push((await v104rFind(q,p)).count);
+    const s=await v104rSave(q,'out-a-'+file);await q.close();
+    ok('R r11 (a): a name found across two runs of a sloping line ('+what+') goes whole, the words beside it join, the page is not a picture, and Find then says No results for each part',
+      m.n===1&&m.marks===1&&quads.join()==='2'&&!s.pic&&s.J.includes(joined)&&!parts.some(p=>s.J.includes(p))&&after.every(c=>c==='No results'),[m,quads,after,s.J]);
+  }
+  /* (b) docs-dev.5: a Mark text drag over words that step down from the line's start */
+  for(const [file,k] of [['r11r-step10.pdf','step10'],['r11r-step07.pdf','step07']]){
+    const I=v104rI[k],q=await v104rOpen(file),tan=Math.tan(I.deg*Math.PI/180);
+    await q.evaluate(()=>{__f.setGroup('redact');});await pickTool(q,'redtext');await q.waitForTimeout(400);
+    const y=x=>700-(x-45)*tan+3;
+    await v104rDrag(q,await v104rXY(q,0,I.start+0.6,y(I.start)),await v104rXY(q,0,I.end+1,y(I.end)));
+    const mk=await q.evaluate(()=>__f.App.pages[0].objs.filter(o=>o.type==='redact').map(o=>({txt:o.txt,q:o.q.length})));
+    await v104rApply(q);const s=await v104rSave(q,'out-b-'+file);await q.close();
+    ok('R r11 (b): a Mark text drag over a name far along a line sloping '+I.deg+' degrees takes the name, and the words beside it stay',
+      mk.length===1&&/Margaret Quill/.test(mk[0].txt)&&!s.pic&&!s.J.includes('Margaret')&&!s.J.includes('Quill')&&s.J.includes(v104rJ(I.head)+'inJune'),[mk,s.J]);
+  }
+  {
+    const I=v104rI.tall,q=await v104rOpen('r11r-tall.pdf');
+    await q.evaluate(()=>{__f.setGroup('redact');});await pickTool(q,'redtext');await q.waitForTimeout(400);
+    await v104rDrag(q,await v104rXY(q,0,I.x+0.6,703),await v104rXY(q,0,I.x+I.w-0.6,703));
+    const n=await v104rMarks(q);await v104rApply(q);const s=await v104rSave(q,'out-b-tall.pdf');await q.close();
+    ok('R r11 (b): a Mark text drag over one line of a font 1.5 em tall at 0.75 em leading takes that line and leaves the next ones whole',
+      n===1&&!s.pic&&!s.J.includes('Alpha')&&!s.J.includes('echo')&&s.J.includes(v104rJ(I.lines[1]))&&s.J.includes(v104rJ(I.lines[2])),[n,s.J]);
+  }
+  /* (c) find.2: an estimate of a recognized word that reaches over a box in the gap after it */
+  const v104rOcr=(q,ws)=>q.evaluate(ws=>{__f.App.pages[0].ocr={id:'v104rocr',lines:[{a:0,s:14,w:ws}]};__f.OcrView.sync();},ws);
+  const v104rBox=(q,x,y,w,h)=>q.evaluate(([x,y,w,h])=>{const f=__f,p=f.App.pages[0];f.History.push('Mark for redaction');p.objs.push({id:'v104rarea'+x,type:'redact',x,y,w,h,rot:0});f.objsChanged(p);},[x,y,w,h]);
+  {
+    const q=await v104rOpen('r11r-blank.pdf');
+    await v104rOcr(q,[['Signed',72,100,45,95],['Margaret',123,100,55,95],['Quill',184,100,32,95],['Date',360,100,28,95],['2024',394,100,30,95]]);
+    await v104rBox(q,235,88,105,16);await v104rApply(q);
+    const m=await v104rMark(q,'Quill');if(m.marks) await v104rApply(q);
+    const s=await v104rSave(q,'out-c-gap.pdf');await q.close();
+    ok('R r11 (c): after a box over the gap after a recognized name, Find of the name finds it, and it goes',
+      m.n===1&&m.marks===1&&!s.pic&&!s.J.includes('Quill')&&s.J.includes('SignedMargaretDate2024'),[m,s.J]);
+  }
+  {
+    const q=await v104rOpen('r11r-blank.pdf');
+    await v104rBox(q,170,88,70,16);await v104rApply(q);
+    await v104rOcr(q,[['Dr.',72,100,18,95],['William',94,100,45,95],['(NHS',260,100,30,95]]);
+    const m=await v104rMark(q,'William');if(m.marks) await v104rApply(q);
+    const s=await v104rSave(q,'out-c-late.pdf');await q.close();
+    ok('R r11 (c): words recognized after a box was applied: Find of the name before the box finds it, and it goes',
+      m.n===1&&m.marks===1&&!s.pic&&!s.J.includes('William')&&s.J.includes('Dr.(NHS'),[m,s.J]);
+  }
+  /* (d) find.3: a drifted right-to-left estimate beside an area box; the estimate's height at tight leading */
+  {
+    const I=v104rI.drift,q=await v104rOpen('r11r-drift.pdf');
+    const est=await v104rFind(q,I.N);
+    const nq=await q.evaluate(()=>__f.Find.hits[0]?.quads[0]);await q.evaluate(()=>__f.Find.close());
+    await v104rBox(q,I.bx-1,92-9,I.bw+2,12);await v104rApply(q);
+    const after=await v104rMark(q,I.N);if(after.marks) await v104rApply(q);
+    const s=await v104rSave(q,'out-d-rtl.pdf');await q.close();
+    ok('R r11 (d): a right-to-left word whose estimate lies over the word a box took is still found after Apply, and goes',
+      est.n===1&&nq&&nq[0]<I.bx+I.bw&&after.n===1&&after.marks===1&&!s.pic&&!v104rHas(s.J,I.N)&&!v104rHas(s.J,I.B)&&v104rHas(s.J,I.others[0])&&v104rHas(s.J,I.others[1]),[est,nq,I.bx,I.bw,after,s.J]);
+  }
+  {
+    const I=v104rI.stack,q=await v104rOpen('r11r-stack.pdf');
+    await v104rBox(q,I.x-1,I.base-9,I.w+2,14.5);await v104rApply(q);
+    const m=await v104rMark(q,'Quill');if(m.marks) await v104rApply(q);
+    const s=await v104rSave(q,'out-d-stack.pdf');await q.close();
+    ok('R r11 (d): after a box reaching a little into the next line, Find of the word below it still lists it, and it goes',
+      m.n===1&&m.marks===1&&!s.pic&&!s.J.includes('Quill')&&!s.J.includes('Finch')&&s.J.includes('Theholdersigns'),[m,s.J]);
+  }
+  /* (e), (f) guards.4 and guards.5: the Find field while the marks are placed (held at the private copy's first operator list) */
+  const v104rHold=async q=>{
+    await q.evaluate(async()=>{const f=__f,m=await f.TextModel.get(f.App.pages[0]),P=Object.getPrototypeOf(m.page),g0=P.getOperatorList;
+      window.__v104r={release:null,restore:()=>{P.getOperatorList=g0;}};
+      P.getOperatorList=function(...a){const got=g0.apply(this,a);return window.__v104r.release?got:new Promise(res=>{window.__v104r.release=()=>res(got);});};
+      document.querySelectorAll('.toast').forEach(t=>t.remove());window.__v104r.mk=f.Redact.markHits();});
+    await q.waitForFunction(()=>!!window.__v104r.release,null,{timeout:30000});
+  };
+  const v104rRelease=q=>q.evaluate(async()=>{window.__v104r.release();await window.__v104r.mk;window.__v104r.restore();});
+  const v104rState=q=>q.evaluate(()=>({marking:__f.Redact.marking,q:__f.Find.inp.value,ro:__f.Find.inp.readOnly,marks:__f.App.pages.reduce((n,p)=>n+p.objs.filter(o=>o.type==='redact').length,0),
+    status:document.querySelector('#status').textContent,wait:[...document.querySelectorAll('.toast')].filter(t=>t.textContent==='Wait for the marks to be placed, then try again.').length}));
+  const v104rNoToasts=q=>q.evaluate(()=>document.querySelectorAll('.toast').forEach(t=>t.remove()));
+  {
+    const n='482-91-5533',q=await v104rOpen('r8r-many.pdf',6);
+    await q.evaluate(()=>{__f.setGroup('redact');});await v104rFind(q,n);await v104rHold(q);
+    await q.focus('.findbar input');await q.keyboard.type('margaret quill');
+    const typed=await v104rState(q);
+    await SHOT(q,'v191-r11r-locked-find.png');
+    if(process.env.SHOTS){await q.setViewportSize({width:2560,height:900});await q.waitForTimeout(200);await SHOT(q,'v191-r11r-locked-find-wide.png');await q.setViewportSize({width:1400,height:900});await q.waitForTimeout(200);}
+    ok('R r11 (e): typing a name while the marks are placed gives one wait toast and leaves the query',typed.marking&&typed.ro&&typed.q===n&&typed.wait===1,typed);
+    /* every other way of editing the field: one toast each, the query as it was */
+    const tries={},one=async(name,act)=>{await v104rNoToasts(q);await q.evaluate(()=>{const i=__f.Find.inp;i.focus();i.setSelectionRange(0,i.value.length);});await act();await q.waitForTimeout(100);const s=await v104rState(q);tries[name]=[s.wait,s.q];};
+    await q.context().grantPermissions(['clipboard-read','clipboard-write']).catch(()=>{});
+    /* Playwright's Windows WebKit goes back a page on Backspace in a read-only field (round 15 wk.1); this runs after Folio's own handlers on the field */
+    if(BN==='webkit') await q.evaluate(()=>__f.Find.inp.addEventListener('keydown',e=>{if(e.key==='Backspace'&&e.target.readOnly) e.preventDefault();}));
+    for(const [name,key] of [['backspace','Backspace'],['delete','Delete'],['paste','Control+v'],['cut','Control+x'],['undo','Control+z'],['redo','Control+y']]) await one(name,()=>q.keyboard.press(key));
+    /* the press comes before the drop: after a drag Playwright's WebKit sends the next click without a pointerdown (round 15 wk.1) */
+    await one('press',async()=>{const bx=await q.locator('.findbar input').boundingBox();await q.mouse.click(bx.x+bx.width-20,bx.y+bx.height/2);});
+    await one('drop',async()=>{await q.evaluate(()=>{const d=document.createElement('div');d.id='v104rdrag';d.draggable=true;d.textContent='Margaret';d.style.cssText='position:fixed;left:20px;top:300px;z-index:5000;background:#fff';document.body.append(d);});await q.dragAndDrop('#v104rdrag','.findbar input');await q.evaluate(()=>document.querySelector('#v104rdrag').remove());});
+    /* the drag's press on its source takes the focus from the field: Enter must reach the field (round 15's re-review) */
+    await v104rNoToasts(q);await q.focus('.findbar input');const navAt=await q.evaluate(()=>document.activeElement===__f.Find.inp);await q.keyboard.press('Enter');const nav=await v104rState(q);
+    await v104rRelease(q);const end=await v104rState(q);await q.close();
+    ok('R r11 (e): Backspace, Delete, paste, cut, undo, redo, a drop and a press on the field each give one wait toast and leave the query; Enter does not',
+      Object.values(tries).every(([w,v])=>w===1&&v===n)&&navAt&&nav.wait===0&&nav.q===n&&end.marks===6&&!end.marking&&!end.ro,[tries,navAt,nav,end]);
+  }
+  if(BN==='chromium'){
+    const n='482-91-5533',q=await v104rOpen('r8r-many.pdf',6);
+    await q.evaluate(()=>{__f.setGroup('redact');});await v104rFind(q,n);await v104rHold(q);
+    await q.focus('.findbar input');await v104rNoToasts(q);
+    const c=await q.context().newCDPSession(q);
+    await c.send('Input.imeSetComposition',{text:'ka',selectionStart:2,selectionEnd:2});await c.send('Input.insertText',{text:'kana'});
+    const mid=await v104rState(q);
+    await v104rRelease(q);const end=await v104rState(q);await q.close();
+    ok('R r11 (f): a composition while the marks are placed changes nothing: every mark is made and no message says the search changed',
+      mid.marking&&mid.q===n&&end.marks===6&&!/search changed/i.test(end.status)&&!end.ro,[mid,end]);
+  }
+  /* (g) docs-user.1: the tour's signature is a picture, a Mark area box over it takes it out; the Apply dialog says drawings stay */
+  {
+    const q=await v104rOpen();
+    await q.evaluate(()=>{__f.Tour.fresh();});
+    await q.waitForFunction(()=>__f.App.docName==='Folio tour.pdf'&&__f.App.pages.length===11&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,null,{timeout:30000});
+    const at=await q.evaluate(async()=>{const s=[...__f.App.sources.values()][0].pdf;for(let i=1;i<=s.numPages;i++){const pg=await s.getPage(i),t=(await pg.getTextContent()).items.map(it=>it.str).join(' ');if(t.includes('Account holder')){const ol=await pg.getOperatorList();return {i:i-1,images:ol.fnArray.filter(f=>f===pdfjsLib.OPS.paintImageXObject).length};}}return null;});
+    const s0=await v104rSave(q,'out-g-tour.pdf'),r0=v104rPage(s0.f,at.i);
+    const box=r0.box||[189,400,303,423];
+    await q.evaluate(()=>{__f.setGroup('redact');});await pickTool(q,'redarea');
+    await q.evaluate(i=>{__f.goToPage(i);},at.i);await q.waitForTimeout(700);
+    await q.evaluate(([i,y])=>{const el=document.querySelectorAll('#pages .pw')[i],r=el.getBoundingClientRect(),d=document.querySelector('#desk'),s=r.width/612;d.scrollTop+=r.top+(792-y)*s-d.getBoundingClientRect().top-300;},[at.i,box[3]]);
+    await q.waitForTimeout(700);
+    await SHOT(q,'v191-r11r-tour-redact.png');
+    if(process.env.SHOTS){await q.setViewportSize({width:2560,height:900});await q.waitForTimeout(700);await SHOT(q,'v191-r11r-tour-redact-wide.png');await q.setViewportSize({width:1400,height:900});await q.waitForTimeout(700);}
+    await v104rDrag(q,await v104rXY(q,at.i,box[0]-4,box[3]+4),await v104rXY(q,at.i,box[2]+4,box[1]-4));
+    const n=await v104rMarks(q);
+    await q.evaluate(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());__f.Redact.apply();});await q.waitForSelector('.dlg footer .btn.danger');await q.waitForTimeout(300);
+    await SHOT(q,'v191-r11r-apply-dialog.png');
+    if(process.env.SHOTS){await q.setViewportSize({width:2560,height:900});await q.waitForTimeout(400);await SHOT(q,'v191-r11r-apply-dialog-wide.png');await q.setViewportSize({width:1400,height:900});await q.waitForTimeout(400);}
+    const dlg=await q.evaluate(()=>document.querySelector('.dlg').textContent);
+    await q.click('.dlg footer .btn.danger');await q.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/^Redacted/.test(t.textContent)),null,{timeout:60000});
+    const s=await v104rSave(q,'out-g-red.pdf'),r=v104rPage(s.f,at.i);await q.close();
+    ok('R r11 (g): the tour’s signature is a picture; a Mark area box over it, applied and downloaded, takes it out of the file and the page is not a picture',
+      at.images===1&&r0.images===1&&r0.drawn===1&&r0.curves===0&&n===1&&!s.pic&&r.images===0&&r.drawn===0&&s.J.includes('Accountholder'),[at,r0,n,s.pic,r]);
+    ok('R r11 (g): the Apply dialog says text and images under a mark are taken out, and the PDF’s own drawings are hidden but stay in the file',
+      dlg.includes('(text, images, comments, links and form fields)')&&dlg.includes('The PDF’s own drawings under a mark are hidden but stay in the file.'),dlg);
+  }
+  fs.rmSync(v104rD,{recursive:true,force:true,maxRetries:5,retryDelay:200});
+  }
+  /* ----- v1.9.1 fix round 12, group R: redaction (a found word on a sloping, tightly set page keeps the line above; Find after a Mark text drag for right-to-left words; the tour's and the panel's words) ----- */
+  {
+  const v105rD=fs.mkdtempSync(path.join(os.tmpdir(),'v191-r12r-fx-')),v105rChk=path.join(__dirname,'mk_r3r.py'),v105rMk=path.join(__dirname,'mk_r12r.py'),v105rPL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
+  PYX([v105rMk,'make',v105rD],{stdio:['ignore','pipe','pipe']});
+  const v105rI=JSON.parse(fs.readFileSync(path.join(v105rD,'r12r.json'),'utf8'));
+  const v105rJ=t=>t.normalize('NFKC').replace(/[\sـ]/g,'');
+  const v105rHas=(J,w)=>J.includes(v105rJ(w))||J.includes(v105rJ([...w].reverse().join('')));
+  const v105rOpen=async file=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:v105rPL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    if(file){
+      const [c]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+      await c.setFiles(path.join(v105rD,file));
+      await q.waitForFunction(()=>__f.App.pages.length===1,null,{timeout:30000});
+    }
+    return q;
+  };
+  const v105rFind=(q,t)=>q.evaluate(async t=>{const F=__f.Find;F.open();F.inp.value=t;await F.run();for(let k=0;k<200&&(F.busy||F.stale);k++) await new Promise(r=>setTimeout(r,50));
+    return {n:F.hits.length,count:F.count.textContent};},t);
+  const v105rApply=async q=>{
+    await q.evaluate(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());__f.Redact.apply();});await q.waitForSelector('.dlg footer .btn.danger');
+    await q.click('.dlg footer .btn.danger');await q.waitForFunction(()=>!__f.App.pages.some(p=>p.objs.some(o=>o.type==='redact')),null,{timeout:60000});
+    await q.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/^Redacted/.test(t.textContent)),null,{timeout:60000});
+  };
+  const v105rSave=async(q,out)=>{
+    await q.evaluate(()=>document.querySelectorAll('.toast').forEach(t=>t.remove()));
+    const [d]=await Promise.all([q.waitForEvent('download',{timeout:90000}),q.click('#top [data-act="save"]')]);const f=path.join(v105rD,out);await d.saveAs(f);await q.waitForTimeout(500);
+    return {f,pic:await q.evaluate(()=>[...document.querySelectorAll('.toast')].some(t=>/saved as a picture/.test(t.textContent))),
+      J:v105rJ(JSON.parse(PYX([v105rChk,'check',f,'{}'],{stdio:['ignore','pipe','pipe']}).toString()).text.join(''))};
+  };
+  /* (a) matcher.n1: Find marks on a sloping page at 0.97 em leading take their words and nothing of the line above */
+  {
+    const L=v105rI.slope.lines,want=L.map(l=>l.filter(w=>w!=='the').join('')).join(''),the=L.flat().filter(w=>w==='the').length;
+    const q=await v105rOpen('r12r-slope.pdf'),m=await v105rFind(q,'the');
+    await q.evaluate(async()=>{await __f.Redact.markHits();__f.Find.close();});await v105rApply(q);
+    const s=await v105rSave(q,'out-a.pdf');await q.close();
+    let k=0;while(k<want.length&&s.J[k]===want[k]) k++;
+    ok('R r12 (a): every found word on a sloping page at 0.97 em leading goes, the lines above keep every letter, and the page is not a picture',
+      the>20&&m.n===the&&!s.pic&&s.J===want,[m,the,s.pic,want.length,s.J.length,k,want.slice(Math.max(0,k-20),k+20),s.J.slice(Math.max(0,k-20),k+20)]);
+  }
+  /* (b) find.2: after a Mark text drag over a right-to-left word, the neighbour whose estimate drifts under the box is still listed */
+  {
+    const I=v105rI.drift,q=await v105rOpen('r12r-drift.pdf');
+    await q.evaluate(()=>{__f.setGroup('redact');});await pickTool(q,'redtext');await q.waitForTimeout(400);
+    const xy=x=>q.evaluate(x=>{const r=document.querySelector('#pages .pw').getBoundingClientRect(),s=r.width/612;return [r.left+x*s,r.top+(792-703)*s];},x);
+    const a=await xy(I.bx+1),z=await xy(I.bx+I.bw-1);
+    await q.mouse.move(a[0],a[1]);await q.mouse.down();await q.mouse.move(z[0],z[1],{steps:10});await q.mouse.up();await q.waitForTimeout(200);
+    const mk=await q.evaluate(()=>__f.App.pages[0].objs.filter(o=>o.type==='redact').map(o=>({x:o.x,w:o.w,ln:!!o.ln,fq:!!o.fq,an:!!o.an})));
+    await v105rApply(q);const after=await v105rFind(q,I.N);
+    const est=await q.evaluate(()=>__f.Find.hits[0]?.quads[0]);await q.evaluate(()=>__f.Find.close());
+    const s=await v105rSave(q,'out-b.pdf');await q.close();
+    ok('R r12 (b): after a Mark text drag over a right-to-left word, Find still lists the neighbour whose estimate lies under the box, and the neighbour is whole in the download',
+      mk.length===1&&mk[0].ln&&!mk[0].fq&&!mk[0].an&&after.n===1&&est&&est[0]<I.bx+I.bw&&!s.pic&&v105rHas(s.J,I.N)&&!v105rHas(s.J,I.B)&&I.others.every(w=>v105rHas(s.J,w)),[mk,after,est,I.bx,I.bw,s.pic,s.J]);
+  }
+  /* (c) docs-user.n2, n3: the tour's Redact page and the panel's note say text and pictures */
+  {
+    const q=await v105rOpen();
+    await q.evaluate(()=>{__f.Tour.fresh();});
+    await q.waitForFunction(()=>__f.App.docName==='Folio tour.pdf'&&__f.App.pages.length===11&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,null,{timeout:30000});
+    const t=await q.evaluate(async()=>{const s=[...__f.App.sources.values()][0].pdf;for(let i=1;i<=s.numPages;i++){const pg=await s.getPage(i),t=(await pg.getTextContent()).items.map(it=>it.str).join(' ').replace(/\s+/g,' ');if(t.includes('Account holder')) return {i:i-1,t};}return null;});
+    await q.evaluate(()=>{__f.setGroup('redact');});await pickTool(q,'redarea');
+    await q.evaluate(i=>{__f.goToPage(i);},t.i);await q.waitForTimeout(700);
+    const pt=await q.evaluate(i=>{const el=document.querySelectorAll('#pages .pw')[i],r=el.getBoundingClientRect(),d=document.querySelector('#desk').getBoundingClientRect(),s=r.width/612;return [r.left+300*s,Math.max(r.top,d.top)+80,s];},t.i);
+    await q.mouse.move(pt[0],pt[1]);await q.mouse.down();await q.mouse.move(pt[0]+60*pt[2],pt[1]+20*pt[2],{steps:8});await q.mouse.up();await q.waitForTimeout(300);
+    await q.keyboard.press('v');await q.click('#pages .ob-red');await q.waitForSelector('.op-note');
+    const note=await q.evaluate(()=>document.querySelector('.op-note').textContent);
+    await SHOT(q,'v191-r12r-tour-redact.png');
+    if(process.env.SHOTS){await q.setViewportSize({width:2560,height:900});await q.waitForTimeout(700);await SHOT(q,'v191-r12r-tour-redact-wide.png');}
+    await q.close();
+    ok('R r12 (c): the tour’s Redact page says redaction deletes the text and pictures underneath, and step 2 says to drag a box around the whole signature',
+      !!t&&t.t.includes('A black box on top isn’t enough: redaction deletes the text and pictures underneath.')&&t.t.includes('Choose Mark area and drag a box around the whole signature.'),t);
+    ok('R r12 (c): the Redaction panel’s note for a mark says it removes the text and pictures underneath',
+      note==='Marked, not yet removed. Choose Apply redactions to black it out and remove the text and pictures underneath.',note);
+  }
+  fs.rmSync(v105rD,{recursive:true,force:true,maxRetries:5,retryDelay:200});
+  }
+  /* ----- v1.9.1 fix round 13, group R: redaction (a mark pasted on another page or in another document loses its line data) ----- */
+  {
+  const v106rD=fs.mkdtempSync(path.join(os.tmpdir(),'v191-r13r-fx-')),v106rChk=path.join(__dirname,'mk_r3r.py'),v106rMk=path.join(__dirname,'mk_r13r.py'),v106rPL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
+  PYX([v106rMk,'make',v106rD],{stdio:['ignore','pipe','pipe']});
+  const v106rReady=q=>q.waitForFunction(()=>__f.App.pages.length>0&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,null,{timeout:30000});
+  const v106rOpen=async file=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+    if(CHROMIUM) await q.context().grantPermissions(['clipboard-read','clipboard-write']);
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:v106rPL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    const [c]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+    await c.setFiles(path.join(v106rD,file));await v106rReady(q);await q.waitForTimeout(500);
+    return q;
+  };
+  /* Find 'Margaret Quill', Mark for redaction, then select the mark with a click */
+  const v106rMark=async q=>{
+    await q.evaluate(async()=>{const F=__f.Find;__f.setGroup('redact');F.open();F.inp.value='Margaret Quill';await F.run();for(let k=0;k<200&&(F.busy||F.stale);k++) await new Promise(r=>setTimeout(r,50));
+      await __f.Redact.markHits();F.close();});
+    await q.keyboard.press('v');await q.waitForTimeout(200);
+    const pt=await q.evaluate(()=>{const p=__f.App.pages[0],o=p.objs.find(o=>o.type==='redact'),r=__f.Viewer.views.get(p.id).canvas.getBoundingClientRect(),k=r.width/p.w;return [r.left+(o.x+o.w/2)*k,r.top+(o.y+o.h/2)*k];});
+    await q.mouse.click(pt[0],pt[1]);await q.waitForTimeout(200);
+  };
+  const v106rMarks=q=>q.evaluate(()=>__f.App.pages.flatMap((p,i)=>p.objs.filter(o=>o.type==='redact').map(o=>({i,x:o.x,y:o.y,w:o.w,h:o.h,keys:['ln','lb','fq','fl','an'].filter(k=>k in o)}))));
+  const v106rApplySave=async(q,out)=>{
+    await q.evaluate(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());__f.Sel.clear();__f.Redact.apply();});await q.waitForSelector('.dlg footer .btn.danger');
+    await q.click('.dlg footer .btn.danger');await q.waitForFunction(()=>!__f.App.pages.some(p=>p.objs.some(o=>o.type==='redact')),null,{timeout:60000});
+    await q.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/^Redacted/.test(t.textContent)),null,{timeout:60000});
+    await q.evaluate(()=>document.querySelectorAll('.toast').forEach(t=>t.remove()));
+    const [d]=await Promise.all([q.waitForEvent('download',{timeout:90000}),q.click('#top [data-act="save"]')]);const f=path.join(v106rD,out);await d.saveAs(f);await q.waitForTimeout(500);
+    return {pic:await q.evaluate(()=>[...document.querySelectorAll('.toast')].some(t=>/saved as a picture/.test(t.textContent))),
+      J:JSON.parse(PYX([v106rChk,'check',f,'{}'],{stdio:['ignore','pipe','pipe']}).toString()).text.join('').normalize('NFKC').replace(/\s/g,'')};
+  };
+  const v106rKept=['Thisletterwaspostedtotheoffice','Pleasesendtheanswer'];
+  /* (a) writer.1: a Find mark pasted in place into another document, whose text stands 4.2 pt higher, is judged by its shape */
+  {
+    const q=await v106rOpen('r13r-a.pdf');await v106rMark(q);
+    const sel=await q.evaluate(()=>__f.Sel.objs().map(o=>({type:o.type,fq:!!o.fq,lb:!!o.lb}))),from=await v106rMarks(q);
+    await q.keyboard.press('Control+c');await q.waitForTimeout(200);
+    const id0=await q.evaluate(()=>__f.App.docId);
+    /* a round trip between the two: Playwright intercepts a file chooser only once its listener is in place, and a key press makes no round trip to the page first */
+    const w=q.waitForEvent('filechooser');await q.evaluate(()=>0);await q.keyboard.press('Control+o');const c=await w;await c.setFiles(path.join(v106rD,'r13r-b.pdf'));
+    await q.waitForFunction(i=>__f.App.docId!==i,id0,{timeout:30000});await v106rReady(q);await q.waitForTimeout(700);
+    await q.keyboard.press('Control+Shift+v');await q.waitForFunction(()=>__f.App.pages[0].objs.some(o=>o.type==='redact'),null,{timeout:10000});
+    const mk=await v106rMarks(q),s=await v106rApplySave(q,'out-a.pdf');await q.close();
+    ok('R r13 (a): a Find mark pasted in place into another document has no line data, and the found name under it is gone from the download',
+      sel.length===1&&sel[0].fq&&from.length===1&&from[0].keys.includes('ln')&&mk.length===1&&mk[0].keys.length===0&&Math.abs(mk[0].x-from[0].x)<0.01&&Math.abs(mk[0].y-from[0].y)<0.01
+      &&!s.pic&&!/Marg|gare|Quil/.test(s.J)&&v106rKept.every(w=>s.J.includes(w)),[sel,from,mk,s.pic,s.J]);
+  }
+  /* (b) guard: cut and pasted in place on its own page, the mark keeps its lines and takes the name only */
+  {
+    const q=await v106rOpen('r13r-a.pdf');await v106rMark(q);
+    await q.keyboard.press('Control+x');await q.waitForFunction(()=>!__f.App.pages[0].objs.some(o=>o.type==='redact'),null,{timeout:10000});
+    await q.keyboard.press('Control+Shift+v');await q.waitForFunction(()=>__f.App.pages[0].objs.some(o=>o.type==='redact'),null,{timeout:10000});
+    const mk=await v106rMarks(q),s=await v106rApplySave(q,'out-b.pdf');await q.close();
+    ok('R r13 (b): a Find mark cut and pasted in place on its own page keeps its lines and estimate; the name goes and the words beside it stay',
+      mk.length===1&&['ln','lb','fq'].every(k=>mk[0].keys.includes(k))&&!s.pic&&!/Marg|Quil/.test(s.J)&&s.J.includes('NameofHaifa')&&v106rKept.every(w=>s.J.includes(w)),[mk,s.pic,s.J]);
+  }
+  /* (c) the copied page is gone: the mark is pasted on the current page without its line data */
+  {
+    const q=await v106rOpen('r13r-two.pdf');await v106rMark(q);
+    await q.keyboard.press('Control+c');await q.waitForTimeout(200);
+    const gone=await q.evaluate(()=>{const id=__f.App.pages[0].id;__f.Sel.clear();__f.Pages.remove([__f.App.pages[0]]);return !__f.App.pages.some(p=>p.id===id);});await q.waitForTimeout(500);
+    await q.keyboard.press('Control+Shift+v');await q.waitForFunction(()=>__f.App.pages[0].objs.some(o=>o.type==='redact'),null,{timeout:10000});
+    const mk=await v106rMarks(q);await q.close();
+    ok('R r13 (c): after the copied page is deleted, the pasted mark has none of its line data',gone&&mk.length===1&&mk[0].keys.length===0,[gone,mk]);
+  }
+  fs.rmSync(v106rD,{recursive:true,force:true,maxRetries:5,retryDelay:200});
+  }
   /* ----- Page clipboard (v1.5.1), step 1: the field names follow an inserted PDF (S-clip-23); a page stamp is never text ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const pPc=await b.newPage({viewport:{width:1400,height:900}});
@@ -12541,10 +16034,73 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   ok('Insert PDF refreshes the field names (S-clip-23)',pcA.pdf.length===0&&pcB.pdf.includes('name')&&pcB.names.includes('name')&&pcB.ids.length>0&&pcB.ids.every(x=>x.startsWith(pcB.src+':')),[pcA,pcB]);
   const pcC=await ePc(async()=>{const n=__f.App.pages.reduce((k,p)=>k+p.objs.length,0);
     const dt=new DataTransfer();dt.setData('text/plain','folio:pages:x');
-    document.querySelector('#desk').dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));
+    document.querySelector('#desk').dispatchEvent((()=>{const e=new ClipboardEvent('paste',{bubbles:true,cancelable:true});return Object.defineProperty(e,'clipboardData',{value:dt});})());
     await new Promise(r=>setTimeout(r,500));
     return {n,m:__f.App.pages.reduce((k,p)=>k+p.objs.length,0),text:__f.App.pages.some(p=>p.objs.some(o=>o.type==='text'&&/folio:pages/.test(o.text||'')))};});
   ok('a pasted page stamp never becomes a text box',pcC.n===pcC.m&&!pcC.text,pcC);
+  /* ----- v1.9.1 wave 1, group E2: the download's base (the document's own file) and the unsaved mark kept when an edit lands during a download ----- */
+  {
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  const v9e2Mk=`import sys,pikepdf
+from pikepdf import Name,Dictionary,Array,String
+a=pikepdf.new()
+for i in range(2): a.add_blank_page(page_size=(300,400))
+a.attachments['contract-notes.txt']=b'a notes'
+a.Root.Lang=String('de-DE');a.Root.PageMode=Name.UseAttachments;a.Root.ViewerPreferences=Dictionary(HideToolbar=True)
+a.save(sys.argv[1])
+b=pikepdf.new()
+for i in range(5): b.add_blank_page(page_size=(300,400))
+b.attachments['b-secret.txt']=b'b secret'
+b.Root.OpenAction=Dictionary(S=Name.JavaScript,JS=String('app.alert(1)'))
+b.Root.Names.JavaScript=b.make_indirect(Dictionary(Names=Array([String('x'),Dictionary(S=Name.JavaScript,JS=String('app.alert(2)'))])))
+b.save(sys.argv[2])`;
+  const v9e2Rd=`import sys,json,pikepdf
+p=pikepdf.open(sys.argv[1]);r=p.Root;n=r.get('/Names')
+print(json.dumps(dict(pages=len(p.pages),att=sorted(p.attachments.keys()),lang=str(r.get('/Lang')),pm=str(r.get('/PageMode')),vp='/ViewerPreferences' in r,oa='/OpenAction' in r,js=n is not None and '/JavaScript' in n)))`;
+  const v9e2A=path.join(D7,'v9e2-a.pdf'),v9e2B=path.join(D7,'v9e2-b.pdf');
+  PYX(['-c',v9e2Mk,v9e2A,v9e2B]);
+  const v9e2Pg=await b.newPage({viewport:{width:1400,height:900}});v9e2Pg.on('pageerror',e=>errs.push(e.message));
+  await v9e2Pg.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+  const v9e2E=(f,a)=>v9e2Pg.evaluate(f,a);
+  await v9e2Pg.goto('http://127.0.0.1:'+HP+'/index.html');await v9e2Pg.waitForFunction(()=>window.__f);
+  const v9e2Prefs=await v9e2E(()=>['folio:dlPreset','folio:dlCustom','folio:dlAsk'].map(k=>[k,localStorage.getItem(k)]));
+  await v9e2E(()=>{window.print=()=>{};__f.Lib.setAuto(false);localStorage.setItem('folio:dlPreset','"original"');localStorage.removeItem('folio:dlCustom');localStorage.removeItem('folio:dlAsk');});
+  const v9e2Open=async(file,n)=>{const [fc]=await Promise.all([v9e2Pg.waitForEvent('filechooser'),v9e2Pg.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(D7,file));await v9e2Pg.waitForFunction(k=>__f.App.pages.length===k&&!__f.Home.on,n,{timeout:20000});await v9e2Pg.waitForTimeout(500);};
+  const v9e2Dl=async(name,trigger)=>{const [d]=await Promise.all([v9e2Pg.waitForEvent('download',{timeout:60000}),trigger()]);const f=path.join(D7,name);await d.saveAs(f);await v9e2Pg.waitForTimeout(300);return f;};
+  /* E2a: an edit (and an undo) made while the file is built leaves the unsaved mark */
+  await v9e2Open('pages.pdf',6);
+  const v9e2Edit=()=>v9e2E(()=>{const f=__f;f.History.push('Test');f.App.pages[0].objs.push({id:'v9e2r'+Math.random(),type:'shape',shape:'rect',fill:'#ff0000',x:10,y:10,w:40,h:40,rot:0});f.objsChanged(f.App.pages[0]);});
+  const v9e2Hold=()=>v9e2E(()=>{const O=__f.Out;window.__v9e2Mk=O.make;window.__v9e2At=false;let res;window.__v9e2Gate=new Promise(r=>res=r);window.__v9e2Rel=()=>res();O.make=async function(...a){const r=await window.__v9e2Mk.apply(this,a);window.__v9e2At=true;await window.__v9e2Gate;return r;};});
+  const v9e2Unhold=()=>v9e2E(()=>{if(window.__v9e2Mk){__f.Out.make=window.__v9e2Mk;window.__v9e2Mk=null;}});
+  const v9e2Dirty=()=>v9e2E(()=>__f.App.dirty);
+  await v9e2Edit();
+  await v9e2Dl('v9e2-s0.pdf',()=>v9e2Pg.keyboard.press('Control+e'));await v9e2Pg.waitForTimeout(300);
+  const v9e2D0=await v9e2Dirty();
+  ok('a download with no edit during it clears the unsaved mark (control)',v9e2D0===false,v9e2D0);
+  await v9e2Hold();
+  const v9e2P1=v9e2Dl('v9e2-s1.pdf',async()=>{await v9e2Pg.keyboard.press('Control+e');await v9e2Pg.waitForFunction(()=>window.__v9e2At);await v9e2Edit();await v9e2E(()=>window.__v9e2Rel());});
+  const v9e2F1=await v9e2P1;await v9e2Unhold();await v9e2Pg.waitForFunction(()=>!__f.Out.busy,null,{timeout:20000});
+  const v9e2D1=await v9e2Dirty();
+  ok('an edit made while the download is built leaves the document marked unsaved (the file has not got it)',v9e2D1===true&&/Saved/.test(await v9e2E(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join('|'))),v9e2D1);
+  await v9e2Dl('v9e2-s2.pdf',()=>v9e2Pg.keyboard.press('Control+e'));await v9e2Pg.waitForTimeout(300);
+  ok('a later download with no edit during it clears the mark again',(await v9e2Dirty())===false);
+  await v9e2Hold();
+  await v9e2Dl('v9e2-s3.pdf',async()=>{await v9e2Pg.keyboard.press('Control+e');await v9e2Pg.waitForFunction(()=>window.__v9e2At);await v9e2E(()=>__f.History.undoNow());await v9e2E(()=>window.__v9e2Rel());});
+  await v9e2Unhold();await v9e2Pg.waitForFunction(()=>!__f.Out.busy,null,{timeout:20000});
+  ok('an undo made while the download is built leaves the document marked unsaved',(await v9e2Dirty())===true);
+  /* E2b: the document's own file is the base even when an inserted file has more pages */
+  await v9e2E(()=>__f.Home.show());await v9e2Pg.waitForTimeout(200);
+  await v9e2Open('v9e2-a.pdf',2);
+  await v9e2E(async()=>{const b=await (await fetch('v9e2-b.pdf')).arrayBuffer();await __f.insertPdf(new File([b],'v9e2-b.pdf',{type:'application/pdf'}),2);});
+  await v9e2Pg.waitForFunction(()=>__f.App.pages.length===7,null,{timeout:10000});
+  const v9e2F2=await v9e2Dl('v9e2-ins.pdf',()=>v9e2Pg.keyboard.press('Control+e'));
+  const v9e2R=JSON.parse(PYX(['-c',v9e2Rd,v9e2F2]).toString());
+  ok('Insert PDF with more pages: the download keeps the document’s own attachment, Lang, PageMode and ViewerPreferences, and none of the inserted file’s scripts or attachment',
+    v9e2R.pages===7&&JSON.stringify(v9e2R.att)==='["contract-notes.txt"]'&&v9e2R.lang==='de-DE'&&v9e2R.pm==='/UseAttachments'&&v9e2R.vp===true&&v9e2R.oa===false&&v9e2R.js===false,v9e2R);
+  await v9e2E(p=>{for(const [k,v] of p){if(v==null) localStorage.removeItem(k);else localStorage.setItem(k,v);}},v9e2Prefs);
+  ok('v1.9.1 group E2: no page error',!errs.length,errs);
+  await v9e2Pg.close();
+  }
   /* ----- Page clipboard (v1.5.1), step 2: copy, cut and paste within one document (Organize, the sidebar, the page menu) ----- */
   {
   for(const c of b.contexts()) await c.close().catch(()=>{});
@@ -12670,13 +16226,13 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   ok('text selected earlier does not turn Ctrl+C on a thumb into a text copy',sel1&&(await q1b.evaluate(()=>__f.App.pages.length))===n0+4,sel1);
   /* a picture or other text pasted with a thumb focused still lands on the page, not as pages */
   await q1b.evaluate(()=>{__f.PageClip.loose=false;});
-  const pa1=await q1b.evaluate(()=>{const f=__f,n=f.App.pages.length,o=f.App.pages.map(p=>p.objs.length);const dt=new DataTransfer();dt.setData('text/plain','some words');document.activeElement.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));return {n,o};});
+  const pa1=await q1b.evaluate(()=>{const f=__f,n=f.App.pages.length,o=f.App.pages.map(p=>p.objs.length);const dt=new DataTransfer();dt.setData('text/plain','some words');document.activeElement.dispatchEvent((()=>{const e=new ClipboardEvent('paste',{bubbles:true,cancelable:true});return Object.defineProperty(e,'clipboardData',{value:dt});})());return {n,o};});
   await q1b.waitForTimeout(600);
   const pa2=await q1b.evaluate(o=>{const f=__f;const d=f.App.pages.map((p,i)=>p.objs.length-o[i]);const pg=f.App.pages[d.findIndex(x=>x>0)];return {n:f.App.pages.length,d,txt:pg?pg.objs.filter(x=>x.type==='text').map(x=>x.text):null,lbl:f.History.undo.at(-1)?.label};},pa1.o);
   ok('a text paste with a thumb focused lands on the page as text, not as pages',pa2.n===pa1.n&&pa2.d.reduce((a,b)=>a+b,0)===1&&pa2.txt&&pa2.txt.includes('some words')&&pa2.lbl==='Paste text',[pa1,pa2]);
   /* the positive control: the real stamp as the clipboard text adds pages and no text object */
   const pa3=await q1b.evaluate(()=>({st:__f.PageClip.stamp}));
-  await q1b.evaluate(st=>{const dt=new DataTransfer();dt.setData('text/plain',st);document.activeElement.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));},pa3.st);
+  await q1b.evaluate(st=>{const dt=new DataTransfer();dt.setData('text/plain',st);document.activeElement.dispatchEvent((()=>{const e=new ClipboardEvent('paste',{bubbles:true,cancelable:true});return Object.defineProperty(e,'clipboardData',{value:dt});})());},pa3.st);
   await q1b.waitForFunction(n=>__f.App.pages.length>n,pa1.n,{timeout:5000}).catch(()=>{});
   ok('the same paste with the page stamp adds pages and no text object',pa3.st&&(await q1b.evaluate(()=>__f.App.pages.length))>pa1.n&&!(await q1b.evaluate(()=>__f.App.pages.some(p=>p.objs.some(o=>/folio:pages/.test(o.text||''))))),[pa3.st,pa1.n]);
   if(process.env.SHOTS){await SHOT(q1b,'pageclip-sidebar-1400.png');await q1b.setViewportSize({width:2400,height:1100});await q1b.waitForTimeout(400);await SHOT(q1b,'pageclip-sidebar-2400.png');await q1b.setViewportSize({width:1400,height:900});}
@@ -12687,7 +16243,7 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   /* review round 1, group A: a paste waits for the capture it named, the page menu's Cut writes the stamp, a paste works from its own clip */
   {
   const rcq=await pcOpen('pages.pdf',6);
-  const rcPaste=t=>rcq.evaluate(t=>{const dt=new DataTransfer();dt.setData('text/plain',t);return !document.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));},t);
+  const rcPaste=t=>rcq.evaluate(t=>{const dt=new DataTransfer();dt.setData('text/plain',t);return !document.dispatchEvent((()=>{const e=new ClipboardEvent('paste',{bubbles:true,cancelable:true});return Object.defineProperty(e,'clipboardData',{value:dt});})());},t);
   const rcN=()=>rcq.evaluate(()=>__f.App.pages.length);
   await rcq.evaluate(()=>{__f.setGroup('organize');});await rcq.waitForTimeout(300);
   /* R1: the capture a paste waited for was stopped: the older clip is not pasted */
@@ -12750,7 +16306,7 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   };
   const pwHold=()=>pwE(()=>{const f=__f,o=f.FieldModel.get,mine=new Set(f.App.pages.map(p=>p.id));window.__pwFm=o;const g=new Promise(r=>{window.__pwGate=r;});f.FieldModel.get=async function(p){if(mine.has(p.id)) await g;return o.apply(this,arguments);};});
   const pwFree=()=>pwE(()=>{__f.FieldModel.get=window.__pwFm;window.__pwGate();});
-  const pwPaste=t=>pwE(t=>{const dt=new DataTransfer();dt.setData('text/plain',t);return !document.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));},t);
+  const pwPaste=t=>pwE(t=>{const dt=new DataTransfer();dt.setData('text/plain',t);return !document.dispatchEvent((()=>{const e=new ClipboardEvent('paste',{bubbles:true,cancelable:true});return Object.defineProperty(e,'clipboardData',{value:dt});})());},t);
   const pwClear=()=>pwE(()=>document.querySelectorAll('.toast').forEach(t=>t.remove()));
   const pwToasts=()=>pwE(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent.replace(/\s+/g,' ').trim()));
   const pwIdle=()=>pwq.waitForFunction(()=>!__f.PageClip.pend,null,{timeout:10000});
@@ -12993,6 +16549,119 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
     ok('a protected PDF opened with its open password is still locked: Cut is refused too',lm2.lock&&!lm2.st&&lm2.n===2,lm2);
   }
   }
+  /* ----- v1.9.1 wave 1, group F: Download options and password protection ----- */
+  {
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  fs.writeFileSync(path.join(D7,'v9f-mk.py'),`import sys,os,pikepdf
+d,t=sys.argv[1],sys.argv[2]
+sys.path.insert(0,t)
+from reportlab.pdfgen import canvas
+from reportlab.lib.pagesizes import letter
+from reportlab import rl_config
+from PIL import Image
+W,H=letter
+c=canvas.Canvas(d+'/v9f-base.pdf',pagesize=letter)
+for i in range(2):
+  c.setFont('Helvetica',14);c.drawString(72,H-100,'Quarterly page %d'%(i+1));c.showPage()
+c.save()
+rl_config.useA85=0
+Image.frombytes('RGBA',(1200,1200),os.urandom(1200*1200*4)).save(d+'/v9f-rgba.png')
+c=canvas.Canvas(d+'/v9f-rl.pdf',pagesize=letter)
+c.drawImage(d+'/v9f-rgba.png',72,300,width=150,height=150,mask='auto');c.showPage();c.save()
+def enc(n,u,o,R,**al):
+  p=pikepdf.open(d+'/v9f-base.pdf')
+  p.save(d+'/'+n,encryption=pikepdf.Encryption(user=u,owner=o,R=R,aes=True,allow=pikepdf.Permissions(**al)),object_stream_mode=pikepdf.ObjectStreamMode.generate)
+enc('v9f-lim6.pdf','','o2',6,modify_assembly=False)
+enc('v9f-lim4.pdf','u1','o2',4,modify_assembly=False)
+enc('v9f-prot6.pdf','u1','o1',6)
+`);
+  fs.writeFileSync(path.join(D7,'v9f-chk.py'),`import pikepdf,json,sys
+f,u,o=[('' if x=='-' else x) for x in sys.argv[1:4]]
+r={}
+try:
+  q=pikepdf.open(f,password=o);r['owner']=bool(q.owner_password_matched)
+except pikepdf.PasswordError:
+  r['owner']=False
+q=pikepdf.open(f,password=u)
+if q.is_encrypted: r['assembly']=bool(q.allow.modify_assembly);r['P']=q.encryption.P
+r['widths']=[int(im.Width) for pg in q.pages for im in pg.images.values()]
+print(json.dumps(r))
+`);
+  PYX([path.join(D7,'v9f-mk.py'),D7,path.join(__dirname,'..')]);
+  const v9fChk=(f,u,o)=>JSON.parse(PYX([path.join(D7,'v9f-chk.py'),f,u||'-',o||'-']).toString());
+  const v9fOpen=async(pp,name)=>{const [fc]=await Promise.all([pp.waitForEvent('filechooser'),pp.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(D7,name));};
+  const v9fNew=async()=>{const pp=await b.newPage({viewport:{width:1400,height:900}});pp.on('pageerror',e=>errs.push(e.message));
+    await pp.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    await pp.goto('http://127.0.0.1:'+HP+'/index.html');await pp.waitForFunction(()=>window.__f&&window.__fD);return pp;};
+  const v9fDl=async(pp,name)=>{const [d]=await Promise.all([pp.waitForEvent('download',{timeout:30000}),pp.keyboard.press('Control+e')]);const f=path.join(D7,name);await d.saveAs(f);await pp.waitForTimeout(200);return f;};
+  const v9fToast=pp=>pp.evaluate(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
+  /* F1: Check size with the default preset (Original) shows a size, with no page error */
+  const v9a=await v9fNew(),v9e0=errs.length;
+  await v9fOpen(v9a,'v9f-base.pdf');await v9a.waitForFunction(()=>__f.App.pages.length===2);
+  await v9a.keyboard.press('Control+Shift+E');await v9a.waitForSelector('.dlg.dlopt');
+  await v9a.click('.dlg.dlopt footer button:has-text("Check size")');
+  await v9a.waitForFunction(()=>/This download:/.test(document.querySelector('.dlg.dlopt .op-note[aria-live]')?.textContent||''),null,{timeout:15000}).catch(()=>{});
+  const v9f1=await v9a.evaluate(()=>({size:document.querySelector('.dlg.dlopt .op-note[aria-live]').textContent,toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join('|')}));
+  ok('F1: Check size in Download options with Original shows the size, with no page error and no error toast',/This download: /.test(v9f1.size)&&errs.length===v9e0&&!/Something went wrong/.test(v9f1.toast),[v9f1,errs.slice(v9e0)]);
+  await v9a.keyboard.press('Escape');
+  /* F2: a ReportLab picture whose soft mask has /Decode [0 1] (1200 px at 150 pt: 576 dpi) shrinks in Balanced */
+  await v9a.evaluate(()=>__f.Home.show());await v9a.waitForTimeout(200);
+  await v9fOpen(v9a,'v9f-rl.pdf');await v9a.waitForFunction(()=>__f.App.docName==='v9f-rl.pdf'&&__f.App.pages.length===1);
+  const v9b64=await v9a.evaluate(async()=>{const r=await __fD.Dl.build(__f.App.pages,'x',__fD.dlOpts('balanced'));let s='';for(let i=0;i<r.bytes.length;i+=8192) s+=String.fromCharCode.apply(null,r.bytes.subarray(i,i+8192));return {b:btoa(s),sh:!!r.notes.shrunk};});
+  const v9fRl=path.join(D7,'v9f-rl-out.pdf');fs.writeFileSync(v9fRl,Buffer.from(v9b64.b,'base64'));
+  const v9f2=v9fChk(v9fRl,'','');
+  ok('F2: Balanced shrinks an RGBA picture whose soft mask has an identity /Decode (ReportLab): no picture stays at 1200 px',v9b64.sh&&v9f2.widths.length>0&&Math.max(...v9f2.widths)<1200,[v9b64.sh,v9f2.widths]);
+  await v9a.close();
+  /* F3, F4, F7: a file limited by its author (only page assembly forbidden) */
+  const v9c=await v9fNew();
+  await v9fOpen(v9c,'v9f-lim4.pdf');await v9c.waitForSelector('.dlg input[type="password"]',{timeout:10000});await v9c.fill('.dlg input[type="password"]','u1');await v9c.click('.dlg footer .btn.primary');
+  await v9c.waitForFunction(()=>__f.App.docName==='v9f-lim4.pdf'&&__f.App.pages.length===2,null,{timeout:15000});
+  await v9c.waitForFunction(()=>!!__f.App.pw,null,{timeout:15000}).catch(()=>{});
+  await v9c.click('#pw-st');await v9c.waitForSelector('.dlg.pw .pw-lock');await v9c.waitForTimeout(300);
+  const v9f3d=await v9c.evaluate(()=>({note:document.querySelector('.dlg.pw .pw-lock .set-note').textContent}));
+  await SHOT(v9c,'v191-f-pw-limits.png');
+  await v9c.keyboard.press('Escape');await v9c.waitForSelector('.dlg.pw',{state:'detached'});
+  const v9f3f=await v9fDl(v9c,'v9f-lim4-out.pdf'),v9f3=v9fChk(v9f3f,'u1','o2');
+  ok('F3: a file whose author forbade only page assembly downloads with modify_assembly False, and the dialog names that limit instead of "nothing limited"',v9f3.assembly===false&&/inserting, deleting or turning pages/.test(v9f3d.note)&&!/nothing limited/.test(v9f3d.note),[v9f3,v9f3d.note]);
+  await v9c.close();
+  /* F4: Protect with nothing changed keeps the file's own AES-256 encryption; Enter in the Unlock field presses Unlock */
+  const v9d=await v9fNew();
+  await v9fOpen(v9d,'v9f-lim6.pdf');await v9d.waitForFunction(()=>__f.App.docName==='v9f-lim6.pdf'&&__f.App.pages.length===2&&!!__f.App.pw?.copy,null,{timeout:15000});
+  await v9d.click('#pw-st');await v9d.waitForSelector('.dlg.pw .pw-lock');await v9d.waitForTimeout(300);
+  const v9f7b=await v9d.evaluate(()=>document.activeElement?.getAttribute('aria-label'));
+  ok('F7: with locked limits and no open password the Password dialog opens with the focus on the Unlock field',v9f7b==='The file\u2019s permissions password',v9f7b);
+  const v9fT0=Date.now();await v9d.fill('.dlg.pw .pw-lock input','o2');await v9d.keyboard.press('Enter');await v9d.waitForTimeout(800);
+  /* the permissions key of an AES-256 file takes seconds in WebKit: wait until the lock box goes (or 40 s), then read the state (v1.9.1 T) */
+  await v9d.waitForFunction(()=>{const l=document.querySelector('.dlg.pw .pw-lock');return !l||l.hidden;},null,{timeout:40000}).catch(()=>{});console.log('timing: Unlock in a protected file took '+(Date.now()-v9fT0)+' ms ('+BN+')');
+  const v9f4e=await v9d.evaluate(()=>({open:!!document.querySelector('.dlg.pw'),lockShown:!!document.querySelector('.dlg.pw .pw-lock')&&!document.querySelector('.dlg.pw .pw-lock').hidden}));
+  ok('F4: Enter in the Unlock field presses Unlock (the dialog stays open, the lock box goes), it doesn\u2019t run Protect',v9f4e.open&&!v9f4e.lockShown,v9f4e);
+  await v9d.keyboard.press('Escape');await v9d.waitForSelector('.dlg.pw',{state:'detached'});
+  await v9d.click('#pw-st');await v9d.waitForSelector('.dlg.pw .pw-lock');await v9d.waitForTimeout(300);
+  await v9d.evaluate(()=>document.querySelectorAll('.toast').forEach(t=>t.remove()));
+  await v9d.click('.dlg.pw footer .btn.primary');await v9d.waitForSelector('.dlg.pw',{state:'detached'});await v9d.waitForTimeout(300);
+  const v9f4t=await v9fToast(v9d),v9f4s=await v9d.evaluate(()=>({copy:!!__f.App.pw?.copy,lock:!!__f.App.protect?.lock}));
+  const v9f4f=await v9fDl(v9d,'v9f-lim6-out.pdf'),v9f4=v9fChk(v9f4f,'','o2');
+  ok('F4: Protect with nothing changed keeps the file\u2019s own AES-256 encryption: no toast, the permissions password still opens the download and page assembly stays forbidden',v9f4s.copy&&v9f4s.lock&&!/Limits set|Password set/.test(v9f4t)&&v9f4.owner&&v9f4.assembly===false,[v9f4t,v9f4s,v9f4]);
+  await v9d.close();
+  /* F5 and F6: the home page's thumbnail */
+  const v9e=await v9fNew();
+  await v9e.evaluate(async()=>{await __f.newBlank();});await v9e.waitForFunction(()=>__f.App.pages.length>0&&!__f.App.primary);
+  await v9e.evaluate(()=>{window.__v9p=__f.Protect.dialog();});await v9e.waitForSelector('.dlg.pw');await v9e.waitForTimeout(300);
+  const v9f7=await v9e.evaluate(()=>document.activeElement?.getAttribute('aria-label'));
+  await v9e.fill('.dlg.pw input[aria-label="Password"]','b1');await v9e.fill('.dlg.pw input[aria-label="Password again"]','b1');
+  await v9e.click('.dlg.pw footer .btn.primary');await v9e.waitForSelector('.dlg.pw',{state:'detached'});await v9e.waitForTimeout(300);
+  const v9f5t=await v9fToast(v9e),v9f5h=await v9e.evaluate(()=>__f.Lib.hideThumb());
+  ok('F5: a blank document set to need a password says only its downloads ask for it, and its library record shows no thumbnail',/Password set: downloads ask for it\./.test(v9f5t)&&!/this document and/.test(v9f5t)&&v9f5h===true,[v9f5t,v9f5h]);
+  ok('F7: the Password dialog opens with the focus on its Password field, not on the first checkbox',v9f7==='Password',v9f7);
+  await v9e.evaluate(()=>__f.Home.show());await v9e.waitForTimeout(200);
+  await v9fOpen(v9e,'v9f-base.pdf');await v9e.waitForFunction(()=>__f.App.docName==='v9f-base.pdf'&&__f.App.pages.length===2);
+  await v9e.evaluate(()=>__f.Pages.pick(1));await v9e.setInputFiles('#f-open',path.join(D7,'v9f-prot6.pdf'));
+  await v9e.waitForSelector('.dlg input[type="password"]',{timeout:10000});await v9e.fill('.dlg input[type="password"]','u1');await v9e.click('.dlg footer .btn.primary');
+  await v9e.waitForFunction(()=>__f.App.pages.length===4,null,{timeout:15000});
+  const v9f6=await v9e.evaluate(()=>({hide:__f.Lib.hideThumb(),prim:[...__f.App.sources.values()].map(s=>[s.name,!!s.encrypted,s.password!=null])}));
+  ok('F6: a document with an inserted password-protected file hides its home-page thumbnail',v9f6.hide===true,v9f6);
+  await v9e.close();
+  }
   /* ----- Page clipboard (v1.5.1), step 3: into another document, Copy to document… and Move to document… ----- */
   {
   const pcCopy3=async(q,key)=>{const old=await q.evaluate(()=>__f.PageClip.stamp);await q.keyboard.press(key||'Control+c');return q.waitForFunction(s=>!__f.PageClip.pend&&!!__f.PageClip.stamp&&__f.PageClip.stamp!==s,old,{timeout:10000}).then(()=>true,()=>false);};
@@ -13226,6 +16895,974 @@ print(json.dumps({'nopw':'opened','enc':q.is_encrypted,'n':len(d),'text':d[6].ge
   ok('pages of a protected document land in an unprotected one: the new source isn’t encrypted, the download isn’t either and has the page’s text',fo4.n===7&&fo4.has&&fo4.enc===false&&fo4.dc===1&&pc4.nopw==='opened'&&!pc4.enc&&pc4.n===7&&/Quarterly review/.test(pc4.text),[fo4,pc4]);
   await q4.close();
   }
+  /* ----- v1.9.1 wave 1, group G: forms, signatures, the comments panel and Measure (G1-G10) ----- */
+  {
+  require('fs').writeFileSync(path.join(D7,'mkv9g.py'),`import sys
+d=sys.argv[1]
+from reportlab.pdfgen import canvas
+from reportlab.lib.pagesizes import letter
+import pikepdf
+from pikepdf import Name,Dictionary,Array,String
+W,H=letter
+c=canvas.Canvas(d+'/v9g-tip.pdf',pagesize=letter);f=c.acroForm
+c.setFont('Helvetica',12);c.drawString(72,H-90,'Two fields, one tooltip')
+f.textfield(name='d1',tooltip='Date',x=72,y=H-150,width=200,height=20,fontSize=12,borderWidth=1,forceBorder=True)
+f.textfield(name='d2',tooltip='Date',x=72,y=H-190,width=200,height=20,fontSize=12,borderWidth=1,forceBorder=True)
+c.save()
+c=canvas.Canvas(d+'/v9g-init.pdf',pagesize=letter);c.drawString(72,H-90,'Initials');c.save()
+p=pikepdf.open(d+'/v9g-init.pdf',allow_overwriting_input=True)
+pg=p.pages[0]
+w=p.make_indirect(Dictionary(Type=Name.Annot,Subtype=Name.Widget,FT=Name.Sig,T=String('Initials1'),Rect=Array([72,600,132,630]),F=4,P=pg.obj))
+pg.Annots=Array([w])
+p.Root.AcroForm=Dictionary(Fields=Array([w]),SigFlags=0)
+p.save(d+'/v9g-init.pdf')
+c=canvas.Canvas(d+'/v9g-cm.pdf',pagesize=letter);c.drawString(72,H-90,'Comments');c.save()
+p=pikepdf.open(d+'/v9g-cm.pdf',allow_overwriting_input=True)
+pg=p.pages[0]
+pg.Annots=Array([p.make_indirect(Dictionary(Type=Name.Annot,Subtype=Name.Text,Rect=Array([100,500+40*i,120,520+40*i]),Contents=String('Note %d'%i),T=String('Ann'),F=4,P=pg.obj)) for i in range(4)])
+p.save(d+'/v9g-cm.pdf')
+`);
+  PYX([`${path.join(D7,'mkv9g.py')}`,`${D7}`],{stdio:['ignore','pipe','pipe']});
+  const v9gOpen=async(file,n,o={})=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});
+    q.on('pageerror',e=>errs.push(e.message));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    const [fcq]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+    await fcq.setFiles(path.join(D7,file));await q.waitForFunction(k=>__f.App.pages.length===k&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,n,{timeout:20000});
+    await q.waitForTimeout(400);
+    return q;
+  };
+  /* G1: a kept signature is a copy of at most 800 px; when the browser refuses to store, one toast and nothing else breaks */
+  {
+    const q=await v9gOpen('form.pdf',1),e=(f,a)=>q.evaluate(f,a);
+    await e(()=>{__f.setGroup('sign');});
+    const png=await e(()=>{const c=document.createElement('canvas');c.width=3000;c.height=2000;const x=c.getContext('2d'),g=x.createLinearGradient(0,0,3000,2000);g.addColorStop(0,'#c8c8c8');g.addColorStop(1,'#d2d2d2');x.fillStyle=g;x.fillRect(0,0,3000,2000);
+      x.strokeStyle='#101830';x.lineWidth=14;x.beginPath();x.moveTo(300,1000);for(let i=0;i<30;i++) x.lineTo(300+i*80,1000+Math.sin(i/2)*300);x.stroke();return c.toDataURL('image/png');});
+    const f=path.join(os.tmpdir(),'v9g-big-sig.png');fs.writeFileSync(f,Buffer.from(png.split(',')[1],'base64'));
+    await e(()=>{__f.setTool('sign');});
+    await q.waitForSelector('.sig-dlg',{timeout:5000});
+    await q.click('.dlg .seg button:has-text("Upload")');
+    const [fcu]=await Promise.all([q.waitForEvent('filechooser'),q.click('.sig-dlg button:has-text("Choose an image")')]);
+    await fcu.setFiles(f);
+    await q.waitForFunction(()=>{const i=document.querySelector('.sig-up-img');return i&&!i.hidden&&i.src;},null,{timeout:15000});
+    await q.click('.dlg footer .btn.primary');await q.waitForTimeout(500);
+    const k1=await e(()=>({n:__f.Sigs.all().length,w:__f.Sigs.all()[0]?.w,h:__f.Sigs.all()[0]?.h,len:__f.Sigs.all()[0]?.url.length}));
+    ok('a 3000 x 2000 photo of a signature is kept at 800 px at most and well under the cap',k1.n===1&&k1.w<=800&&k1.h<=800&&k1.len<400000,k1);
+    const k2=await e(()=>{const f=__f,o=Storage.prototype.setItem,n0=f.Sigs.all().length;let err=null,r;
+      document.querySelectorAll('.toast').forEach(t=>t.remove());
+      Storage.prototype.setItem=function(){throw new Error('quota');};
+      try{r=f.Sigs.add({kind:'sig',url:'data:image/png;base64,AAAA',w:10,h:10,at:Date.now()});}catch(x){err=String(x);}finally{Storage.prototype.setItem=o;}
+      return {err,r,n:f.Sigs.all().length-n0,toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent.replace(/\s+/g,' ').trim())};});
+    ok('when the browser refuses to store a signature, one toast says so, nothing throws and the list is unchanged',k2.err===null&&k2.r===false&&k2.n===0&&k2.toast.length===1&&/storage for Folio is full, so the signature wasn.t kept/.test(k2.toast[0]),k2);
+    await e(()=>{__f.Prefs.set('sigs',[]);});
+    await q.close();
+  }
+  /* G2, G4: check boxes, radio buttons and signature fields from the keyboard; one undo takes back one field */
+  {
+    const q=await v9gOpen('form.pdf',1),e=(f,a)=>q.evaluate(f,a);
+    await e(()=>{__f.setGroup('sign');});await q.waitForSelector('.pf[data-name="name"]',{timeout:8000});await q.waitForTimeout(200);
+    await q.click('.pf[data-name="name"]');await q.waitForTimeout(100);
+    await q.keyboard.type('Ann');await q.keyboard.press('Tab');await q.waitForTimeout(100);await q.keyboard.press('Tab');await q.waitForTimeout(150);
+    const a1=await e(()=>({n:document.activeElement?.dataset?.name,role:document.activeElement?.getAttribute('role'),lab:document.activeElement?.getAttribute('aria-label')}));
+    ok('Tab from the city field reaches the check box, which has a role and a name',a1.n==='agree'&&a1.role==='checkbox'&&a1.lab==='I agree',a1);
+    await q.keyboard.press('Space');await q.waitForTimeout(150);
+    const a2=await e(()=>({v:Object.values(__f.App.fields),chk:document.activeElement?.getAttribute('aria-checked'),n:document.activeElement?.dataset?.name}));
+    ok('Space ticks the check box, which keeps the focus and says so',a2.v.includes('Yes')&&a2.chk==='true'&&a2.n==='agree',a2);
+    await q.keyboard.press('Tab');await q.waitForTimeout(150);
+    const a3=await e(()=>({n:document.activeElement?.dataset?.name,role:document.activeElement?.getAttribute('role')}));
+    ok('Tab goes on to the radio buttons',a3.role==='radio'&&a3.n==='basic',a3);
+    await q.keyboard.press('Enter');await q.waitForTimeout(150);
+    ok('Enter picks the radio button; the value reaches the fields the download writes',await e(()=>Object.values(__f.App.fields).includes('basic')&&Object.values(__f.App.fields).includes('Yes')));
+    await q.keyboard.press('Shift+Tab');await q.waitForTimeout(150);
+    ok('Shift+Tab goes back to the check box',await e(()=>document.activeElement?.dataset?.name==='agree'));
+    /* a check box field made in Forms: a tab stop in Fill & Sign, not elsewhere */
+    await e(()=>{const f=__f,p=f.App.pages[0];p.objs.push({id:'v9gc',type:'field',kind:'check',name:'Chk9',on:'Yes',value:'Off',x:300,y:500,w:16,h:16,rot:0,bd:'#6B7A99',color:'#000000'},{id:'v9gs',type:'field',kind:'sig',name:'Sig9',x:300,y:540,w:120,h:40,rot:0,bd:'#6B7A99',color:'#000000'});f.objsChanged(p);});
+    await q.waitForTimeout(300);
+    const o1=await e(()=>{const c=document.querySelector('#pages .ob-field[data-oid="v9gc"]'),s=document.querySelector('#pages .ob-field[data-oid="v9gs"]');return {c:c?.getAttribute('tabindex'),cr:c?.getAttribute('role'),sr:s?.getAttribute('role'),st:s?.getAttribute('tabindex')};});
+    ok('field objects made in Forms are tab stops in Fill & Sign, with a role',o1.c==='0'&&o1.st==='0'&&o1.cr==='checkbox'&&o1.sr==='button',o1);
+    await e(()=>document.querySelector('#pages .ob-field[data-oid="v9gc"]').focus());await q.keyboard.press('Space');await q.waitForTimeout(150);
+    ok('Space ticks a check box field made in Forms',await e(()=>__f.App.pages[0].objs.find(o=>o.id==='v9gc').value==='Yes'&&document.querySelector('#pages .ob-field[data-oid="v9gc"]').getAttribute('aria-checked')==='true'));
+    await e(()=>{__f.setGroup('edit');});await q.waitForTimeout(200);
+    ok('outside Fill & Sign those field objects are not tab stops',await e(()=>document.querySelector('#pages .ob-field[data-oid="v9gc"]').getAttribute('tabindex')===null));
+    await e(()=>{__f.setGroup('sign');});
+    await q.close();
+  }
+  {
+    const q=await v9gOpen('v9g-tip.pdf',1),e=(f,a)=>q.evaluate(f,a);
+    await e(()=>{__f.setGroup('sign');});await q.waitForSelector('.pf[data-name="d1"]',{timeout:8000});await q.waitForTimeout(200);
+    await q.click('.pf[data-name="d1"]');await q.keyboard.type('Jan 1');await q.keyboard.press('Tab');await q.keyboard.type('Feb 2');await q.keyboard.press('Enter');await q.waitForTimeout(200);
+    const t1=await e(()=>({v:Object.values(__f.App.fields).sort(),h:__f.History.undo.length}));
+    ok('two fields sharing a tooltip are filled one after the other',t1.v.join()==='Feb 2,Jan 1',t1);
+    await e(()=>__f.History.undoNow());await q.waitForTimeout(150);
+    const t2=await e(()=>Object.values(__f.App.fields));
+    ok('one undo takes back only the last of two fields that share a tooltip',t2.length===1&&t2[0]==='Jan 1',t2);
+    await q.close();
+  }
+  /* G3: an Initials field made in Forms stays initials after save and reopen */
+  {
+    const q=await v9gOpen('v9g-init.pdf',1),e=(f,a)=>q.evaluate(f,a);
+    await e(()=>{__f.setGroup('sign');});await q.waitForSelector('.pf.pf-sig',{timeout:8000});await q.waitForTimeout(200);
+    await q.click('.pf.pf-sig');await q.waitForSelector('.dlg',{timeout:5000});await q.waitForTimeout(300);
+    const i1=await e(()=>({t:document.querySelector('.dlg')?.textContent||'',pad:document.querySelector('.sig-pad')?.getAttribute('aria-label')}));
+    ok('a signature field named Initials1 asks for initials',/Add your initials/.test(i1.t)&&/initials/i.test(i1.pad||''),i1);
+    await q.keyboard.press('Escape');await q.waitForTimeout(200);
+    await q.close();
+  }
+  /* G5, G6: the Comments panel */
+  {
+    const q=await v9gOpen('v9g-cm.pdf',1),e=(f,a)=>q.evaluate(f,a);
+    await q.waitForFunction(()=>__f.FileCm.list.length>=4,null,{timeout:15000});
+    await e(()=>{const f=__f;f.setGroup('comment');f.Layout.side(true);f.setSideTab('comments');f.CmList.render();});await q.waitForTimeout(500);
+    const l1=await e(()=>({bad:[...document.querySelectorAll('.cm-list .cm-it')].filter(b=>b.getAttribute('role')||b.parentElement.getAttribute('role')!=='listitem'||b.parentElement.parentElement!==document.querySelector('.cm-list')).length,
+      n:document.querySelectorAll('.cm-list .cm-it').length,hd:[...document.querySelectorAll('.cm-list .cm-pg')].every(x=>x.getAttribute('role')==='presentation')}));
+    ok('the comments list: every row button sits in a list item, and the page headers are not list items',l1.n>=4&&l1.bad===0&&l1.hd,l1);
+    if(typeof q.locator('.cm-list').ariaSnapshot==='function'){
+      const sn=await q.locator('.cm-list').ariaSnapshot();
+      ok('the accessibility snapshot has list items that hold buttons',/listitem/.test(sn)&&/- button/.test(sn)&&!/- listitem: *\n?\s*$/.test(sn),sn.slice(0,300));
+    }
+    /* a page object stays selected while the list's Delete keys remove two file comments */
+    await e(()=>{const f=__f,p=f.App.pages[0];p.objs.push({id:'v9gf',type:'field',kind:'text',name:'V9gSel',x:400,y:700,w:100,h:20,rot:0,bd:'#6B7A99',color:'#000000'});f.objsChanged(p);f.Sel.set(p.id,['v9gf']);});
+    const c0=await e(()=>({ext:document.querySelectorAll('.cm-list .cm-it.ext').length,fc:__f.FileCm.list.length}));
+    await e(()=>document.querySelector('.cm-list .cm-it.ext').focus());
+    await q.keyboard.press('Delete');await q.waitForTimeout(300);
+    const c1=await e(()=>({ext:document.querySelectorAll('.cm-list .cm-it.ext').length,inList:!!document.activeElement?.closest('.cm-it'),has:!!__f.App.pages[0].objs.find(o=>o.id==='v9gf')}));
+    ok('Delete on a focused file comment deletes it and the focus stays on a row of the list',c1.ext===c0.ext-1&&c1.inList&&c1.has,[c0,c1]);
+    await q.keyboard.press('Delete');await q.waitForTimeout(300);
+    const c2=await e(()=>({ext:document.querySelectorAll('.cm-list .cm-it.ext').length,has:!!__f.App.pages[0].objs.find(o=>o.id==='v9gf')}));
+    ok('a second Delete deletes the next file comment and never the selected page object',c2.ext===c0.ext-2&&c2.has,[c0,c2]);
+    await q.close();
+  }
+  /* G7, G8, G9, G10: Measure */
+  {
+    const q=await v9gOpen('form.pdf',1),e=(f,a)=>q.evaluate(f,a);
+    await e(()=>{__f.setGroup('comment');__f.setZoom(1);__f.goToPage(0);});await q.waitForTimeout(400);
+    const R=await e(()=>{const r=__f.Viewer.views.get(__f.App.pages[0].id).wrap.getBoundingClientRect();return {l:r.left,t:r.top,w:r.width,h:r.height};});
+    const at=(fx,fy)=>[R.l+R.w*fx,R.t+R.h*fy];
+    const corners=async n=>{for(const [fx,fy] of [[0.25,0.55],[0.55,0.6],[0.5,0.8],[0.3,0.85]].slice(0,n)){await q.mouse.move(...at(fx,fy));await q.mouse.click(...at(fx,fy));await q.waitForTimeout(120);}};
+    await pickTool(q,'mperim');await corners(3);
+    const m0=await e(()=>__f.MeasureT.st?.P.length);
+    await q.keyboard.press('Control+f');await q.waitForSelector('.findbar .field',{timeout:5000});await q.waitForTimeout(150);
+    await q.keyboard.type('Lines');await q.keyboard.press('Backspace');await q.waitForTimeout(100);
+    const m1=await e(()=>({v:document.querySelector('.findbar .field').value,P:__f.MeasureT.st?.P.length}));
+    ok('with a perimeter half drawn, Backspace in the Find field edits the field and keeps the corners',m0===6&&m1.v==='Line'&&m1.P===6,[m0,m1]);
+    await q.keyboard.press('Enter');await q.waitForTimeout(150);
+    ok('Enter in the Find field is the field’s and does not finish the perimeter',await e(()=>!!__f.MeasureT.st&&__f.MeasureT.st.P.length===6&&!__f.App.pages[0].objs.some(o=>o.type==='measure')));
+    await q.keyboard.press('Escape');await q.waitForTimeout(150);
+    await e(()=>{if(document.querySelector('.findbar')) document.querySelector('.findbar .ib[aria-label*="Close"]')?.click();});
+    await e(()=>__f.MeasureT.clear());
+    /* the split menu */
+    await pickTool(q,'mperim');await corners(3);
+    await q.click('#strip .split[data-members~="mdist"] .arrow');await q.waitForSelector('.menu');await q.waitForTimeout(150);
+    await q.keyboard.press('ArrowDown');await q.keyboard.press('Enter');await q.waitForTimeout(250);
+    const m2=await e(()=>({menu:!!document.querySelector('.menu'),tool:__f.App.tool,made:__f.App.pages[0].objs.some(o=>o.type==='measure')}));
+    ok('Enter in the Measure split menu chooses its item and finishes no perimeter',!m2.menu&&!m2.made,m2);
+    await e(()=>{__f.setTool('select');__f.MeasureT.clear();});
+    /* G8: undo while a perimeter is half drawn */
+    await e(()=>{const f=__f,p=f.App.pages[0];f.MeasureT.make(p,'dist',[100,100,300,100]);});
+    await pickTool(q,'mperim');await corners(2);
+    await e(()=>document.querySelector('#desk').focus());
+    await q.keyboard.press('Control+z');await q.waitForTimeout(250);
+    ok('undo during a half-drawn perimeter clears it',await e(()=>__f.MeasureT.st==null));
+    await corners(3);await q.keyboard.press('Enter');await q.waitForTimeout(250);
+    const m3=await e(()=>__f.App.pages[0].objs.filter(o=>o.type==='measure').map(o=>o.kind));
+    ok('after that undo the next clicks start a new perimeter that finishes',m3.join()==='perim',m3);
+    /* G9 */
+    await e(()=>{const f=__f;f.setTool('mdist');f.MeasureT.cal=true;f.MeasureT.make(f.App.pages[0],'dist',[100,300,300,300]);});
+    await q.waitForSelector('.dlg',{timeout:4000});await q.keyboard.press('Escape');await q.waitForTimeout(250);
+    const st9=await e(()=>document.querySelector('#status').textContent);
+    ok('after a scale is calibrated the status line shows the Distance tool’s hint again',/Drag from one point to another/.test(st9),st9);
+    /* G10 */
+    await e(()=>{__f.setTool('select');__f.App.dirty=false;});
+    const h0=await e(()=>__f.History.undo.length);
+    await e(()=>{window.__v9gD=__f.MeasureT.dialog();});await q.waitForSelector('.dlg',{timeout:4000});
+    await q.click('.dlg footer .btn.primary');await q.waitForTimeout(300);
+    const s10=await e(()=>({h:__f.History.undo.length,dirty:__f.App.dirty}));
+    ok('Apply in the Scale dialog with nothing changed adds no undo step and leaves the document unchanged',s10.h===h0&&s10.dirty===false,[h0,s10]);
+    await e(()=>{window.__v9gD=__f.MeasureT.dialog();});await q.waitForSelector('.dlg',{timeout:4000});
+    await q.fill('.dlg .ms-dlg input[aria-label="Length it stands for"]','7');await q.click('.dlg footer .btn.primary');await q.waitForTimeout(300);
+    ok('Apply with a change still sets the scale as one undo step',await e(()=>__f.History.undo.length)===h0+1&&await e(()=>__f.App.mscale.rv===7),await e(()=>[__f.History.undo.length,__f.App.mscale]));
+    await q.close();
+  }
+  }
+  /* ----- v1.9.1 fix round 1, group G: forms and Fill & Sign (G1 Tab at the ends, G2 a taken field's name, G3 thumbnails, G4 the fill toast and the Forms row, G5 kept signatures) ----- */
+  {
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  const v93gD=path.join(D7,'v93g');fs.mkdirSync(v93gD,{recursive:true});
+  PYX([path.join(__dirname,'mk_r1g.py'),v93gD]);
+  const v93gOpen=async(file,o={})=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    if(o.init) await q.evaluate(o.init);
+    const [fc]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(v93gD,file));
+    await q.waitForFunction(()=>__f.App.pages.length>0&&!!document.querySelector('#pages .pw canvas'),null,{timeout:60000});
+    return q;
+  };
+  const v93gToasts=q=>q.evaluate(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
+  const v93gOut=q=>q.evaluate(()=>{const a=document.activeElement;return {tag:a?.tagName,cls:a?.className?.toString().slice(0,40),inField:!!a?.closest?.('.pf,.ob-field'),body:a===document.body};});
+
+  /* G1: Tab at either end of the field order is not trapped */
+  {
+    const q=await v93gOpen('g-checks.pdf');
+    await q.evaluate(()=>__f.setGroup('sign'));await q.waitForTimeout(500);
+    await q.waitForSelector('#pages .pf[tabindex]');
+    const pick=(nm)=>q.evaluate(nm=>{const el=[...document.querySelectorAll('#pages .pf')].find(e=>e.dataset.name===nm);el.focus();return document.activeElement===el;},nm);
+    ok('G1: set-up, a PDF form of two check boxes is reachable by focus',await pick('last')&&await pick('first'));
+    await pick('first');await q.keyboard.press('Tab');
+    const mid=await q.evaluate(()=>document.activeElement.dataset?.name);
+    ok('G1: Tab on a check box still moves to the next field',mid==='last',mid);
+    await q.keyboard.press('Tab');
+    const e1=await v93gOut(q);
+    ok('G1: Tab from the last check box of the PDF leaves the field layer',!e1.inField,e1);
+    await pick('first');await q.keyboard.press('Shift+Tab');
+    const e2=await v93gOut(q);
+    ok('G1: Shift+Tab from the first check box of the PDF leaves the field layer',!e2.inField,e2);
+    await q.close();
+  }
+  {
+    const q=await v93gOpen('g-plain.pdf');
+    await q.evaluate(()=>{const f=__f,p=f.App.pages[0];p.objs.push({id:'v93a',type:'field',kind:'check',name:'Own1',on:'Yes',value:'Off',x:100,y:100,w:16,h:16,rot:0,bd:'#6B7A99',color:'#000000'},{id:'v93b',type:'field',kind:'check',name:'Own2',on:'Yes',value:'Off',x:100,y:140,w:16,h:16,rot:0,bd:'#6B7A99',color:'#000000'});f.objsChanged(p);f.setGroup('sign');});
+    await q.waitForSelector('#pages .ob-field[tabindex]');
+    const pick=id=>q.evaluate(id=>{const el=__f.Viewer.views.get(__f.App.pages[0].id).omap.get(id);el.focus();return document.activeElement===el;},id);
+    await pick('v93a');await q.keyboard.press('Tab');
+    const mid=await q.evaluate(()=>document.activeElement.dataset?.oid);
+    ok('G1: Tab on Folio’s own check box moves to the next one',mid==='v93b',mid);
+    await q.keyboard.press('Tab');const e1=await v93gOut(q);
+    ok('G1: Tab from the last of Folio’s own check boxes leaves the field layer',!e1.inField,e1);
+    await pick('v93a');await q.keyboard.press('Shift+Tab');const e2=await v93gOut(q);
+    ok('G1: Shift+Tab from the first of Folio’s own check boxes leaves the field layer',!e2.inField,e2);
+    await q.close();
+  }
+  {
+    const q=await v93gOpen('g-textonly.pdf');
+    await q.evaluate(()=>__f.setGroup('sign'));await q.waitForSelector('#pages .pf-text');
+    await q.click('#pages .pf-text');await q.waitForSelector('#pages .pf-text input');
+    await q.keyboard.press('Tab');await q.waitForTimeout(200);
+    const e1=await v93gOut(q);
+    ok('G1: Tab from the last text field ends the edit and leaves the focus on the field, not on the page body',!e1.body&&(await q.evaluate(()=>!document.querySelector('#pages .pf-text input'))),e1);
+    await q.close();
+  }
+
+  /* G2: taking a PDF field whose name a field object of yours has gives the two their own names, and the download has both values */
+  {
+    const q=await v93gOpen('g-plain.pdf');
+    await q.evaluate(async()=>{
+      const f=__f,p=f.App.pages[0];
+      p.objs.push({id:'v93m',type:'field',kind:'text',name:'Text1',value:'Mine',x:100,y:100,w:160,h:20,rot:0,bd:'#6B7A99',color:'#000000'});f.objsChanged(p);
+      const bb=await (await fetch('v93g/g-formb.pdf')).arrayBuffer();await f.insertPdf(new File([bb],'g-formb.pdf',{type:'application/pdf'}),1);
+    });
+    await q.waitForFunction(()=>__f.App.pages.length===2,null,{timeout:20000});await q.waitForTimeout(800);
+    const r=await q.evaluate(async()=>{
+      const f=__f,p=f.App.pages[1],m=await f.FieldModel.get(p);
+      f.setGroup('forms');
+      const now0=__fi.FormTake.now;__fi.FormTake.now=()=>{__fi.FormTake.now=now0;return null;};
+      __fi.Hooks.pdfField({clientX:0,clientY:0},p,m.fields.find(x=>x.name==='Text1'));
+      for(let i=0;i<60&&!(f.App.clean.gone||[]).some(g=>g.field);i++) await new Promise(r=>setTimeout(r,100));
+      __fi.FormTake.now=now0;
+      return f.App.pages.flatMap(x=>x.objs.filter(o=>o.type==='field').map(o=>[o.name,o.value]));
+    });
+    ok('G2: the taken PDF field gets a name of its own beside your Text1',r.length===2&&new Set(r.map(x=>x[0])).size===2&&r.some(x=>x[0]==='Text1'&&x[1]==='Mine')&&r.some(x=>x[0]!=='Text1'&&x[1]==='Bob'),r);
+    const dp=q.waitForEvent('download',{timeout:30000});await q.keyboard.press('Control+e');
+    await q.locator('.dlg footer button:has-text("Save anyway")').click({timeout:4000}).catch(()=>{});
+    const d=await dp;const fp=path.join(v93gD,'g2-out.pdf');await d.saveAs(fp);
+    const flds=JSON.parse(PYX(['-c',`import pikepdf,json,sys
+q=pikepdf.open(sys.argv[1])
+print(json.dumps(sorted([str(x.get('/T')),str(x.get('/V'))] for x in q.Root.AcroForm.Fields)))`,fp]).toString().trim());
+    ok('G2: the download has two fields, with both values',flds.length===2&&flds.some(x=>x[1]==='Mine')&&flds.some(x=>x[1]==='Bob')&&flds[0][0]!==flds[1][0],flds);
+    await q.close();
+  }
+
+  /* G3: field objects drawn in thumbnails and the Organize grid are not tab stops */
+  {
+    const q=await v93gOpen('g-plain.pdf');
+    await q.evaluate(()=>{const f=__f,p=f.App.pages[0];p.objs.push({id:'v93c',type:'field',kind:'check',name:'Own1',on:'Yes',value:'Off',x:100,y:100,w:16,h:16,rot:0,bd:'#6B7A99',color:'#000000'});f.objsChanged(p);f.setGroup('sign');});
+    await q.waitForSelector('#pages .ob-field[tabindex]');await q.waitForTimeout(600);
+    await q.evaluate(()=>__f.objsChanged(__f.App.pages[0]));await q.waitForTimeout(600);/* repaint the thumbnail in Fill & Sign: painted before it, the copy has no tab stop whatever the code does (v1.9.1 fix round 3, G2) */
+    const c1=await q.evaluate(()=>({thumbs:document.querySelectorAll('#thumbs .ob-field').length,thumbTab:document.querySelectorAll('#thumbs .ob-field[tabindex]').length,thumbRole:document.querySelectorAll('#thumbs .ob-field[role]').length,main:document.querySelectorAll('#pages .ob-field[tabindex]').length}));
+    ok('G3: in Fill & Sign the thumbnails draw the field but it has no tab stop or role, while the page’s own does',c1.thumbs>0&&c1.thumbTab===0&&c1.thumbRole===0&&c1.main===1,c1);
+    await q.evaluate(()=>__f.setGroup('organize'));await q.waitForTimeout(700);
+    const c2=await q.evaluate(()=>{const L=[...document.querySelectorAll('#org .ob-field')];return {n:L.length,bad:L.filter(e=>['tabindex','role','aria-checked','aria-label'].some(a=>e.hasAttribute(a))).length};});
+    ok('G3: in the Organize grid the field objects are drawn and none is a tab stop or has a role or label',c2.n>0&&c2.bad===0,c2);
+    await q.evaluate(()=>__f.setGroup('sign'));await q.waitForTimeout(600);
+    await q.evaluate(()=>__f.objsChanged(__f.App.pages[0]));await q.waitForTimeout(600);
+    const c3=await q.evaluate(()=>{const t=document.querySelector('#thumbs .thumb, #thumbs > *');t?.setAttribute('tabindex','0');t?.focus();return !!t&&document.activeElement===t&&document.querySelectorAll('#thumbs .ob-field').length>0;});
+    await q.keyboard.press('Tab');
+    const c4=await q.evaluate(()=>!!document.activeElement?.closest?.('#thumbs .ob-field'));
+    ok('G3: in Fill & Sign, Tab from thumbnail 1 does not land on a field drawn in a thumbnail',c3&&!c4,[c3,c4]);
+    await q.close();
+  }
+
+  /* G4: the fill toast and the Forms row come from PDF.js's field objects, with no page limit */
+  {
+    const formsRow=q=>q.evaluate(()=>{const t=[...document.querySelectorAll('dt')].find(d=>d.textContent==='Forms');return t?t.nextElementSibling?.textContent:null;});
+    const done=q=>q.waitForFunction(()=>[...__f.App.sources.values()][0]?.fillable!=null,null,{timeout:30000});
+    const FILL=/form you can fill in/;
+    {
+      const q=await v93gOpen('g-longsigned.pdf');await done(q).catch(()=>{});await q.waitForTimeout(500);
+      const t=await v93gToasts(q),row=await formsRow(q),fl=await q.evaluate(()=>[...__f.App.sources.values()][0]?.fillable);
+      ok('G4: a 310-page file whose only field is a signed signature has no fill toast and no Forms row',fl===false&&!FILL.test(t)&&row===null,[fl,t,row]);
+      await q.close();
+    }
+    {
+      const q=await v93gOpen('g-long305.pdf');
+      await q.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/form you can fill in/.test(t.textContent)),null,{timeout:30000}).catch(()=>{});
+      const t=await v93gToasts(q),row=await formsRow(q);
+      ok('G4: a 310-page file with a text field only on page 305 gets the fill toast and the Forms row',FILL.test(t)&&row==='Fillable fields',[t,row]);
+      await q.close();
+    }
+    {
+      const q=await v93gOpen('g-hybrid.pdf');await done(q).catch(()=>{});await q.waitForTimeout(300);
+      const row=await formsRow(q);
+      ok('G4: a hybrid form (fields and XFA) says Fillable fields',row==='Fillable fields',row);
+      await q.close();
+    }
+    {
+      const q=await v93gOpen('g-xfaonly.pdf');
+      await q.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/XFA form/.test(t.textContent)),null,{timeout:15000}).catch(()=>{});
+      await q.waitForFunction(()=>[...document.querySelectorAll('dt')].some(d=>d.textContent==='Forms'),null,{timeout:10000}).catch(()=>{});
+      const row=await formsRow(q);
+      ok('G4: an XFA-only form says XFA form (not supported)',row==='XFA form (not supported)',row);
+      await q.close();
+    }
+  }
+
+  /* G5: kept signatures that are over the cap are re-encoded; a full storage gets its own toast */
+  {
+    const q=await v93gOpen('g-plain.pdf');
+    const big=await q.evaluate(async()=>{
+      const c=document.createElement('canvas');c.width=c.height=1400;const x=c.getContext('2d');
+      let sd=7;const rnd=()=>(sd=(sd*16807)%2147483647)/2147483647;/* a scribble (black strokes at random) and a band of random grey pixels: noise doesn't compress, so the data URL is over the cap whatever the engine's PNG encoder (round 15 ff.1) */
+      x.lineWidth=2;for(let k=0;k<30;k++){x.beginPath();x.moveTo(rnd()*1400,rnd()*1400);x.lineTo(rnd()*1400,rnd()*1400);x.stroke();}
+      const noise=x.createImageData(1400,160);for(let i=0;i<noise.data.length;i+=4){noise.data[i]=noise.data[i+1]=noise.data[i+2]=rnd()*256|0;noise.data[i+3]=255;}x.putImageData(noise,0,0);
+      const url=c.toDataURL('image/png');
+      __f.Prefs.set('sigs',[{kind:'sig',url,w:1400,h:1400,at:1}]);
+      return url.length;
+    });
+    await q.reload();await q.waitForFunction(()=>window.__f);
+    await q.waitForFunction(()=>(__f.Sigs.all()[0]?.url.length||1e9)<400000,null,{timeout:15000}).catch(()=>{});
+    const after=await q.evaluate(()=>{const L=__f.Sigs.all();return {n:L.length,len:L[0]?.url.length,w:L[0]?.w};});
+    ok('G5: a kept signature of over the cap is under the cap after the shrink pass',big>450000&&big<4000000&&after.n===1&&after.len<400000&&after.w<=800,[big,after]);
+    const st=await q.evaluate(()=>{
+      const p0=__f.Prefs.set;__f.Prefs.set=()=>false;
+      const c=document.createElement('canvas');c.width=60;c.height=20;c.getContext('2d').fillRect(2,2,40,10);
+      const r=__f.Sigs.add({kind:'sig',url:c.toDataURL('image/png'),w:60,h:20,at:2});
+      __f.Prefs.set=p0;return {r,t:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | ')};
+    });
+    ok('G5: with the storage full, a small signature gets the storage toast',st.r===false&&/storage for Folio is full/.test(st.t)&&!/too large/.test(st.t),st);
+    await q.evaluate(()=>__f.Prefs.set('sigs',[]));
+    await q.close();
+  }
+  }
+  /* ----- v1.9.1 fix round 2, group G: forms and Fill & Sign (G1 Tab with a selection, G2 an orphan field, G3 a signature added during the shrink, G7 the too-large toast) ----- */
+  {
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  const v94gD=path.join(D7,'v94g');fs.mkdirSync(v94gD,{recursive:true});
+  PYX([path.join(__dirname,'mk_r2g.py'),v94gD]);
+  PYX([path.join(__dirname,'mk_r1g.py'),v94gD]);
+  const v94gOpen=async(file)=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    const [fc]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(v94gD,file));
+    await q.waitForFunction(()=>__f.App.pages.length>0&&!!document.querySelector('#pages .pw canvas'),null,{timeout:60000});
+    return q;
+  };
+  const v94gIn=q=>q.evaluate(()=>{const a=document.activeElement;return {inField:!!a?.closest?.('.pf,.ob-field'),body:a===document.body,sel:[...__f.Sel.ids]};});
+  const v94gShape=q=>q.evaluate(()=>{const f=__f,p=f.App.pages[0];p.objs.push({id:'v94s',type:'shape',shape:'rect',fill:'#22aa55',x:300,y:300,w:60,h:40,rot:0});f.objsChanged(p);f.setGroup('sign');f.Sel.set(p.id,['v94s']);});
+
+  /* G1: with an object selected, Tab at the ends leaves the layer and keeps the selection; Delete in a field leaves the object */
+  {
+    const q=await v94gOpen('g-checks.pdf');
+    await v94gShape(q);await q.waitForSelector('#pages .pf[tabindex]');
+    const pick=nm=>q.evaluate(nm=>{const el=[...document.querySelectorAll('#pages .pf')].find(e=>e.dataset.name===nm);el.focus();return document.activeElement===el;},nm);
+    await pick('last');await q.keyboard.press('Tab');
+    const e1=await v94gIn(q);
+    ok('G1 r2: Tab from the last check box of the PDF leaves the field layer and the selection stays',!e1.inField&&e1.sel.join()==='v94s',e1);
+    await pick('first');await q.keyboard.press('Shift+Tab');
+    const e2=await v94gIn(q);
+    ok('G1 r2: Shift+Tab from the first check box of the PDF leaves the field layer and the selection stays',!e2.inField&&e2.sel.join()==='v94s',e2);
+    await pick('first');await q.keyboard.press('Delete');
+    const d=await q.evaluate(()=>!!__f.App.pages[0].objs.find(o=>o.id==='v94s'));
+    ok('G1 r2: Delete with a PDF check box focused leaves the selected object in place',d);
+    await q.close();
+  }
+  {
+    const q=await v94gOpen('g-plain.pdf');
+    await q.evaluate(()=>{const f=__f,p=f.App.pages[0];p.objs.push({id:'v94a',type:'field',kind:'check',name:'Own1',on:'Yes',value:'Off',x:100,y:100,w:16,h:16,rot:0,bd:'#6B7A99',color:'#000000'},{id:'v94b',type:'field',kind:'check',name:'Own2',on:'Yes',value:'Off',x:100,y:140,w:16,h:16,rot:0,bd:'#6B7A99',color:'#000000'});f.objsChanged(p);});
+    await v94gShape(q);await q.waitForSelector('#pages .ob-field[tabindex]');
+    const pick=id=>q.evaluate(id=>{const el=__f.Viewer.views.get(__f.App.pages[0].id).omap.get(id);el.focus();return document.activeElement===el;},id);
+    await pick('v94b');await q.keyboard.press('Tab');
+    const e1=await v94gIn(q);
+    ok('G1 r2: Tab from the last of Folio’s own check boxes leaves the layer and the selection stays',!e1.inField&&e1.sel.join()==='v94s',e1);
+    await pick('v94a');await q.keyboard.press('Shift+Tab');
+    const e2=await v94gIn(q);
+    ok('G1 r2: Shift+Tab from the first of Folio’s own check boxes leaves the layer and the selection stays',!e2.inField&&e2.sel.join()==='v94s',e2);
+    await pick('v94a');await q.keyboard.press('Delete');
+    const d=await q.evaluate(()=>['v94s','v94a'].every(id=>!!__f.App.pages[0].objs.find(o=>o.id===id)));
+    ok('G1 r2: Delete with one of Folio’s own check boxes focused deletes nothing',d);
+    await q.close();
+  }
+
+  /* G2: a field whose widget is on no page does not make the fill toast or the Forms row */
+  {
+    const q=await v94gOpen('r2g-orphan.pdf');
+    await q.waitForFunction(()=>[...__f.App.sources.values()][0]?.fillable!=null,null,{timeout:15000}).catch(()=>{});await q.waitForTimeout(400);
+    const r=await q.evaluate(()=>({f:[...__f.App.sources.values()][0]?.fillable,t:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '),row:[...document.querySelectorAll('dt')].some(d=>d.textContent==='Forms')}));
+    ok('G2 r2: a widget of a deleted page is not fillable: no toast, no Forms row',r.f===false&&!/form you can fill in/.test(r.t)&&!r.row,r);
+    await q.close();
+  }
+
+  /* G3: a signature added while the shrink waits on its decode is still there after it */
+  {
+    const q=await v94gOpen('g-plain.pdf');
+    const r=await q.evaluate(async()=>{
+      const c=document.createElement('canvas');c.width=c.height=1400;const x=c.getContext('2d');
+      let sd=9;const rnd=()=>(sd=(sd*16807)%2147483647)/2147483647;
+      x.lineWidth=2;for(let k=0;k<60;k++){x.beginPath();x.moveTo(rnd()*1400,rnd()*1400);x.lineTo(rnd()*1400,rnd()*1400);x.stroke();}
+      const url=c.toDataURL('image/png');
+      __f.Prefs.set('sigs',[{kind:'sig',url,w:1400,h:1400,at:1}]);
+      const sm=__f.Sigs.shrink();
+      const c2=document.createElement('canvas');c2.width=60;c2.height=20;c2.getContext('2d').fillRect(2,2,40,10);
+      __f.Sigs.add({kind:'init',url:c2.toDataURL('image/png'),w:60,h:20,at:2});
+      await sm;
+      const L=__f.Sigs.all();return {n:L.length,kinds:L.map(s=>s.kind).sort().join(),big:L.some(s=>s.url.length>400000)};
+    });
+    ok('G3 r2: a signature added during the shrink survives it, and the big one is re-encoded',r.n===2&&r.kinds==='init,sig'&&!r.big,r);
+    await q.evaluate(()=>__f.Prefs.set('sigs',[]));
+    await q.close();
+  }
+
+  /* G7: a signature over the cap says so once and isn't kept */
+  {
+    const q=await v94gOpen('g-plain.pdf');
+    const r=await q.evaluate(()=>{
+      __f.Prefs.set('sigs',[]);
+      const before=JSON.stringify(__f.Sigs.all());
+      document.querySelectorAll('.toast').forEach(t=>t.remove());
+      const ret=__f.Sigs.add({kind:'sig',url:'data:image/png;base64,'+'A'.repeat(400001),w:10,h:10,at:3});
+      const t=[...document.querySelectorAll('.toast')].map(t=>t.textContent).filter(x=>/too large to keep on this device/.test(x));
+      return {ret,n:t.length,same:before===JSON.stringify(__f.Sigs.all())};
+    });
+    ok('G7 r2: a signature over the cap returns false with one too-large toast and the list unchanged',r.ret===false&&r.n===1&&r.same,r);
+    await q.close();
+  }
+  }
+
+  /* ----- v1.9.1 fix round 3, group G: forms and Fill & Sign (G1 a selection made while a field has the focus) ----- */
+  {
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  const v95gD=path.join(D7,'v95g');fs.mkdirSync(v95gD,{recursive:true});
+  PYX(['-c',`import sys,os
+from reportlab.pdfgen import canvas
+from reportlab.lib.pagesizes import letter
+import pikepdf
+from pikepdf import Name,Dictionary,Array,String
+W,H=letter
+fn=os.path.join(sys.argv[1],'v95g-form.pdf')
+c=canvas.Canvas(fn,pagesize=letter);f=c.acroForm
+f.textfield(name='who',tooltip='who',x=72,y=H-150,width=200,height=20,fontSize=12,borderWidth=1,forceBorder=True)
+f.checkbox(name='agree',tooltip='agree',x=72,y=H-190,size=16,borderWidth=1,forceBorder=True)
+for i in range(3):
+    c.drawString(72,H-60,'page %d'%(i+1));c.showPage()
+c.save()
+q=pikepdf.open(fn,allow_overwriting_input=True)
+pg=q.pages[0].obj
+w=q.make_indirect(Dictionary(Type=Name.Annot,Subtype=Name.Widget,FT=Name.Sig,T=String('signhere'),Rect=[72,H-300,252,H-240],F=4,P=pg))
+pg.Annots.append(w);q.Root.AcroForm.Fields.append(w)
+q.save(fn)`,v95gD]);
+  const v95gOpen=async()=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    await q.evaluate(()=>__f.Prefs.set('sigs',[]));
+    const [fc]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(v95gD,'v95g-form.pdf'));
+    await q.waitForFunction(()=>__f.App.pages.length===3&&!!document.querySelector('#pages .pw canvas'),null,{timeout:60000});
+    await q.evaluate(()=>__f.setGroup('sign'));await q.waitForSelector('#pages .pf[tabindex]');
+    return q;
+  };
+  const v95gState=q=>q.evaluate(()=>{const a=document.activeElement,o=__f.Sel.objs()[0];return {field:!!a?.closest?.('.pf,.ob-field'),desk:a?.id==='desk',n:__f.Sel.ids.size,sig:o?.sig||o?.type||null,x:o?.x??null,cur:__f.App.cur,objs:__f.App.pages[0].objs.length};});
+  /* draw on the pad and press Use, then ArrowRight and Delete */
+  const v95gDraw=async q=>{
+    await q.waitForSelector('.sig-pad',{timeout:5000});await q.waitForTimeout(150);
+    const r=await q.evaluate(()=>{const r=document.querySelector('.sig-pad').getBoundingClientRect();return [r.left,r.top];});
+    await q.mouse.move(r[0]+40,r[1]+100);await q.mouse.down();
+    for(let i=1;i<=24;i++) await q.mouse.move(r[0]+40+i*12,r[1]+100-Math.sin(i/2)*30);
+    await q.mouse.up();
+    await q.click('.dlg footer .btn.primary');
+    await q.waitForFunction(()=>__f.App.pages[0].objs.some(o=>o.sig==='sig')&&!document.querySelector('.dlg'),null,{timeout:10000}).catch(()=>{});
+    await q.waitForTimeout(300);
+  };
+  const v95gKeys=async(q,name)=>{
+    const s0=await v95gState(q);
+    await q.keyboard.press('ArrowRight');await q.waitForTimeout(150);
+    const s1=await v95gState(q);
+    ok(name+': the signature is selected, and ArrowRight moves it and not the page (v1.9.1 fix round 3, G1)',s0.sig==='sig'&&s0.n===1&&s1.x>s0.x&&s1.cur===0,[s0,s1]);
+    await q.keyboard.press('Delete');await q.waitForTimeout(150);
+    const s2=await v95gState(q);
+    ok(name+': and Delete removes it (v1.9.1 fix round 3, G1)',s2.objs===s0.objs-1&&s2.n===0,[s0,s2]);
+  };
+  {
+    const q=await v95gOpen();
+    const f0=await q.evaluate(()=>{const el=[...document.querySelectorAll('#pages .pf')].find(e=>e.dataset.name==='signhere');el?.focus();return !!el&&document.activeElement===el;});
+    await q.keyboard.press('Enter');
+    const d0=await q.waitForSelector('.sig-pad',{timeout:5000}).then(()=>true).catch(()=>false);
+    ok('G1 r3 set-up: Enter on the focused PDF signature field opens the drawing dialog',f0&&d0,[f0,d0]);
+    if(d0){await v95gDraw(q);await v95gKeys(q,'G1 r3: a signature placed from the keyboard in the PDF’s signature field');}
+    await q.close();
+  }
+  {
+    const q=await v95gOpen();
+    await q.evaluate(()=>{const f=__f,p=f.App.pages[0];p.objs.push({id:'v95gs',type:'field',kind:'sig',name:'Own',x:300,y:400,w:180,h:50,rot:0,bd:'#6B7A99',color:'#000000'});f.objsChanged(p);});
+    await q.waitForSelector('#pages .ob-field[tabindex]');
+    const f0=await q.evaluate(()=>{const el=__f.Viewer.views.get(__f.App.pages[0].id).omap.get('v95gs');el.focus();return document.activeElement===el;});
+    await q.keyboard.press('Enter');
+    const d0=await q.waitForSelector('.sig-pad',{timeout:5000}).then(()=>true).catch(()=>false);
+    ok('G1 r3 set-up: Enter on Folio’s own signature field opens the drawing dialog',f0&&d0,[f0,d0]);
+    if(d0){await v95gDraw(q);await v95gKeys(q,'G1 r3: the same in Folio’s own signature field');}
+    await q.close();
+  }
+  {
+    const q=await v95gOpen();
+    await q.evaluate(()=>{const f=__f,p=f.App.pages[0];p.objs.push({id:'v95gr',type:'shape',shape:'rect',fill:'#22aa55',x:300,y:300,w:60,h:40,rot:0});f.objsChanged(p);f.setGroup('sign');f.Sel.set(p.id,['v95gr']);});
+    await q.keyboard.press('Control+c');await q.waitForTimeout(150);
+    await q.evaluate(()=>__f.Sel.clear());
+    const f0=await q.evaluate(()=>{const el=[...document.querySelectorAll('#pages .pf')].find(e=>e.dataset.name==='agree');el?.focus();return !!el&&document.activeElement===el;});
+    await q.keyboard.press('Control+v');
+    await q.waitForFunction(()=>__f.App.pages[0].objs.length===2&&__f.Sel.ids.size===1,null,{timeout:5000}).catch(()=>{});
+    const s0=await v95gState(q);
+    await q.keyboard.press('Delete');await q.waitForTimeout(150);
+    const s1=await v95gState(q);
+    ok('G1 r3: after Ctrl+V with a PDF check box focused, Delete removes the pasted object (v1.9.1 fix round 3, G1)',f0&&s0.objs===2&&s0.n===1&&s1.objs===1&&s1.n===0,[f0,s0,s1]);
+    await q.close();
+  }
+  {
+    const q=await v95gOpen();
+    await q.evaluate(()=>{const f=__f,p=f.App.pages[0];p.objs.push({id:'v95gr',type:'shape',shape:'rect',fill:'#22aa55',x:300,y:300,w:60,h:40,rot:0});f.objsChanged(p);f.setGroup('sign');f.Sel.set(p.id,['v95gr']);});
+    const r=await q.evaluate(()=>{
+      const el=[...document.querySelectorAll('#pages .pf')].find(e=>e.dataset.name==='agree');el?.focus();
+      const f0=!!el&&document.activeElement===el;
+      __f.Sel.set(__f.App.pages[0].id,['v95gr']);
+      return {f0,kept:document.activeElement===el};
+    });
+    ok('G1 r3: setting the same selection again leaves the focus in the field (v1.9.1 fix round 3, G1)',r.f0&&r.kept,r);
+    await q.close();
+  }
+  }
+
+  /* ----- v1.9.1 fix round 4, group G: forms and Fill & Sign (G1 Tab goes on from the field a selection took the focus from) ----- */
+  {
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  const v96gD=path.join(D7,'v96g');fs.mkdirSync(v96gD,{recursive:true});
+  PYX(['-c',`import sys,os
+from reportlab.pdfgen import canvas
+from reportlab.lib.pagesizes import letter
+import pikepdf
+from pikepdf import Name,Dictionary,String
+W,H=letter
+fn=os.path.join(sys.argv[1],'v96g-form.pdf')
+c=canvas.Canvas(fn,pagesize=letter);f=c.acroForm
+f.textfield(name='who',tooltip='who',x=72,y=H-150,width=200,height=20,fontSize=12,borderWidth=1,forceBorder=True)
+f.checkbox(name='agree',tooltip='agree',x=72,y=H-190,size=16,borderWidth=1,forceBorder=True)
+f.textfield(name='date',tooltip='date',x=72,y=H-340,width=200,height=20,fontSize=12,borderWidth=1,forceBorder=True)
+c.drawString(72,H-60,'page 1');c.showPage()
+c.save()
+q=pikepdf.open(fn,allow_overwriting_input=True)
+pg=q.pages[0].obj
+w=q.make_indirect(Dictionary(Type=Name.Annot,Subtype=Name.Widget,FT=Name.Sig,T=String('signhere'),Rect=[72,H-300,252,H-240],F=4,P=pg))
+pg.Annots.insert(2,w);q.Root.AcroForm.Fields.append(w)
+q.save(fn)`,v96gD]);
+  const v96gAt=q=>q.evaluate(()=>{const a=document.activeElement,f=a?.closest?.('.pf,.ob-field');return a?.id==='desk'?'desk':f?(f.dataset.name||f._o?.name)+(a.matches('.pf-in')?' input':''):a?.tagName;});
+  /* Tab from the check box to the signature field, Enter, draw, Use */
+  const v96gSigned=async own=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    await q.evaluate(()=>__f.Prefs.set('sigs',[]));
+    const [fc]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(v96gD,'v96g-form.pdf'));
+    await q.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw canvas'),null,{timeout:60000});
+    await q.evaluate(()=>__f.setGroup('sign'));await q.waitForSelector('#pages .pf[tabindex]');
+    if(own){
+      await q.evaluate(()=>{const f=__f,p=f.App.pages[0],o=(id,kind,name,y,w,h)=>p.objs.push({id,type:'field',kind,name,x:320,y,w,h,rot:0,bd:'#6B7A99',color:'#000000'});
+        o('v96gb','check','Before',340,16,16);o('v96gs','sig','Own',400,180,50);o('v96ga','text','After',480,180,20);f.objsChanged(p);});
+      await q.waitForSelector('#pages .ob-field[tabindex]');
+    }
+    await q.evaluate(own=>{(own?__f.Viewer.views.get(__f.App.pages[0].id).omap.get('v96gb'):[...document.querySelectorAll('#pages .pf')].find(e=>e.dataset.name==='agree'))?.focus();},own);
+    await q.keyboard.press('Tab');
+    const at=await v96gAt(q);
+    await q.keyboard.press('Enter');
+    const pad=await q.waitForSelector('.sig-pad',{timeout:5000}).then(()=>true).catch(()=>false);
+    if(pad){
+      await q.waitForTimeout(150);
+      const r=await q.evaluate(()=>{const r=document.querySelector('.sig-pad').getBoundingClientRect();return [r.left,r.top];});
+      await q.mouse.move(r[0]+40,r[1]+100);await q.mouse.down();
+      for(let i=1;i<=24;i++) await q.mouse.move(r[0]+40+i*12,r[1]+100-Math.sin(i/2)*30);
+      await q.mouse.up();
+      await q.click('.dlg footer .btn.primary');
+      await q.waitForFunction(()=>__f.App.pages[0].objs.some(o=>o.sig==='sig')&&!document.querySelector('.dlg'),null,{timeout:10000}).catch(()=>{});
+      await q.waitForTimeout(300);
+    }
+    const s=await q.evaluate(()=>({a:document.activeElement?.id,n:__f.Sel.ids.size,sig:__f.Sel.objs()[0]?.sig}));
+    const up=at===(own?'Own':'signhere')&&pad&&s.a==='desk'&&s.n===1&&s.sig==='sig';
+    if(!up) ok('G1 r4 set-up: '+(own?'Folio’s own':'the PDF’s')+' signature field is reached with Tab, signed, and the signature selected',false,[at,pad,s]);
+    return {q,up};
+  };
+  const v96gRow=async(own,name,keys,want,extra)=>{
+    const {q,up}=await v96gSigned(own);
+    if(up){
+      if(extra) await extra(q);
+      for(const k of keys){await q.keyboard.press(k);await q.waitForTimeout(200);}
+      const got=await v96gAt(q),n=await q.evaluate(()=>__f.Sel.ids.size);
+      ok('G1 r4, '+(own?'Folio’s own':'the PDF’s')+' signature field: '+name+' (v1.9.1 fix round 4, G1)',got===want,[got,want,n]);
+    }
+    await q.close();
+  };
+  for(const own of [false,true]){
+    const next=own?'After input':'date input',prev=own?'Before':'agree';
+    await v96gRow(own,'after signing, Tab opens the next field',['Tab'],next);
+    await v96gRow(own,'after signing, Shift+Tab goes back to the field before it',['Shift+Tab'],prev);
+    await v96gRow(own,'after Delete, Tab goes on from the signature field',['Delete','Tab'],next);
+    await v96gRow(own,'after Esc, Tab goes on from the signature field',['Escape','Tab'],next);
+  }
+  /* a press forgets the place: the browser's own Tab from the page goes to its first tab stop */
+  await v96gRow(false,'after a click elsewhere, Tab starts from the page again',['Tab'],'agree',async q=>{
+    const r=await q.evaluate(()=>{const r=document.querySelector('#pages .pw').getBoundingClientRect();return [r.right-60,r.top+150];});
+    await q.mouse.click(r[0],r[1]);await q.waitForTimeout(200);
+  });
+  /* and so does the page losing the focus to another control: Tab then cycles the selection, as before */
+  await v96gRow(false,'after the focus went to another control and back, Tab cycles the selection',['Tab'],'desk',async q=>{
+    await q.evaluate(()=>{document.querySelector('#rail .grp').focus();document.querySelector('#desk').focus();});
+  });
+  /* a window that loses the focus blurs the page too, which keeps the focus: the place stays */
+  await v96gRow(false,'after the window lost the focus, Tab still goes on',['Tab'],'date input',async q=>{
+    await q.evaluate(()=>document.querySelector('#desk').dispatchEvent(new FocusEvent('blur')));
+  });
+  }
+
+  /* ----- v1.9.1 fix round 4b, group G: forms and Fill & Sign (G2 the signature picker gives the field back the focus) ----- */
+  {
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  const v97gD=path.join(D7,'v97g');fs.mkdirSync(v97gD,{recursive:true});
+  PYX(['-c',`import sys,os
+from reportlab.pdfgen import canvas
+from reportlab.lib.pagesizes import letter
+import pikepdf
+from pikepdf import Name,Dictionary,String
+W,H=letter
+fn=os.path.join(sys.argv[1],'v97g-form.pdf')
+c=canvas.Canvas(fn,pagesize=letter);f=c.acroForm
+f.textfield(name='who',tooltip='who',x=72,y=H-150,width=200,height=20,fontSize=12,borderWidth=1,forceBorder=True)
+f.checkbox(name='agree',tooltip='agree',x=72,y=H-190,size=16,borderWidth=1,forceBorder=True)
+f.textfield(name='date',tooltip='date',x=72,y=H-340,width=200,height=20,fontSize=12,borderWidth=1,forceBorder=True)
+c.drawString(72,H-60,'page 1');c.showPage()
+c.save()
+q=pikepdf.open(fn,allow_overwriting_input=True)
+pg=q.pages[0].obj
+w=q.make_indirect(Dictionary(Type=Name.Annot,Subtype=Name.Widget,FT=Name.Sig,T=String('signhere'),Rect=[72,H-300,252,H-240],F=4,P=pg))
+pg.Annots.insert(2,w);q.Root.AcroForm.Fields.append(w)
+q.save(fn)`,v97gD]);
+  const v97gAt=q=>q.evaluate(()=>{const a=document.activeElement,f=a?.closest?.('.pf,.ob-field');return a?.id==='desk'?'desk':f?(f.dataset.name||f._o?.name)+(a.matches('.pf-in')?' input':''):a?.tagName;});
+  /* one saved signature; Tab from the check box to the signature field, Enter: the picker */
+  const v97gPicker=async own=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    await q.evaluate(()=>{const c=document.createElement('canvas');c.width=240;c.height=80;const x=c.getContext('2d');x.strokeStyle='#14286B';x.lineWidth=5;x.beginPath();x.moveTo(10,60);x.bezierCurveTo(60,0,140,90,230,20);x.stroke();
+      __f.Prefs.set('sigs',[{kind:'sig',url:c.toDataURL(),w:240,h:80}]);});
+    const [fc]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(v97gD,'v97g-form.pdf'));
+    await q.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw canvas'),null,{timeout:60000});
+    await q.evaluate(()=>__f.setGroup('sign'));await q.waitForSelector('#pages .pf[tabindex]');
+    if(own){
+      await q.evaluate(()=>{const f=__f,p=f.App.pages[0],o=(id,kind,name,y,w,h)=>p.objs.push({id,type:'field',kind,name,x:320,y,w,h,rot:0,bd:'#6B7A99',color:'#000000'});
+        o('v97gb','check','Before',340,16,16);o('v97gs','sig','Own',400,180,50);o('v97ga','text','After',480,180,20);f.objsChanged(p);});
+      await q.waitForSelector('#pages .ob-field[tabindex]');
+    }
+    await q.evaluate(own=>{(own?__f.Viewer.views.get(__f.App.pages[0].id).omap.get('v97gb'):[...document.querySelectorAll('#pages .pf')].find(e=>e.dataset.name==='agree'))?.focus();},own);
+    await q.keyboard.press('Tab');
+    const at=await v97gAt(q);
+    await q.keyboard.press('Enter');
+    await q.waitForSelector('.pop .sig-pick',{timeout:5000}).catch(()=>{});
+    const first=await q.evaluate(()=>!!document.activeElement?.matches('.pop .sig-use'));
+    return {q,up:at===(own?'Own':'signhere')&&first,at,first};
+  };
+  const v97gDone=async q=>{await q.evaluate(()=>__f.Prefs.set('sigs',[]));await q.close();};
+  const v97gPlaced=q=>q.waitForFunction(()=>__f.App.pages[0].objs.some(o=>o.sig==='sig')&&__f.Sel.ids.size===1&&!document.querySelector('.dlg,.pop'),null,{timeout:10000}).then(()=>true,()=>false);
+  /* the saved signature: Enter on the picker's first button */
+  const v97gSaved=async q=>{await q.keyboard.press('Enter');};
+  /* the picker's New signature button: Tab to it, Enter, draw, Use */
+  const v97gNew=async q=>{
+    await q.keyboard.press('Tab');await q.keyboard.press('Tab');
+    await q.keyboard.press('Enter');
+    await q.waitForSelector('.sig-pad',{timeout:5000});await q.waitForTimeout(150);
+    const r=await q.evaluate(()=>{const r=document.querySelector('.sig-pad').getBoundingClientRect();return [r.left,r.top];});
+    await q.mouse.move(r[0]+40,r[1]+100);await q.mouse.down();
+    for(let i=1;i<=24;i++) await q.mouse.move(r[0]+40+i*12,r[1]+100-Math.sin(i/2)*30);
+    await q.mouse.up();
+    await q.focus('.dlg footer .btn.primary');await q.keyboard.press('Enter');
+  };
+  for(const own of [false,true]){
+    const who=own?'Folio’s own':'the PDF’s',next=own?'After input':'date input',prev=own?'Before':'agree';
+    for(const [how,sign] of [['the saved signature',v97gSaved],['New signature',v97gNew]]){
+      for(const [key,want,name] of [['Tab',next,'Tab opens the next field'],['Shift+Tab',prev,'Shift+Tab goes back to the field before it']]){
+        const {q,up,at,first}=await v97gPicker(own);
+        let placed=false,got=null;
+        if(up){
+          await sign(q);placed=await v97gPlaced(q);await q.waitForTimeout(300);
+          await q.keyboard.press(key);await q.waitForTimeout(200);
+          got=await v97gAt(q);
+        }
+        ok('G2 r4b, '+who+' signature field signed with '+how+' from the picker: '+name+' (v1.9.1 fix round 4b, G2)',up&&placed&&got===want,[at,first,placed,got,want]);
+        await v97gDone(q);
+      }
+    }
+  }
+  /* the focus the user moved somewhere else while the signature loaded is left there: the hash of its image is held back, and the check box takes the focus meanwhile */
+  {
+    const {q,up,at,first}=await v97gPicker(false);
+    let placed=false,got=null;
+    if(up){
+      await q.evaluate(()=>{const d=crypto.subtle.digest.bind(crypto.subtle);crypto.subtle.digest=async(...a)=>{await new Promise(r=>{window.__v97gGo=r;});return d(...a);};});
+      await q.keyboard.press('Enter');
+      await q.waitForFunction(()=>window.__v97gGo,null,{timeout:5000}).catch(()=>{});
+      await q.evaluate(()=>{[...document.querySelectorAll('#pages .pf')].find(e=>e.dataset.name==='agree').focus();window.__v97gGo?.();});
+      placed=await v97gPlaced(q);await q.waitForTimeout(300);
+      await q.keyboard.press('Tab');await q.waitForTimeout(200);
+      got=await v97gAt(q);
+    }
+    ok('G2 r4b, a field focused while the saved signature loads keeps the place: Tab goes on from it (v1.9.1 fix round 4b, G2)',up&&placed&&got==='signhere',[at,first,placed,got]);
+    await v97gDone(q);
+  }
+  }
+
+  /* ----- v1.9.1 fix round 5, group G: forms and Fill & Sign (G1 New signature then Cancel or Esc, G2 Tab past the last field, G3 removing a saved signature) ----- */
+  {
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  const v98gD=path.join(D7,'v98g');fs.mkdirSync(v98gD,{recursive:true});
+  PYX(['-c',`import sys,os
+from reportlab.pdfgen import canvas
+from reportlab.lib.pagesizes import letter
+import pikepdf
+from pikepdf import Name,Dictionary,String
+W,H=letter
+def make(name,date,sigs):
+  fn=os.path.join(sys.argv[1],name)
+  c=canvas.Canvas(fn,pagesize=letter);f=c.acroForm
+  f.textfield(name='who',tooltip='who',x=72,y=H-150,width=200,height=20,fontSize=12,borderWidth=1,forceBorder=True)
+  f.checkbox(name='agree',tooltip='agree',x=72,y=H-190,size=16,borderWidth=1,forceBorder=True)
+  if date:
+    f.textfield(name='date',tooltip='date',x=72,y=H-340,width=200,height=20,fontSize=12,borderWidth=1,forceBorder=True)
+    f.textfield(name='after',tooltip='after',x=72,y=H-460,width=200,height=20,fontSize=12,borderWidth=1,forceBorder=True)
+  c.drawString(72,H-60,'page 1');c.showPage()
+  c.save()
+  q=pikepdf.open(fn,allow_overwriting_input=True)
+  pg=q.pages[0].obj
+  for at,(nm,y0,y1) in enumerate(sigs):
+    w=q.make_indirect(Dictionary(Type=Name.Annot,Subtype=Name.Widget,FT=Name.Sig,T=String(nm),Rect=[72,H-y0,252,H-y1],F=4,P=pg))
+    pg.Annots.insert(2+at*2,w);q.Root.AcroForm.Fields.append(w)
+  q.save(fn)
+make('v98g-form.pdf',True,[('signhere',300,240),('signtwo',420,370)])
+make('v98g-last.pdf',False,[('signhere',300,240)])
+c=canvas.Canvas(os.path.join(sys.argv[1],'v98g-plain.pdf'),pagesize=letter);c.drawString(72,H-60,'page 1');c.showPage();c.save()`,v98gD]);
+  const v98gAt=q=>q.evaluate(()=>{const a=document.activeElement,f=a?.closest?.('.pf,.ob-field');return a?.id==='desk'?'desk':f?(f.dataset.name||f._o?.name)+(a.matches('.pf-in')?' input':''):a?.tagName;});
+  /* a page with that many saved signatures, the file open in Fill & Sign; own: Folio's own check box and signature field (the last field) on a page without fields */
+  const v98gOpen=async(file,sigs,own)=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    await q.evaluate(n=>__f.Prefs.set('sigs',Array.from({length:n},(_,i)=>{const c=document.createElement('canvas');c.width=220;c.height=60;const x=c.getContext('2d');x.lineWidth=4;x.strokeStyle='#1A1A1A';x.beginPath();x.moveTo(10,44-i*20);x.bezierCurveTo(60,4,110,58,210,18+i*20);x.stroke();return {kind:'sig',url:c.toDataURL('image/png'),w:220,h:60};})),sigs);
+    const [fc]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(v98gD,file));
+    await q.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw canvas'),null,{timeout:60000});
+    await q.evaluate(()=>__f.setGroup('sign'));
+    if(own){
+      await q.evaluate(()=>{const f=__f,p=f.App.pages[0],o=(id,kind,name,y,w,h)=>p.objs.push({id,type:'field',kind,name,x:320,y,w,h,rot:0,bd:'#6B7A99',color:'#000000'});
+        o('v98gb','check','Before',340,16,16);o('v98gs','sig','Own',400,180,50);f.objsChanged(p);});
+      await q.waitForSelector('#pages .ob-field[tabindex]');
+    }else await q.waitForSelector('#pages .pf[tabindex]');
+    return q;
+  };
+  const v98gDone=async q=>{await q.evaluate(()=>__f.Prefs.set('sigs',[]));await q.close();};
+  const v98gPick=q=>q.waitForSelector('.pop .sig-pick',{timeout:5000}).then(()=>true,()=>false);
+  const v98gPlaced=(q,n)=>q.waitForFunction(n=>__f.App.pages[0].objs.filter(o=>o.sig==='sig').length===n&&__f.Sel.ids.size===1&&!document.querySelector('.dlg,.pop'),n,{timeout:10000}).then(()=>true,()=>false);
+  const v98gPress=async(q,...keys)=>{for(const k of keys){await q.keyboard.press(k);await q.waitForTimeout(200);}};
+  /* from the check box to the signature field, Enter (the picker), Enter (the saved signature) */
+  const v98gSign=async(q,own)=>{
+    await q.evaluate(own=>{(own?__f.Viewer.views.get(__f.App.pages[0].id).omap.get('v98gb'):[...document.querySelectorAll('#pages .pf')].find(e=>e.dataset.name==='agree'))?.focus();},own);
+    await v98gPress(q,'Tab');
+    const at=await v98gAt(q);
+    await q.keyboard.press('Enter');
+    const pick=await v98gPick(q);
+    await q.keyboard.press('Enter');
+    const placed=await v98gPlaced(q,1);await q.waitForTimeout(300);
+    return at===(own?'Own':'signhere')&&pick&&placed;
+  };
+  /* G1: a second signature field, New signature from its picker, then Esc or Cancel */
+  for(const how of ['Esc','Cancel']){
+    const q=await v98gOpen('v98g-form.pdf',1);
+    let ups=await v98gSign(q,false),got=null,on=null,pad=false;
+    if(ups){
+      await v98gPress(q,'Tab','Tab');
+      const two=await v98gAt(q);
+      await q.keyboard.press('Enter');
+      const pick=await v98gPick(q);
+      await v98gPress(q,'Tab','Tab','Enter');
+      pad=await q.waitForSelector('.sig-pad',{timeout:5000}).then(()=>true,()=>false);
+      ups=two==='signtwo'&&pick&&pad;
+      if(ups){
+        await q.waitForTimeout(250);
+        if(how==='Esc') await q.keyboard.press('Escape');
+        else{await q.focus('.dlg footer .btn:has-text("Cancel")');await q.keyboard.press('Enter');}
+        await q.waitForFunction(()=>!document.querySelector('.dlg'),null,{timeout:5000}).catch(()=>{});await q.waitForTimeout(400);
+        got=await v98gAt(q);
+        await v98gPress(q,'Tab');on=await v98gAt(q);
+      }
+    }
+    ok('G1 r5, New signature then '+how+' gives the second signature field the focus, and Tab goes on (v1.9.1 fix round 5, G1)',ups&&got==='signtwo'&&on==='after input',[ups,got,on]);
+    await v98gDone(q);
+  }
+  /* G1: the toolbar's Signature tool */
+  {
+    const q=await v98gOpen('v98g-form.pdf',1);
+    await q.focus('#strip [data-tool="sign"]');await q.keyboard.press('Enter');
+    const pick=await v98gPick(q);
+    await v98gPress(q,'Tab','Tab','Enter');
+    const pad=await q.waitForSelector('.sig-pad',{timeout:5000}).then(()=>true,()=>false);
+    await q.waitForTimeout(250);await q.keyboard.press('Escape');
+    await q.waitForFunction(()=>!document.querySelector('.dlg'),null,{timeout:5000}).catch(()=>{});await q.waitForTimeout(400);
+    const got=await q.evaluate(()=>[document.activeElement===document.querySelector('#strip [data-tool="sign"]'),document.activeElement?.tagName]);
+    ok('G1 r5, New signature from the toolbar’s picker then Esc gives the Signature button the focus (v1.9.1 fix round 5, G1)',pick&&pad&&got[0],[pick,pad,got]);
+    await v98gDone(q);
+  }
+  /* G2: Tab past the last field goes to the selection's bar and on along it */
+  for(const own of [false,true]){
+    const who=own?'Folio’s own':'the PDF’s';
+    const q=await v98gOpen(own?'v98g-plain.pdf':'v98g-last.pdf',1,own);
+    const up=await v98gSign(q,own);
+    const v98gCtl=()=>q.evaluate(()=>{const a=document.activeElement;return {field:!!a?.closest?.('.pf,.ob-field'),body:!a||a===document.body||a.id==='desk',name:a?.getAttribute('aria-label')||a?.title||a?.tagName,at:[...document.querySelectorAll('button,input,select,[tabindex]')].indexOf(a)};});
+    let c1=null,c2=null,c3=null,c4=null;
+    if(up){
+      await v98gPress(q,'Tab');c1=await v98gCtl();
+      await v98gPress(q,'Tab');c2=await v98gCtl();
+      await v98gPress(q,'Tab');c3=await v98gCtl();
+      await v98gPress(q,'Shift+Tab');c4=await v98gCtl();
+    }
+    ok('G2 r5, '+who+' signature field last: Tab goes on to a control outside the fields (v1.9.1 fix round 5, G2)',up&&!!c1&&!c1.field&&!c1.body,[up,c1]);
+    ok('G2 r5, '+who+' signature field last: two more Tabs move on each time and Shift+Tab goes back (v1.9.1 fix round 5, G2)',up&&!!c4&&c2.at!==c1.at&&c3.at!==c2.at&&c4.at===c2.at&&!c3.body,[up,c1,c2,c3,c4]);
+    await v98gDone(q);
+  }
+  /* G3: removing saved signatures from the picker by keyboard */
+  {
+    const q=await v98gOpen('v98g-last.pdf',2);
+    await q.evaluate(()=>[...document.querySelectorAll('#pages .pf')].find(e=>e.dataset.name==='agree').focus());
+    await v98gPress(q,'Tab','Enter');
+    const pick=await v98gPick(q);
+    await v98gPress(q,'Tab','Enter');
+    const one=await q.evaluate(()=>({first:document.activeElement===document.querySelector('.pop .sig-pick button'),n:document.querySelectorAll('.pop .sig-it').length}));
+    ok('G3 r5, removing one of two saved signatures keeps the focus on the picker’s first button (v1.9.1 fix round 5, G3)',pick&&one.first&&one.n===1,[pick,one]);
+    await v98gPress(q,'Tab','Enter');
+    const gone=await q.evaluate(()=>!document.querySelector('.pop')),at=await v98gAt(q);
+    await v98gPress(q,'Shift+Tab');
+    const back=await v98gAt(q);
+    ok('G3 r5, removing the last saved signature closes the picker with the focus on the field, and Tab goes on (v1.9.1 fix round 5, G3)',pick&&gone&&at==='signhere'&&back==='agree',[pick,gone,at,back]);
+    await v98gDone(q);
+  }
+  }
+
+  /* ----- v1.9.1 fix round 6, group G: forms and Fill & Sign (G1 Tab cycles the selection only while the page has the focus) ----- */
+  {
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  const v99gD=path.join(D7,'v99g');fs.mkdirSync(v99gD,{recursive:true});
+  PYX(['-c',`import sys,os
+from reportlab.pdfgen import canvas
+from reportlab.lib.pagesizes import letter
+import pikepdf
+from pikepdf import Name,Dictionary,String
+W,H=letter
+def make(name,link_page):
+  fn=os.path.join(sys.argv[1],name)
+  c=canvas.Canvas(fn,pagesize=letter);f=c.acroForm
+  if link_page==1:
+    c.drawString(72,H-90,'mail us');c.linkURL('mailto:a@example.com',(72,H-94,200,H-78))
+  f.textfield(name='who',tooltip='who',x=72,y=H-150,width=200,height=20,fontSize=12,borderWidth=1,forceBorder=True)
+  f.checkbox(name='agree',tooltip='agree',x=72,y=H-190,size=16,borderWidth=1,forceBorder=True)
+  c.drawString(72,H-60,'page 1');c.showPage()
+  if link_page==2:
+    c.drawString(72,H-90,'mail us');c.linkURL('mailto:a@example.com',(72,H-94,200,H-78));c.showPage()
+  c.save()
+  q=pikepdf.open(fn,allow_overwriting_input=True)
+  pg=q.pages[0].obj
+  w=q.make_indirect(Dictionary(Type=Name.Annot,Subtype=Name.Widget,FT=Name.Sig,T=String('signhere'),Rect=[72,H-300,252,H-240],F=4,P=pg))
+  pg.Annots.append(w);q.Root.AcroForm.Fields.append(w)
+  q.save(fn)
+make('v99g-two.pdf',2)
+make('v99g-one.pdf',1)`,v99gD]);
+  const v99gAt=q=>q.evaluate(()=>{const a=document.activeElement,f=a?.closest?.('.pf,.ob-field');
+    return a?.id==='desk'?'desk':a?.closest?.('.ly-links')?'link':a?.closest?.('#selo')?'bar:'+(a.getAttribute('aria-label')||a.title||a.textContent):f?f.dataset.name:(a?.tagName||'')+':'+(a?.getAttribute?.('aria-label')||a?.title||a?.id||'');});
+  const v99gPress=async(q,key)=>{await q.keyboard.press(key);await q.waitForTimeout(200);return v99gAt(q);};
+  const v99gOpen=async(file,pages)=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    await q.evaluate(()=>{const c=document.createElement('canvas');c.width=220;c.height=60;const x=c.getContext('2d');x.lineWidth=4;x.strokeStyle='#1A1A1A';x.beginPath();x.moveTo(10,44);x.bezierCurveTo(60,4,110,58,210,18);x.stroke();
+      __f.Prefs.set('sigs',[{kind:'sig',url:c.toDataURL('image/png'),w:220,h:60}]);});
+    const [fc]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(v99gD,file));
+    await q.waitForFunction(n=>__f.App.pages.length===n&&!!document.querySelector('#pages .pw canvas'),pages,{timeout:60000});
+    await q.evaluate(()=>__f.setGroup('sign'));
+    await q.waitForSelector('#pages .pf[tabindex]');await q.waitForSelector('#pages .ly-links a',{state:'attached'});
+    return q;
+  };
+  const v99gDone=async q=>{await q.evaluate(()=>__f.Prefs.set('sigs',[]));await q.close();};
+  /* from the check box to the signature field, Enter (the picker), Enter (the saved signature) */
+  const v99gSign=async q=>{
+    await q.evaluate(()=>[...document.querySelectorAll('#pages .pf')].find(e=>e.dataset.name==='agree').focus());
+    const at=await v99gPress(q,'Tab');
+    await q.keyboard.press('Enter');
+    const pick=await q.waitForSelector('.pop .sig-pick',{timeout:5000}).then(()=>true,()=>false);
+    await q.keyboard.press('Enter');
+    const placed=await q.waitForFunction(()=>__f.App.pages[0].objs.some(o=>o.sig==='sig')&&__f.Sel.ids.size===1&&!document.querySelector('.dlg,.pop'),null,{timeout:10000}).then(()=>true,()=>false);
+    await q.waitForTimeout(300);
+    return at==='signhere'&&pick&&placed;
+  };
+  /* a link on the page after the last field */
+  if(BN==='webkit') skips.push('G1 r6: the three rows where Tab goes to a link (WebKit\u2019s Tab passes over links, as Safari does by default)');
+  else{
+    const q=await v99gOpen('v99g-two.pdf',2);
+    const up=await v99gSign(q),fw=[],bk=[];
+    if(up){
+      for(let i=0;i<4;i++) fw.push(await v99gPress(q,'Tab'));
+      for(let i=0;i<4;i++) bk.push(await v99gPress(q,'Shift+Tab'));
+    }
+    ok('G1 r6, a link after the last field: Tab after signing goes to the link, leaves it for the selection’s bar and keeps moving (v1.9.1 fix round 6, G1)',up&&fw[0]==='link'&&/^bar:/.test(fw[1])&&new Set(fw).size===4,[up,fw]);
+    ok('G1 r6, and Shift+Tab goes back to the link and on to the fields (v1.9.1 fix round 6, G1)',up&&bk[0]===fw[2]&&bk[1]===fw[1]&&bk[2]==='link'&&['signhere','agree'].includes(bk[3]),[up,fw,bk]);
+    await v99gDone(q);
+  }
+  /* a link on the page before its first field */
+  if(BN!=='webkit'){
+    const q=await v99gOpen('v99g-one.pdf',1);
+    const up=await v99gSign(q),bk=[];
+    let bar=null;
+    if(up){
+      bar=await v99gPress(q,'Tab');
+      for(let i=0;i<7&&!(bk.includes('link')&&bk.at(-1)!=='link');i++) bk.push(await v99gPress(q,'Shift+Tab'));
+    }
+    const l=bk.indexOf('link');
+    ok('G1 r6, a link before the first field: Shift+Tab from the bar goes back through the fields to the link and leaves it (v1.9.1 fix round 6, G1)',up&&/^bar:/.test(bar)&&l>0&&bk[l-1]==='who'&&bk.length>l+1&&bk[l+1]!=='link'&&bk[l+1]!=='desk',[up,bar,bk]);
+    await v99gDone(q);
+  }
+  /* guard: an object selected with the mouse leaves the focus on the page, and Tab cycles the selection */
+  {
+    const q=await v99gOpen('v99g-two.pdf',2);
+    await q.evaluate(()=>{const f=__f,p=f.App.pages[0];f.setGroup('comment');f.setTool('select');
+      for(const [id,y] of [['v99ga',420],['v99gb',500]]) p.objs.push({id,type:'shape',shape:'rect',x:300,y,w:120,h:50,rot:0,fill:'#C0392B'});f.objsChanged(p);});
+    await q.waitForTimeout(400);
+    const r=await q.evaluate(()=>{const e=__f.Viewer.views.get(__f.App.pages[0].id).omap.get('v99ga').getBoundingClientRect();return [e.left+e.width/2,e.top+e.height/2];});
+    await q.mouse.click(r[0],r[1]);await q.waitForTimeout(200);
+    const a=await q.evaluate(()=>[[...__f.Sel.ids].join(),document.activeElement?.id]);
+    await v99gPress(q,'Tab');
+    const s=await q.evaluate(()=>[...__f.Sel.ids].join());
+    ok('G1 r6, with an object selected by a mouse click Tab still cycles the selection (guard)',a[0]==='v99ga'&&a[1]==='desk'&&s==='v99gb',[a,s]);
+    await v99gDone(q);
+  }
+  }
+
   /* ----- review round 1, group C: between documents (R7, R8, R9) and what a download writes (R10) ----- */
   {
   for(const c of b.contexts()) await c.close().catch(()=>{});
@@ -13410,6 +18047,356 @@ print(json.dumps({'n':len(q.pages),'att':sorted(q.attachments.keys()),'js':bool(
   ok('a foreign paste that stopped after loading its source leaves no source behind, and the next paste of the same pages gets a working one',mid7.src===s7&&mid7.n===end7.n-1&&end7.page&&end7.src===s7+1,[s7,mid7,end7]);
   await q5.close();
   }
+  /* ----- v1.9.1 wave 1, group H1: text recognition (a run keeps corrections and good pages; bad language data; a moved image; Stop; offline; straightening after the engine; focus) ----- */
+  {
+    const v9h1S=fs.readFileSync(path.join(D7,'tess-stub.js'),'utf8').replace('window.Tesseract={createWorker:async(langs,oem,o={})=>{','window.Tesseract={createWorker:async(langs,oem,o={})=>{if(window.__v9h1?.initFail){o.errorHandler?.(\'Error: Failed loading language\');return new Promise(()=>{});}')
+      .replace('async recognize(img,opt,out){','async recognize(img,opt,out){const H=window.__v9h1;if(H){const c=++H.n;if(H.fail?.includes(c)) throw new Error(\'boom \'+c);if(H.hold) await H.hold;}');
+    ok('H1 rows: the test stub got its hooks',v9h1S.includes('__v9h1?.initFail')&&v9h1S.includes('++H.n'));
+    const v9h1Fake=Buffer.alloc(5000,9);v9h1Fake[0]=31;v9h1Fake[1]=139;v9h1Fake[2]=8;
+    const V={script:true,data:'good',gate:null,gz:0};
+    const v9h1Toasts=q=>q.evaluate(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
+    const v9h1Open=async(file,n)=>{
+      const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+      await q.addInitScript(()=>{window.__v9h1={n:0,fail:[]};});
+      await q.route('**/tesseract.min.js',r=>V.script?r.fulfill({body:v9h1S,contentType:'text/javascript'}):r.abort());
+      await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+      await q.route('**/eng.traineddata.gz',async r=>{V.gz++;try{
+        if(V.data==='abort') return await r.abort();
+        if(V.gate) await V.gate;
+        if(V.data==='bad') return await r.fulfill({body:v9h1Fake,contentType:'application/gzip',headers:{'Access-Control-Allow-Origin':'*'}});
+        return await r.fulfill({path:path.join(D7,'eng.traineddata.gz'),contentType:'application/gzip',headers:{'Access-Control-Allow-Origin':'*'}});}catch(e){}});
+      await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+      const [fc]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(D7,file));
+      await q.waitForFunction(()=>__f.App.pages.length>0&&!!document.querySelector('#pages .pw canvas'));
+      if(n) await q.evaluate(async n=>{const f=__f,bl=await (await fetch('scan.png')).blob(),a=f.Img.adopt(await f.Img.load(new File([bl],'scan.png',{type:'image/png'})));
+        for(let k=0;k<n;k++){f.Pages.begin('Add a page');const p=f.blankPage(612,792);p.objs.push({id:'v9im'+k,type:'image',asset:a,x:0,y:0,w:612,h:792,rot:0});f.App.pages.splice(k,0,p);f.Pages.done(p.id);}},n);
+      await q.waitForTimeout(300);
+      return q;
+    };
+    const v9h1Clear=q=>q.evaluate(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());});
+    const v9h1Go=(q,idx,opt)=>q.evaluate(([idx,opt])=>__fF.OcrRun.go(idx.map(i=>__f.App.pages[i]),'eng',opt),[idx,opt]);
+    const v9h1Wait=(q,f,a)=>q.waitForFunction(f,a,{timeout:20000}).catch(()=>{});
+    const v9h1Words=(q,i)=>q.evaluate(i=>{const p=__f.App.pages[i];return (p.ocr?.lines||[]).map(l=>l.w.map(w=>w[0]).join(' '));},i);
+
+    /* H1a, H1b: pages already recognized are left alone; a page that fails costs only itself */
+    const qa=await v9h1Open('pages.pdf',3);
+    await v9h1Go(qa,[0,1],{all:false,straight:false});
+    const a0=await qa.evaluate(()=>({n:window.__v9h1.n,x:__f.ocrLive(__f.App.pages[0])[0]?.w[0][1],p0:!!__f.App.pages[0].ocr,p1:!!__f.App.pages[1].ocr}));
+    await qa.evaluate(()=>{const p=__f.App.pages[0];__f.History.push('Correct a recognized word');p.ocr.lines[0].w[0][0]='FOLIO-CORRECTED';p.ocr.lines[0].w[0][4]=100;p.ocr.id=__f.uid('ocr');});
+    await v9h1Clear(qa);
+    await v9h1Go(qa,[0,1,2],{all:false,straight:false});
+    const a1=await qa.evaluate(()=>({n:window.__v9h1.n,w:__f.App.pages[0].ocr.lines[0].w[0][0],p2:!!__f.App.pages[2].ocr,toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | ')}));
+    ok('H1a: Recognize text on all pages, with the checkbox off, leaves a page already recognized in Folio alone (a correction made in Check doubtful words survives), reads the new one and counts the skipped one as already having text',a0.p0&&a0.p1&&a0.n===2&&a1.n===3&&a1.w==='FOLIO-CORRECTED'&&a1.p2&&/already had text/.test(a1.toast),[a0,a1]);
+    await v9h1Clear(qa);
+    await v9h1Go(qa,[0],{all:false,straight:false});
+    const a2=await qa.evaluate(()=>({n:window.__v9h1.n,w:__f.App.pages[0].ocr.lines[0].w[0][0],toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | ')}));
+    ok('H1a: a single page that is already recognized says so, and that the checkbox reads it again',a2.n===3&&a2.w==='FOLIO-CORRECTED'&&/already recognized/.test(a2.toast)&&/Also pages that already have text/.test(a2.toast),a2);
+    await v9h1Clear(qa);
+    await v9h1Go(qa,[0],{all:true,straight:false});
+    const a3=await qa.evaluate(()=>({n:window.__v9h1.n,w:__f.App.pages[0].ocr.lines[0].w[0][0]}));
+    ok('H1a: with the checkbox on, the page is read again',a3.n===4&&a3.w!=='FOLIO-CORRECTED',a3);
+    /* the second page's failure: calls 5, 6, 7 are the three pages; the second fails */
+    await qa.evaluate(()=>{for(const p of __f.App.pages) delete p.ocr;window.__v9h1.fail=[window.__v9h1.n+2];});
+    await v9h1Clear(qa);
+    await v9h1Go(qa,[0,1,2],{all:true,straight:false});
+    const b0=await qa.evaluate(()=>({o:__f.App.pages.slice(0,3).map(p=>p.ocr?.lines?.length||0),h:__f.History.undo.at(-1)?.label||__f.History.undo.at(-1)?.name||'',on:__fF.OcrRun.on,card:!!document.querySelector('.ocr-run'),toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | ')}));
+    ok('H1b: a page that fails stops nothing: the words of the pages before and after it are kept, and the summary says one page couldn’t be read (no engine message)',b0.o[0]>0&&b0.o[1]===0&&b0.o[2]>0&&/1 page couldn’t be read/.test(b0.toast)&&!/boom|failed/i.test(b0.toast)&&!b0.on&&!b0.card,b0);
+    /* H1d: an image moved while its page is read keeps its words */
+    await qa.evaluate(()=>{for(const p of __f.App.pages) delete p.ocr;window.__v9h1.fail=[];let r;window.__v9h1.hold=new Promise(x=>{r=x;});window.__v9h1.release=r;__f.OcrView.sync();});
+    await qa.click('#rail [data-group="ocr"]');
+    const dRun=qa.evaluate(()=>__fF.OcrRun.go([__f.App.pages[2]],'eng',{all:true,straight:false}));
+    await v9h1Wait(qa,()=>window.__v9h1.n>=8&&__fF.OcrRun.on);await qa.waitForTimeout(300);
+    await v9h1Clear(qa);
+    const d0=await qa.evaluate(async()=>{const p=__f.App.pages[2],o=p.objs.find(x=>x.id==='v9im2');o.x+=100;o.y+=30;__f.objsChanged(p);
+      const before=document.querySelectorAll('.dlg').length;document.querySelector('#strip [data-act="ocrstraight"]').click();await new Promise(r=>setTimeout(r,400));
+      return {toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '),dlg:document.querySelectorAll('.dlg').length-before};});
+    await qa.evaluate(()=>{window.__v9h1.release();window.__v9h1.hold=null;});
+    await dRun;
+    const d1=await qa.evaluate(()=>{const p=__f.App.pages[2],L=__f.ocrLive(p);return {x:L[0]?.w[0][1],y:L[0]?.w[0][2],o:L.every(l=>l.o==='v9im2'),n:L.length};});
+    ok('H1d: an image moved while its page is being read keeps its words (they follow it, 100 right and 30 down)',d1.n>0&&d1.o&&Math.abs(d1.x-a0.x-100)<1.5,[d1,a0.x]);
+    ok('H1d: Straighten pages is refused while text is being recognized (a toast, no dialog)',/Wait for text recognition/.test(d0.toast)&&d0.dlg===0,d0);
+    await qa.close();
+
+    /* H1h: Check doubtful words and the run's card give the focus back */
+    const qh=await v9h1Open('pages.pdf',1);
+    await qh.click('#rail [data-group="ocr"]');
+    await v9h1Go(qh,[0],{all:true,straight:false});
+    await qh.focus('#strip [data-act="ocrcheck"]');await qh.keyboard.press('Enter');
+    await qh.waitForSelector('.ocr-check input',{timeout:5000}).catch(()=>{});
+    const h0=await qh.evaluate(()=>!!document.activeElement?.matches?.('.ocr-check input'));
+    await qh.keyboard.press('Escape');await qh.waitForTimeout(200);
+    const h1=await qh.evaluate(()=>({tag:document.activeElement?.tagName,act:document.activeElement?.dataset?.act}));
+    ok('H1h: Check doubtful words, closed with Escape from its input, gives the focus back to its button in the strip',h0&&h1.act==='ocrcheck',[h0,h1]);
+    await qh.evaluate(()=>{delete __f.App.pages[0].ocr;let r;window.__v9h1.hold=new Promise(x=>{r=x;});window.__v9h1.release=r;});
+    await qh.focus('#strip [data-act="ocr"]');
+    const hRun=qh.evaluate(()=>__fF.OcrRun.go([__f.App.pages[0]],'eng',{all:true,straight:false}));
+    await qh.waitForSelector('.ocr-run button',{timeout:8000});await qh.waitForTimeout(400);
+    await qh.focus('.ocr-run button');
+    await qh.evaluate(()=>{window.__v9h1.release();window.__v9h1.hold=null;});await hRun;
+    const h2=await qh.evaluate(()=>({tag:document.activeElement?.tagName,act:document.activeElement?.dataset?.act}));
+    ok('H1h: when a run ends with the focus on its Stop button, the focus goes back to where it was (Recognize text in the strip), not to the page body',h2.act==='ocr',h2);
+    await qh.close();
+
+    /* H1c, H1e, H1f, H1g: the language data and the engine */
+    const qc=await v9h1Open('pages.pdf',1);
+    V.data='bad';V.gz=0;
+    const cRun=qc.evaluate(()=>__fF.OcrRun.go([__f.App.pages[0]],'eng',{all:true,straight:false}));
+    await qc.waitForSelector('.dlg .ocr-data',{timeout:10000}).catch(()=>{});
+    const c0=await qc.evaluate(async()=>({ask:!!document.querySelector('.dlg .ocr-data'),txt:document.querySelector('.dlg .ocr-data')?.textContent||'',has:await __f.OcrData.has('eng'),eng:typeof window.__ocrStub}));
+    await qc.locator('.dlg footer .btn').first().click();await cRun;
+    ok('H1c: language data that downloads but isn’t language data (a fake gzip) is not kept: Folio asks for the file instead, and starts no engine',c0.ask&&!c0.has&&c0.eng==='undefined'&&V.gz>=1,[c0,V.gz]);
+    ok('H1f: the language dialog’s words fit a hosted page: check the connection, or add the file; no word of "this viewer"',/Check your connection, or add the file/.test(c0.txt)&&!/this viewer/.test(c0.txt),c0.txt);
+    V.data='good';
+    await v9h1Go(qc,[0],{all:true,straight:false});
+    const c1=await qc.evaluate(async()=>({has:await __f.OcrData.has('eng'),n:__f.App.pages[0].ocr?.lines?.length||0,eng:typeof window.__ocrStub}));
+    ok('H1c: good data afterwards downloads and recognizes, with no Delete all data',c1.has&&c1.n>0&&c1.eng==='object',c1);
+    /* the engine failing on data this run stored takes it out again; data that was there before stays */
+    await qc.evaluate(async()=>{await __f.OcrData.del('eng');await __f.Ocr.end();delete __f.App.pages[0].ocr;window.__v9h1.initFail=true;});
+    const cE=qc.evaluate(()=>__fF.OcrRun.go([__f.App.pages[0]],'eng',{all:true,straight:false}));
+    await qc.waitForSelector('.dlg .ocr-msg',{timeout:20000}).catch(()=>{});
+    const c2=await qc.evaluate(async()=>({msg:document.querySelector('.dlg .ocr-msg')?.textContent||'',has:await __f.OcrData.has('eng')}));
+    await qc.locator('.dlg footer .btn').first().click();await cE;
+    ok('H1c: when the engine fails on language data this run stored, the entry is deleted (the next run downloads or asks again) and the message says so',/couldn’t start/.test(c2.msg)&&/removed the language file/.test(c2.msg)&&!c2.has,c2);
+    await qc.evaluate(async()=>{window.__v9h1.initFail=false;});
+    await v9h1Go(qc,[0],{all:true,straight:false});
+    const c3=await qc.evaluate(async()=>({has:await __f.OcrData.has('eng'),n:__f.App.pages[0].ocr?.lines?.length||0}));
+    ok('H1c: and the next run recognizes without Delete all data',c3.has&&c3.n>0,c3);
+    await qc.evaluate(async()=>{await __f.Ocr.end();delete __f.App.pages[0].ocr;window.__v9h1.initFail=true;});
+    const cK=qc.evaluate(()=>__fF.OcrRun.go([__f.App.pages[0]],'eng',{all:true,straight:false}));
+    await qc.waitForSelector('.dlg .ocr-msg',{timeout:20000}).catch(()=>{});
+    const c4=await qc.evaluate(async()=>({msg:document.querySelector('.dlg .ocr-msg')?.textContent||'',has:await __f.OcrData.has('eng')}));
+    await qc.locator('.dlg footer .btn').first().click();await cK;
+    ok('H1c: data that was already in the cache stays when the engine fails (nothing says it is the data)',c4.has&&!/removed the language file/.test(c4.msg)&&/couldn’t start/.test(c4.msg),c4);
+    await qc.evaluate(async()=>{window.__v9h1.initFail=false;await __f.OcrData.del('eng');await __f.Ocr.end();});
+
+    /* H1e: Stop during the language download */
+    let v9h1Open2;V.gate=new Promise(r=>{v9h1Open2=r;});
+    await qc.evaluate(()=>{const o=document.createElement('div');window.__v9h1.seen=[];});
+    const eRun=qc.evaluate(()=>__fF.OcrRun.go([__f.App.pages[0]],'eng',{all:true,straight:false}));
+    await qc.waitForFunction(()=>/language data/.test(document.querySelector('.ocr-run span')?.textContent||''),null,{timeout:10000}).catch(()=>{});
+    const e0=Date.now();
+    const e1=await qc.evaluate(()=>{document.querySelector('.ocr-run button').click();return {card:document.querySelector('.ocr-run span')?.textContent,on:__fF.OcrRun.on};});
+    await qc.waitForFunction(()=>!__fF.OcrRun.on,null,{timeout:4000}).catch(()=>{});
+    const e2=await qc.evaluate(async()=>({on:__fF.OcrRun.on,dlg:!!document.querySelector('.dlg'),has:await __f.OcrData.has('eng'),toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | ')}));
+    const eMs=Date.now()-e0;
+    V.gate=null;v9h1Open2();await eRun;
+    ok('H1e: Stop while the language data downloads keeps the card on "Stopping…" and ends the run within a few seconds, with no add-the-file dialog and nothing kept',e1.card==='Stopping…'&&!e2.on&&!e2.dlg&&!e2.has&&/Stopped/.test(e2.toast)&&eMs<4000,[e1,e2,eMs]);
+    /* ...and the card keeps saying so while the page in hand is read */
+    await qc.evaluate(()=>{window.__v9h1.hold=new Promise(x=>{window.__v9h1.release=x;});});
+    const fRun=qc.evaluate(()=>__fF.OcrRun.go([__f.App.pages[0]],'eng',{all:true,straight:false}));
+    await qc.waitForFunction(()=>window.__v9h1.n>=1&&/Recognizing text/.test(document.querySelector('.ocr-run span')?.textContent||'')&&window.__v9h1.hold,null,{timeout:20000}).catch(()=>{});
+    await qc.waitForTimeout(300);
+    await qc.evaluate(()=>{const s=document.querySelector('.ocr-run span');window.__v9h1.seen=[];new MutationObserver(()=>window.__v9h1.seen.push(s.textContent)).observe(s,{childList:true,characterData:true,subtree:true});});
+    await qc.click('.ocr-run button');
+    await qc.evaluate(()=>{window.__v9h1.release();window.__v9h1.hold=null;});await fRun;
+    const f0=await qc.evaluate(()=>({seen:window.__v9h1.seen,n:__f.App.pages[0].ocr?.lines?.length||0}));
+    ok('H1e: once Stop is pressed the card never goes back to the progress text while the page in hand finishes (and that page is kept)',f0.seen.length>0&&f0.seen.every(t=>t==='Stopping…')&&f0.n>0,f0);
+    await qc.close();
+
+    /* H1f: offline */
+    V.script=false;V.data='abort';
+    const qo=await v9h1Open('pages.pdf',1);
+    const oRun=qo.evaluate(()=>__fF.OcrRun.go([__f.App.pages[0]],'eng',{all:true,straight:false}));
+    await qo.waitForSelector('.dlg .ocr-msg',{timeout:15000}).catch(()=>{});
+    const o0=await qo.evaluate(()=>({msg:document.querySelector('.dlg .ocr-msg')?.textContent||'',ask:!!document.querySelector('.dlg .ocr-data')}));
+    await qo.locator('.dlg footer .btn').first().click();await oRun;
+    ok('H1f: offline, the engine’s script is tried first and the run says to check the connection, without asking for a language file',/Check your connection/.test(o0.msg)&&!o0.ask,o0);
+    await qo.close();
+    V.script=true;
+
+    /* H1g: the engine and the language data come before any page is straightened */
+    V.data='abort';
+    const qg=await v9h1Open('tilt.pdf',0);
+    const g0=await qg.evaluate(()=>({h:__f.History.undo.length,n:__f.App.pages[0].objs.length,rot:__f.App.pages[0].objs.map(o=>o.rot)}));
+    const gRun=qg.evaluate(()=>__fF.OcrRun.go([__f.App.pages[0]],'eng',{all:true,straight:true}));
+    await qg.waitForSelector('.dlg .ocr-data',{timeout:15000}).catch(()=>{});
+    await qg.locator('.dlg footer .btn').first().click();await gRun;
+    const g1=await qg.evaluate(()=>({h:__f.History.undo.length,n:__f.App.pages[0].objs.length,rot:__f.App.pages[0].objs.map(o=>o.rot)}));
+    ok('H1g: a run that ends at the language data (Cancel) hasn’t straightened anything: no undo step, the page as it was',g1.h===g0.h&&g1.n===g0.n&&JSON.stringify(g1.rot)===JSON.stringify(g0.rot),[g0,g1]);
+    V.data='good';
+    await v9h1Go(qg,[0],{all:true,straight:true});
+    const g2=await qg.evaluate(()=>({h:__f.History.undo.length,n:__f.App.pages[0].objs.length,ocr:!!__f.App.pages[0].ocr?.lines?.length,toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | ')}));
+    ok('H1g: with the data there, the run still straightens the tilted scan first and reads it',g2.ocr&&/Straightened 1 page/i.test(g2.toast),g2);
+    await qg.close();
+  }
+  /* ----- v1.9.1 fix round 1, group O: text recognition (the own-text check inside the page's try; recognized words that are gone; a second Straighten; a failed start ends its worker; bad data only for data errors; Stop during the start) ----- */
+  {
+    const v93oS=fs.readFileSync(path.join(D7,'tess-stub.js'),'utf8').replace('window.Tesseract={createWorker:async(langs,oem,o={})=>{','window.Tesseract={createWorker:async(langs,oem,o={})=>{const H=window.__v93o;H.starts++;if(H.workers){const w=new Worker(URL.createObjectURL(new Blob([\'onmessage=()=>{}\'],{type:\'text/javascript\'})));const t=w.terminate.bind(w);w.terminate=()=>{w.__dead=true;t();};H.made.push(w);}if(H.slow) await new Promise(r=>setTimeout(r,H.slow));if(H.err){o.errorHandler?.(H.err);return new Promise(()=>{});}');
+    ok('v93o rows: the test stub got its hooks',v93oS.includes('H.starts++')&&v93oS.includes('H.made.push'));
+    const v93oZl=require('zlib'),v93oOther=v93oZl.gzipSync(Buffer.concat([Buffer.from([0x50,0x4b,3,4]),require('crypto').randomBytes(3000)]));
+    const v93oV={gz:'good'};
+    const v93oOpen=async(n)=>{
+      const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+      await q.addInitScript(()=>{window.__v93o={starts:0,made:[],err:null,slow:0,workers:false};});
+      await q.route('**/tesseract.min.js',r=>r.fulfill({body:v93oS,contentType:'text/javascript'}));
+      await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+      await q.route('**/eng.traineddata.gz',r=>v93oV.gz==='other'?r.fulfill({body:v93oOther,contentType:'application/gzip',headers:{'Access-Control-Allow-Origin':'*'}}):r.fulfill({path:path.join(D7,'eng.traineddata.gz'),contentType:'application/gzip',headers:{'Access-Control-Allow-Origin':'*'}}));
+      await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+      const [fc]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(D7,'pages.pdf'));
+      await q.waitForFunction(()=>__f.App.pages.length>0&&!!document.querySelector('#pages .pw canvas'));
+      if(n) await q.evaluate(async n=>{const f=__f,bl=await (await fetch('scan.png')).blob(),a=f.Img.adopt(await f.Img.load(new File([bl],'scan.png',{type:'image/png'})));
+        for(let k=0;k<n;k++){f.Pages.begin('Add a page');const p=f.blankPage(612,792);p.objs.push({id:'v93im'+k,type:'image',asset:a,x:0,y:0,w:612,h:792,rot:0});f.App.pages.splice(k,0,p);f.Pages.done(p.id);}},n);
+      await q.waitForTimeout(300);
+      return q;
+    };
+    const v93oClear=q=>q.evaluate(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());});
+    const v93oGo=(q,idx,opt)=>q.evaluate(([idx,opt])=>__fF.OcrRun.go(idx.map(i=>__f.App.pages[i]),'eng',opt),[idx,opt]);
+    const v93oToasts=q=>q.evaluate(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent));
+    const v93oDlg=async(q,sel)=>{await q.waitForSelector(sel,{timeout:20000}).catch(()=>{});return q.evaluate(s=>document.querySelector(s)?.textContent||'',sel);};
+
+    /* O1: page 2's own-text check throws: pages 1 and 3 are read, one toast, page 2 failed */
+    const qa=await v93oOpen(0);
+    await qa.evaluate(()=>{const f=__f,P=f.App.pages,s=f.App.sources.get(P[1].src),g=s.pdf.getPage.bind(s.pdf),si=P[1].si;
+      for(const i of [0,1,2]) __fi.TextCache.delete(P[i].src+':'+P[i].si);
+      for(const i of [0,2]) __fi.TextCache.set(P[i].src+':'+P[i].si,{items:[]});
+      s.pdf.getPage=async k=>{const pg=await g(k);if(k===si+1&&s===f.App.sources.get(P[1].src)){const t=pg.getTextContent;pg.getTextContent=()=>{if(window.__v93oThrow) throw new Error('boom');return t.apply(pg,arguments);};}return pg;};
+      window.__v93oThrow=true;});
+    await v93oClear(qa);
+    await v93oGo(qa,[0,1,2],{all:false,straight:false});
+    const a0=await qa.evaluate(()=>({o:__f.App.pages.slice(0,3).map(p=>p.ocr?.lines?.length||0),on:__fF.OcrRun.on,toasts:[...document.querySelectorAll('.toast')].map(t=>t.textContent)}));
+    ok('O1: a page whose own-text check throws costs only itself (checkbox off): pages 1 and 3 are read, one toast (the summary) says one page couldn’t be read',a0.o[0]>0&&a0.o[1]===0&&a0.o[2]>0&&!a0.on&&a0.toasts.length===1&&/1 page couldn’t be read/.test(a0.toasts[0])&&!/failed/i.test(a0.toasts[0]),a0);
+    await qa.close();
+
+    /* O2: the recognized words are gone (their image replaced): the page is read again with the checkbox off */
+    const qb=await v93oOpen(2);
+    await v93oGo(qb,[0],{all:false,straight:false});
+    const b0=await qb.evaluate(()=>({n:__f.App.pages[0].ocr?.lines?.length||0,live:__f.ocrLive(__f.App.pages[0]).length,calls:window.__ocrStub?.calls}));
+    await qb.evaluate(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id==='v93im0');f.History.push('Replace image');p.objs.splice(p.objs.indexOf(o),1,{...o,id:'v93imNew'});f.objsChanged(p);});
+    const b1=await qb.evaluate(()=>({live:__f.ocrLive(__f.App.pages[0]).length,has:!!__f.App.pages[0].ocr?.lines?.length}));
+    await v93oClear(qb);
+    await v93oGo(qb,[0],{all:false,straight:false});
+    const b2=await qb.evaluate(()=>({calls:window.__ocrStub?.calls,live:__f.ocrLive(__f.App.pages[0]).length,toasts:[...document.querySelectorAll('.toast')].map(t=>t.textContent)}));
+    ok('O2: a page whose recognized words are all gone (image replaced) is read again with the checkbox off, not skipped as already recognized',b0.live>0&&b1.live===0&&b1.has&&b2.calls===b0.calls+1&&b2.live>0&&!/already/.test(b2.toasts.join(' ')),[b0,b1,b2]);
+    await qb.close();
+
+    /* O3: a second Straighten while one runs is refused, and clears nothing */
+    const qc=await v93oOpen(2);
+    await qc.click('#rail [data-group="ocr"]');
+    await qc.evaluate(()=>{window.__v93oHold=new Promise(r=>{window.__v93oRel=r;});const S=__fo.Straight,r0=S.run;S.run=async function(...a){await window.__v93oHold;return r0.apply(this,a);};});
+    await qc.click('#strip [data-act="ocrstraight"]');
+    await qc.waitForSelector('.dlg footer .btn.primary',{timeout:8000});
+    await qc.click('.dlg footer .btn.primary');
+    await qc.waitForFunction(()=>__fo.Straight.busy,null,{timeout:8000}).catch(()=>{});
+    await v93oClear(qc);
+    await qc.evaluate(()=>document.querySelector('#strip [data-act="ocrstraight"]').click());await qc.waitForTimeout(500);
+    const c0=await qc.evaluate(()=>({busy:__fo.Straight.busy,dlg:document.querySelectorAll('.dlg').length,toasts:[...document.querySelectorAll('.toast')].map(t=>t.textContent)}));
+    await v93oClear(qc);
+    await qc.evaluate(()=>{document.querySelectorAll('.dlg footer .btn').forEach(x=>{if(!x.classList.contains('primary')) x.click();});});await qc.waitForTimeout(300);
+    await v93oClear(qc);
+    await qc.evaluate(()=>document.querySelector('#strip [data-act="ocr"]').click());await qc.waitForTimeout(400);
+    const c1=await qc.evaluate(()=>({dlg:document.querySelectorAll('.dlg').length,toasts:[...document.querySelectorAll('.toast')].map(t=>t.textContent)}));
+    await qc.evaluate(()=>{document.querySelectorAll('.dlg footer .btn').forEach(x=>{if(!x.classList.contains('primary')) x.click();});});
+    await qc.evaluate(()=>window.__v93oRel());
+    await qc.waitForFunction(()=>!__fo.Straight.busy,null,{timeout:15000}).catch(()=>{});
+    const c2=await qc.evaluate(()=>__fo.Straight.busy);
+    ok('O3: Straighten pages is refused while one straightening runs (a toast, no dialog, the first run’s busy flag stays), and Recognize text is refused too',c0.busy&&c0.dlg===0&&c0.toasts.some(t=>/Wait for straightening to finish/.test(t))&&c1.dlg===0&&c1.toasts.some(t=>/Wait for straightening to finish/.test(t))&&c2===false,[c0,c1,c2]);
+    await qc.close();
+
+    /* O4, O5: a failed start ends the Web Worker the engine created; bad data is blamed only for data errors */
+    const qd=await v93oOpen(1);
+    await qd.evaluate(()=>{window.__v93o.workers=true;window.__v93o.err='Error: Failed to fetch';});
+    let dRun=v93oGo(qd,[0],{all:true,straight:false});
+    const d0=await v93oDlg(qd,'.dlg .ocr-msg');
+    const d1=await qd.evaluate(async()=>({has:await __f.OcrData.has('eng'),made:window.__v93o.made.length,alive:window.__v93o.made.filter(w=>!w.__dead).length}));
+    await qd.locator('.dlg footer .btn').first().click();await dRun;
+    ok('O4: after a failed start no worker the engine created is left alive',d1.made>=1&&d1.alive===0,d1);
+    ok('O5: a start error that isn’t about the data (Failed to fetch) keeps the language data this run stored, and says nothing of removing it',d1.has&&/couldn’t start/.test(d0)&&!/removed/.test(d0),[d0,d1]);
+    await qd.evaluate(async()=>{await __f.OcrData.del('eng');await __f.Ocr.end();window.__v93o.err='Error: Failed loading language';});
+    dRun=v93oGo(qd,[0],{all:true,straight:false});
+    const d2=await v93oDlg(qd,'.dlg .ocr-msg');
+    const d3=await qd.evaluate(async()=>({has:await __f.OcrData.has('eng'),alive:window.__v93o.made.filter(w=>!w.__dead).length}));
+    await qd.locator('.dlg footer .btn').first().click();await dRun;
+    ok('O5: a start error about the data (Failed loading language) removes the file this run stored, and the message’s first sentence ends with a period before the added one',!d3.has&&/Failed loading language\. Folio removed the language file/.test(d2)&&d3.alive===0,[d2,d3]);
+    /* a gzip of other data is refused when it is added in the language dialog */
+    v93oV.gz='other';
+    await qd.evaluate(async()=>{await __f.OcrData.del('eng');await __f.Ocr.end();window.__v93o.err=null;});
+    dRun=v93oGo(qd,[0],{all:true,straight:false});
+    await qd.waitForSelector('.dlg .ocr-data',{timeout:20000}).catch(()=>{});
+    const d4=await qd.evaluate(()=>!!document.querySelector('.dlg .ocr-data'));
+    await v93oClear(qd);
+    if(d4){const [fc]=await Promise.all([qd.waitForEvent('filechooser'),qd.locator('.dlg footer .btn.primary').click()]);
+      await fc.setFiles({name:'eng.traineddata.gz',mimeType:'application/gzip',buffer:v93oOther});}
+    await qd.waitForTimeout(800);
+    const d5=await qd.evaluate(async()=>({ask:!!document.querySelector('.dlg .ocr-data'),has:await __f.OcrData.has('eng'),toasts:[...document.querySelectorAll('.toast')].map(t=>t.textContent)}));
+    if(d5.ask) await qd.locator('.dlg footer .btn').first().click();
+    await dRun;
+    v93oV.gz='good';
+    ok('O4: a gzip of other data, downloaded or added in the language dialog, is refused (the dialog stays, nothing is kept)',d4&&d5.ask&&!d5.has&&d5.toasts.some(t=>/isn’t Tesseract language data/.test(t)),[d4,d5]);
+    await qd.close();
+
+    /* O6: Stop during the engine's start ends the run at once; the next run takes up that same start */
+    const qe=await v93oOpen(1);
+    await qe.evaluate(async()=>{await __f.OcrData.put('eng',new Uint8Array([24,0,0,0,...new Uint8Array(2000)]));window.__v93o.slow=5000;});
+    const eRun=v93oGo(qe,[0],{all:true,straight:false});
+    await qe.waitForFunction(()=>window.__v93o.starts>=1&&/Starting the OCR engine/.test(document.querySelector('.ocr-run span')?.textContent||''),null,{timeout:15000}).catch(()=>{});
+    await v93oClear(qe);
+    /* timed in the page: the click sets __t0 and a 10 ms poll records __t1 when the run is over, so evaluate round trips don't count */
+    await qe.evaluate(()=>{window.__t1=null;window.__t0=performance.now();const iv=setInterval(()=>{if(!__fF.OcrRun.on){window.__t1=performance.now();clearInterval(iv);}},10);document.querySelector('.ocr-run button').click();});
+    await qe.waitForFunction(()=>window.__t1!=null,null,{timeout:4000}).catch(()=>{});
+    const eMs=await qe.evaluate(()=>window.__t1==null?99999:window.__t1-window.__t0),e1=await qe.evaluate(()=>({on:__fF.OcrRun.on,toasts:[...document.querySelectorAll('.toast')].map(t=>t.textContent),starts:window.__v93o.starts}));
+    await eRun;
+    await v93oClear(qe);
+    await v93oGo(qe,[0],{all:true,straight:false});
+    const e2=await qe.evaluate(()=>({starts:window.__v93o.starts,n:__f.App.pages[0].ocr?.lines?.length||0,alive:window.__v93o.made.length}));
+    ok('O6: Stop while the engine starts ends the run within a second (the start goes on in the background)',e1.starts===1&&!e1.on&&eMs<1000&&e1.toasts.some(t=>/Stopped/.test(t)),[e1,eMs]);
+    ok('O6: the next run uses that same start (one start in total) and reads the page',e2.starts===1&&e2.n>0,e2);
+    await qe.close();
+  }
+  /* ----- v1.9.1 fix round 2, group O: text recognition (the Worker wrap lasts one construction; a start a later run reuses still removes its own bad data) ----- */
+  {
+    const v94oS=fs.readFileSync(path.join(D7,'tess-stub.js'),'utf8').replace('window.Tesseract={createWorker:async(langs,oem,o={})=>{','window.Tesseract={createWorker:async(langs,oem,o={})=>{const H=window.__v94o;H.starts++;if(H.slow) await new Promise(r=>setTimeout(r,H.slow));if(H.err){o.errorHandler?.(H.err);return new Promise(()=>{});}');
+    ok('v94o rows: the test stub got its hook',v94oS.includes('H.starts++'));
+    const v94oOpen=async()=>{
+      const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+      await q.addInitScript(()=>{window.__v94o={starts:0,err:null,slow:0};});
+      await q.route('**/tesseract.min.js',r=>r.fulfill({body:v94oS,contentType:'text/javascript'}));
+      await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+      await q.route('**/eng.traineddata.gz',r=>r.fulfill({path:path.join(D7,'eng.traineddata.gz'),contentType:'application/gzip',headers:{'Access-Control-Allow-Origin':'*'}}));
+      await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+      const [fc]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(D7,'pages.pdf'));
+      await q.waitForFunction(()=>__f.App.pages.length>0&&!!document.querySelector('#pages .pw canvas'));
+      await q.evaluate(async()=>{const f=__f,bl=await (await fetch('scan.png')).blob(),a=f.Img.adopt(await f.Img.load(new File([bl],'scan.png',{type:'image/png'})));
+        f.Pages.begin('Add a page');const p=f.blankPage(612,792);p.objs.push({id:'v94im0',type:'image',asset:a,x:0,y:0,w:612,h:792,rot:0});f.App.pages.splice(0,0,p);f.Pages.done(p.id);});
+      await q.waitForTimeout(300);
+      return q;
+    };
+    const v94oGo=(q,idx,opt)=>q.evaluate(([idx,opt])=>__fF.OcrRun.go(idx.map(i=>__f.App.pages[i]),'eng',opt),[idx,opt]);
+    const v94oDlg=async(q,sel)=>{await q.waitForSelector(sel,{timeout:20000}).catch(()=>{});return q.evaluate(s=>document.querySelector(s)?.textContent||'',sel);};
+    const v94oStop=async q=>{await q.waitForFunction(()=>window.__v94o.starts>=1&&/Starting the OCR engine/.test(document.querySelector('.ocr-run span')?.textContent||''),null,{timeout:15000}).catch(()=>{});
+      await q.evaluate(()=>document.querySelector('.ocr-run button')?.click());await q.waitForFunction(()=>!__fF.OcrRun.on,null,{timeout:6000}).catch(()=>{});};
+
+    /* O1: the wrap ends at the first Worker the engine makes: a Worker made later (PDF.js's shared one) survives the failed start */
+    const qa=await v94oOpen();
+    await qa.evaluate(async()=>{await __f.OcrData.put('eng',new Uint8Array([24,0,0,0,...new Uint8Array(2000)]));
+      window.__v94o.slow=2500;window.__v94o.err='Error: Failed to fetch';
+      const mk=()=>new Worker(URL.createObjectURL(new Blob(['onmessage=e=>postMessage(e.data)'],{type:'text/javascript'})));
+      /* the engine's own Worker, made when the start begins; the stub makes none, so this stands in for it */
+      window.__v94oMk=mk;});
+    const aRun=v94oGo(qa,[0],{all:true,straight:false});
+    await qa.waitForFunction(()=>window.__v94o.starts>=1,null,{timeout:15000}).catch(()=>{});
+    await qa.evaluate(()=>{window.__v94oEngine=window.__v94oMk();});
+    await v94oStop(qa);await aRun;
+    /* PDF.js's worker is made while the start is still pending */
+    await qa.evaluate(()=>{window.__v94oPdf=window.__v94oMk();});
+    await qa.waitForFunction(()=>!__f.Ocr.pend,null,{timeout:15000}).catch(()=>{});
+    const a1=await qa.evaluate(()=>new Promise(res=>{const w=window.__v94oPdf;const t=setTimeout(()=>res(false),1500);w.onmessage=e=>{clearTimeout(t);res(e.data==='ping');};w.postMessage('ping');}));
+    const a2=await qa.evaluate(()=>({pend:!!__f.Ocr.pend,w:window.Worker.toString().slice(0,40),busy:__fF.Busy.n}));
+    ok('O1: a Worker made while a failing start is pending is not ended by it (the wrap lasts one construction), and Busy is back to 0',a1===true&&a2.busy===0,[a1,a2]);
+    await qa.close();
+
+    /* O2: Stop during a start, then a rerun in the same language: the start's own run stored the data, so a data error still removes it */
+    const qb=await v94oOpen();
+    await qb.evaluate(()=>{window.__v94o.slow=3000;window.__v94o.err='Error: Failed loading language';});
+    const bRun=v94oGo(qb,[0],{all:true,straight:false});
+    await v94oStop(qb);await bRun;
+    const b0=await qb.evaluate(async()=>({stored:__f.OcrData.stored,has:await __f.OcrData.has('eng')}));
+    const bRun2=v94oGo(qb,[0],{all:true,straight:false});
+    const b1=await v94oDlg(qb,'.dlg .ocr-msg');
+    const b2=await qb.evaluate(async()=>({has:await __f.OcrData.has('eng')}));
+    await qb.locator('.dlg footer .btn').first().click().catch(()=>{});await bRun2;
+    ok('O2: a start that a rerun took up still removes the data its own run stored, and the message says so',b0.stored==='eng'&&b0.has&&!b2.has&&/Folio removed the language file/.test(b1),[b0,b1,b2]);
+    await qb.close();
+  }
   /* ----- Page clipboard (v1.5.1), step 4: the shortcut sheet row and the tour's Organize step ----- */
   {
     const pdp=await b.newPage({viewport:{width:1400,height:900}});pdp.on('pageerror',e=>errs.push(e.message));
@@ -13440,6 +18427,217 @@ print(json.dumps({'n':len(q.pages),'att':sorted(q.attachments.keys()),'js':bool(
     await SHOT(pdp,'pageclip-tour-organize.png');
     await pdp.setViewportSize({width:2400,height:1000});await pdp.waitForTimeout(700);await SHOT(pdp,'pageclip-tour-organize-2400.png');
     await pdp.close({runBeforeUnload:false}).catch(()=>{});
+  }
+
+  /* ----- v1.9.1 fix round 1, group D: documents (D1 to D5) ----- */
+  {
+    const v93dD=process.argv[2],v93dPL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
+    const v93dopen=async(pp,f,first)=>{
+      const [fc]=await Promise.all([pp.waitForEvent('filechooser'),pp.click(first?'#hmain .tile[data-act="open"]':'#top [data-act="open"]')]);
+      await fc.setFiles(path.join(v93dD,f));
+      await pp.waitForFunction(n=>__f.App.docName===n&&__f.App.pages.length>0&&!!document.querySelector('#pages .pw canvas'),f,{timeout:20000});await pp.waitForTimeout(400);
+    };
+    const v93dpage=async cx=>{
+      const pp=await cx.newPage();pp.on('pageerror',e=>errs.push(e.message));
+      await pp.route('**/pdf-lib.min.js',r=>r.fulfill({path:v93dPL,contentType:'text/javascript'}));
+      await pp.goto('http://127.0.0.1:'+HP+'/index.html');await pp.waitForFunction(()=>window.__f);return pp;
+    };
+    const v93dsaved=pp=>pp.waitForFunction(()=>__f.Lib.st==='saved'&&__f.Lib.ver===__f.Lib.saved&&!__f.Lib.busy,null,{timeout:15000}).catch(()=>{});
+    const v93dtoast=pp=>pp.waitForFunction(()=>{const t=[...document.querySelectorAll('.toast')].map(x=>x.textContent).join('|');return /deleted in another tab/.test(t)?t:false;},null,{timeout:15000}).then(h=>h.jsonValue()).catch(()=>'');
+    const v93dedit=(pp,id)=>pp.evaluate(i=>{const p=__f.App.pages[0];__f.History.push('Add');p.objs.push({id:i,type:'shape',shape:'rect',fill:'#aa3366',x:80,y:80,w:50,h:30,rot:0});__f.objsChanged(p);},id);
+    const v93dwipe=async(pa,pb)=>{
+      await pb.evaluate(()=>{__f.Wipe.run();});
+      const tw=v93dtoast(pa);
+      await pb.waitForEvent('load',{timeout:15000}).catch(()=>{});await pb.waitForFunction(()=>window.__f,null,{timeout:15000});
+      return tw;
+    };
+    /* D1 and D3: Delete all data in another tab while a save is in flight; Save and the close dialog afterwards */
+    {
+      const cx=await b.newContext({viewport:{width:1400,height:900}});
+      const pa=await v93dpage(cx),pb=await v93dpage(cx);
+      await v93dopen(pa,'test.pdf',true);await v93dsaved(pa);
+      await pa.evaluate(()=>{window.__v93dHeld=false;__f.Lib.makeThumb=()=>new Promise(r=>{window.__v93dHeld=true;window.__v93dRel=()=>r(null);});});
+      await v93dedit(pa,'v93d1');
+      await pa.waitForFunction(()=>window.__v93dHeld,null,{timeout:10000}).catch(()=>{});
+      const t=await v93dwipe(pa,pb);
+      await pa.evaluate(()=>window.__v93dRel&&window.__v93dRel());
+      await pa.waitForTimeout(1500);
+      const st=await pa.evaluate(()=>({inLib:__f.Lib.inLib,saved:__f.Lib.st==='saved',dirty:__f.App.dirty}));
+      const kept=await pb.evaluate(async()=>(await __f.Lib.list()).map(d=>d.name));
+      ok('a save in flight when the data is deleted in another tab doesn’t write the document back (v1.9.1 fix round 1, D1)',/deleted in another tab/.test(t)&&kept.length===0&&!st.inLib&&!st.saved&&st.dirty,[t,kept,st]);
+      /* D3 */
+      const chip=await pa.evaluate(()=>{const c=document.querySelector('#lib-st');return {t:c.textContent,title:c.title};});
+      await pa.evaluate(()=>document.querySelectorAll('.toast').forEach(x=>x.remove()));
+      await pa.click('#lib-st');await pa.waitForTimeout(400);
+      const t2=await pa.evaluate(()=>[...document.querySelectorAll('.toast')].map(x=>x.textContent).join('|'));
+      await pa.evaluate(()=>document.querySelectorAll('.toast').forEach(x=>x.remove()));
+      await pa.keyboard.press('Control+s');await pa.waitForTimeout(400);
+      const t3=await pa.evaluate(()=>[...document.querySelectorAll('.toast')].map(x=>x.textContent).join('|'));
+      await pa.evaluate(()=>{window.__v93dC=__f.Docs.close(__f.App.docId);});
+      await pa.waitForSelector('.dlg footer .btn',{timeout:5000});
+      const bt=await pa.evaluate(()=>[...document.querySelectorAll('.dlg footer .btn')].map(x=>x.textContent+(x.classList.contains('primary')?'*':'')));
+      await pa.click('.dlg footer .btn:has-text("Cancel")');await pa.waitForTimeout(300);
+      ok('after Delete all data in another tab, the chip reads Not saved with a tooltip, Save repeats the toast and the close dialog leaves out Save in this browser (v1.9.1 fix round 1, D3)',
+        chip.t==='Not saved'&&/deleted in another tab. Reload this tab/.test(chip.title)&&/deleted in another tab/.test(t2)&&/deleted in another tab/.test(t3)&&!bt.some(x=>/Save in this browser/.test(x))&&bt.includes('Download*'),[chip,t2,t3,bt]);
+      await cx.close();
+    }
+    /* D2, D4 and D5 in one context */
+    {
+      const cx=await b.newContext({viewport:{width:1400,height:900}});
+      const pp=await v93dpage(cx),ev=(f,a)=>pp.evaluate(f,a);
+      await v93dopen(pp,'test.pdf',true);await v93dsaved(pp);await v93dopen(pp,'pages.pdf');await v93dsaved(pp);await v93dopen(pp,'plain3.pdf');await v93dsaved(pp);
+      /* D2: the front document's × by keyboard keeps the focus in the list */
+      await ev(async()=>{__f.Home.show();await __f.Recent.render();document.querySelector('#hdocs .hd-row.front .hd-x').focus();});
+      await pp.keyboard.press('Enter');await pp.waitForTimeout(1200);
+      const f2=await ev(()=>({home:__f.Home.on,in:!!document.activeElement?.closest('#hdocs'),ae:document.activeElement?.className,n:__f.Docs.list.length}));
+      ok('closing the front document with its × by keyboard keeps the focus in the home page’s list (v1.9.1 fix round 1, D2)',f2.home&&f2.in&&f2.n===2,f2);
+      await ev(()=>__f.Home.hide());
+      /* D4: autosave off, a parked document with changes, closed from its row on the home page */
+      await ev(()=>__f.Lib.setAuto(false));
+      await ev(async()=>{await __f.Docs.activate(__f.Docs.list.find(e=>e.name==='pages.pdf').id);});await pp.waitForTimeout(600);await v93dedit(pp,'v93d4');await v93dopen(pp,'plain3.pdf');
+      await ev(async()=>{__f.Home.show();await __f.Recent.render();});
+      const xrow=async()=>{const r=await ev(()=>{const r=[...document.querySelectorAll('#hdocs .hd-row[data-doc]')].find(x=>x.querySelector('.hd-tx b')?.textContent==='pages.pdf');r?.querySelector('.hd-x')?.focus();return !!r;});await pp.keyboard.press('Enter');return r;};/* by keyboard: the focus must stay in the list (v1.9.1 fix round 2, D1) */
+      const inList=()=>ev(()=>!!document.activeElement?.closest('#hdocs'));
+      await xrow();await pp.waitForSelector('.dlg footer .btn',{timeout:5000});
+      await pp.click('.dlg footer .btn:has-text("Cancel")');await pp.waitForTimeout(800);
+      const c4=await ev(()=>({home:__f.Home.on,n:__f.Docs.list.length})),c4f=await inList();
+      await xrow();await pp.waitForSelector('.dlg footer .btn',{timeout:5000});
+      await pp.click('.dlg footer .btn:has-text("Don’t save")');await pp.waitForTimeout(1200);
+      const d4=await ev(()=>({home:__f.Home.on,n:__f.Docs.list.length})),d4f=await inList();
+      ok('closing a parked document with changes from the home page stays on the home page, for Cancel and Don’t save (v1.9.1 fix round 1, D4)',c4.home&&c4.n===3&&d4.home&&d4.n===2,[c4,d4]);
+      ok('and with the × pressed by keyboard the focus stays in the list, after Cancel and after Don’t save (v1.9.1 fix round 2, D1)',c4f&&d4f,[c4f,d4f]);
+      await ev(()=>__f.Home.hide());
+      /* D5: a parked document that asks for a password gets no thumbnail from its library write */
+      if(BN==='webkit') skips.push('D5: a parked document with a password gets no thumbnail (WebKit cannot store a Blob in IndexedDB)');
+      else{
+      await ev(async()=>{await __f.newBlank();await new Promise(r=>setTimeout(r,500));});
+      await v93dedit(pp,'v93d5');
+      await ev(async()=>{await __f.Lib.saveNow();});
+      await ev(()=>{__f.History.push('Password');__f.App.protect={open:true,restrict:false};__f.App.pw={user:'d5',owner:'d5'};__f.Protect.ui();__f.markDirty();});
+      await v93dopen(pp,'test.pdf');
+      await ev(async()=>{__f.Lib.setAuto(true);await __f.Docs.saveAll();});
+      const l5=await ev(async()=>{const e=__f.Docs.list.find(x=>x.parked&&x.parked.protect),d=e&&(await __f.Lib.list()).find(x=>x.id===e.id);return d?{thumb:!!d.thumb,locked:!!d.locked}:null;});
+      ok('a parked document with a password has no thumbnail and shows the lock after its library write (v1.9.1 fix round 1, D5)',l5&&!l5.thumb&&l5.locked,l5);
+      await ev(()=>__f.Lib.setAuto(true));
+      }
+      await cx.close();
+    }
+  }
+
+  /* ----- v1.9.1 fix round 2, group D: documents (D2: Duplicate after the data was deleted in another tab) ----- */
+  {
+    const v94dD=process.argv[2],v94dPL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
+    const v94dpage=async cx=>{
+      const pp=await cx.newPage();pp.on('pageerror',e=>errs.push(e.message));
+      await pp.route('**/pdf-lib.min.js',r=>r.fulfill({path:v94dPL,contentType:'text/javascript'}));
+      await pp.goto('http://127.0.0.1:'+HP+'/index.html');await pp.waitForFunction(()=>window.__f);return pp;
+    };
+    const cx=await b.newContext({viewport:{width:1400,height:900}});
+    const pa=await v94dpage(cx),pb=await v94dpage(cx);
+    const [fc]=await Promise.all([pa.waitForEvent('filechooser'),pa.click('#hmain .tile[data-act="open"]')]);
+    await fc.setFiles(path.join(v94dD,'test.pdf'));
+    await pa.waitForFunction(()=>__f.App.docName==='test.pdf'&&__f.App.pages.length>0&&!!document.querySelector('#pages .pw canvas'),null,{timeout:20000});
+    await pa.waitForFunction(()=>__f.Lib.st==='saved'&&__f.Lib.ver===__f.Lib.saved&&!__f.Lib.busy,null,{timeout:15000}).catch(()=>{});
+    const tw=pa.waitForFunction(()=>/deleted in another tab/.test([...document.querySelectorAll('.toast')].map(x=>x.textContent).join('|')),null,{timeout:15000}).catch(()=>{});
+    await pb.evaluate(()=>{__f.Wipe.run();});
+    await pb.waitForEvent('load',{timeout:15000}).catch(()=>{});await pb.waitForFunction(()=>window.__f,null,{timeout:15000});
+    await tw;
+    await pa.evaluate(()=>document.querySelectorAll('.toast').forEach(x=>x.remove()));
+    await pa.evaluate(()=>__f.Docs.duplicate(__f.App.docId));await pa.waitForTimeout(600);
+    const v94dT=await pa.evaluate(()=>[...document.querySelectorAll('.toast')].map(x=>x.textContent).join('|'));
+    const v94dK=await pb.evaluate(async()=>(await __f.Lib.list()).map(d=>d.name)),v94dN=await pa.evaluate(()=>__f.Docs.list.length);
+    ok('Duplicate after the data was deleted in another tab shows the toast and writes nothing into the library (v1.9.1 fix round 2, D2)',/deleted in another tab/.test(v94dT)&&v94dK.length===0&&v94dN===1,[v94dT,v94dK,v94dN]);
+    await cx.close();
+  }
+
+  /* ----- v1.9.1 wave 1, group H2: documents, the home page, the tour (H2a to H2f) ----- */
+  {
+    const v9h2D=process.argv[2],v9h2PL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
+    const v9h2open=async(pp,f,first)=>{
+      const [fc]=await Promise.all([pp.waitForEvent('filechooser'),pp.click(first?'#hmain .tile[data-act="open"]':'#top [data-act="open"]')]);
+      await fc.setFiles(path.join(v9h2D,f));
+      await pp.waitForFunction(n=>__f.App.docName===n&&__f.App.pages.length>0&&!!document.querySelector('#pages .pw canvas'),f,{timeout:20000});await pp.waitForTimeout(400);
+    };
+    const v9h2page=async cx=>{
+      const pp=await cx.newPage();pp.on('pageerror',e=>errs.push(e.message));
+      await pp.route('**/pdf-lib.min.js',r=>r.fulfill({path:v9h2PL,contentType:'text/javascript'}));
+      await pp.goto('http://127.0.0.1:'+HP+'/index.html');await pp.waitForFunction(()=>window.__f);return pp;
+    };
+    const v9h2saved=pp=>pp.waitForFunction(()=>__f.Lib.st==='saved'&&__f.Lib.ver===__f.Lib.saved&&!__f.Lib.busy,null,{timeout:15000}).catch(()=>{});
+    /* H2a: Delete all data in another tab */
+    {
+      const cx=await b.newContext({viewport:{width:1400,height:900}});
+      const pa=await v9h2page(cx),pb=await v9h2page(cx);
+      await v9h2open(pa,'test.pdf',true);await v9h2saved(pa);
+      await pb.evaluate(()=>{__f.Wipe.run();});
+      const t9=pa.waitForFunction(()=>{const x=[...document.querySelectorAll('.toast')].map(y=>y.textContent).join('|');return /deleted in another tab/.test(x)?x:false;},null,{timeout:15000}).then(h=>h.jsonValue()).catch(()=>'');/* read as soon as it shows (v1.9.1 fix round 1, D6) */
+      await pb.waitForEvent('load',{timeout:15000}).catch(()=>{});await pb.waitForFunction(()=>window.__f,null,{timeout:15000});
+      const t=await t9;await pa.waitForTimeout(800);
+      await pa.evaluate(()=>{const p=__f.App.pages[0];__f.History.push('Add');p.objs.push({id:'h2a1',type:'shape',shape:'rect',fill:'#aa3366',x:80,y:80,w:50,h:30,rot:0});__f.objsChanged(p);});
+      await pa.waitForTimeout(4500);
+      const kept=await pb.evaluate(async()=>(await __f.Lib.list()).map(d=>d.name));
+      ok('Delete all data in another tab: this tab says so, and an edit here doesn’t bring the document back into the library (v1.9.1 H2a)',/deleted in another tab/.test(t)&&kept.length===0,[t,kept]);
+      await cx.close();
+    }
+    /* H2b to H2f in one context */
+    {
+      const cx=await b.newContext({viewport:{width:1400,height:900}});
+      const pp=await v9h2page(cx),ev9=(f,a)=>pp.evaluate(f,a);
+      await v9h2open(pp,'test.pdf',true);await v9h2saved(pp);await v9h2open(pp,'pages.pdf');await v9h2saved(pp);
+      /* H2b */
+      await ev9(async()=>{__f.Home.show();await __f.Recent.render();});
+      await pp.click('#hdocs [data-g="open"] .hd-row.front .hd-x');await pp.waitForTimeout(1200);
+      const cb=await ev9(()=>({home:__f.Home.on,name:__f.App.docName,n:__f.Docs.list.length,list:document.querySelectorAll('#hdocs .hd-row').length>1}));
+      ok('closing the front document with its × on the home page stays on the home page (v1.9.1 H2b)',cb.home&&cb.name==='test.pdf'&&cb.n===1,cb);
+      /* H2c: pin by keyboard, then Delete and Remove, then Rename: the focus stays in the list */
+      await ev9(async()=>{__f.Home.show();await __f.Recent.render();document.querySelector('#hdocs .hd-pin').focus();});
+      await pp.keyboard.press('Enter');await pp.waitForTimeout(900);
+      const fp=await ev9(()=>({in:!!document.activeElement?.closest('#hdocs'),c:document.activeElement?.className}));
+      ok('pressing a row’s pin button on the home page keeps the focus in the list, on the same control (v1.9.1 H2c)',fp.in&&/hd-pin/.test(fp.c),fp);
+      await ev9(async()=>{const f=__f,src=(await f.Lib.list())[0];await f.Lib.copy(src.id,'Extra copy.pdf');await f.Recent.render();});
+      await pp.waitForTimeout(500);
+      await ev9(()=>{[...document.querySelectorAll('#hdocs .hd-row[data-doc]')].find(r=>r.querySelector('.hd-tx b').textContent==='Extra copy.pdf').querySelector('.hd-open').focus();});
+      await pp.keyboard.press('Delete');await pp.waitForSelector('.dlg footer .btn.danger',{timeout:4000});await pp.click('.dlg footer .btn.danger');await pp.waitForTimeout(1000);
+      const fd=await ev9(()=>({in:!!document.activeElement?.closest('#hdocs'),c:document.activeElement?.className,gone:![...document.querySelectorAll('#hdocs .hd-tx b')].some(b=>b.textContent==='Extra copy.pdf')}));
+      ok('Delete then Remove on a kept document leaves the focus in the home page’s list (v1.9.1 H2c)',fd.in&&fd.gone,fd);
+      await ev9(()=>{document.querySelector('#hdocs .hd-more').focus();});
+      await pp.keyboard.press('Enter');await pp.waitForSelector('.menu');
+      await pp.click('.menu button:has-text("Rename")').catch(()=>{});
+      const rn=await pp.waitForSelector('.dlg input.field',{timeout:3000}).then(()=>true).catch(()=>false);
+      if(rn){await pp.fill('.dlg input.field','Renamed h2.pdf');await pp.click('.dlg footer .btn.primary');}
+      await pp.waitForTimeout(1000);
+      const fr=await ev9(()=>({in:!!document.activeElement?.closest('#hdocs'),c:document.activeElement?.className}));
+      ok('Rename from a row’s menu leaves the focus in the home page’s list (v1.9.1 H2c)',rn&&fr.in,[rn,fr]);
+      /* H2e: a save asked for while another runs waits for the whole chain */
+      await ev9(()=>__f.Home.hide());
+      const se=await ev9(async()=>{
+        const f=__f,tx0=f.LibDB.tx;let started=null,rel,n=0;const hold=new Promise(r=>rel=r),got=new Promise(r=>started=r);
+        f.LibDB.tx=function(...a){if(n++===0){started();return hold.then(()=>tx0.apply(this,a));}return tx0.apply(this,a);};
+        try{
+          f.Lib.ver++;const s1=f.Lib.save();await got;
+          f.Lib.ver++;const s2=f.Lib.save();
+          await new Promise(r=>setTimeout(r,50));rel();
+          const r1=await s1,r2=await s2;
+          return {r1,r2,ver:f.Lib.ver,saved:f.Lib.saved};
+        }finally{f.LibDB.tx=tx0;}
+      });
+      ok('a save asked for while another is running reports once the whole chain is done, not early (v1.9.1 H2e)',se.r2===true&&se.r1===true&&se.ver===se.saved,se);
+      /* H2d and H2f: Reset tour with autosave off asks once */
+      await ev9(async()=>{__f.Lib.setAuto(false);await __f.Tour.fresh();});
+      await pp.waitForFunction(()=>__f.App.docName==='Folio tour.pdf'&&__f.App.pages.length>5&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,null,{timeout:30000});
+      await ev9(()=>{const p=__f.App.pages[0];__f.History.push('Add');p.objs.push({id:'h2d1',type:'shape',shape:'rect',fill:'#aa3366',x:80,y:80,w:50,h:30,rot:0});__f.objsChanged(p);});
+      const old9=await ev9(()=>({id:__f.App.docId,dirty:__f.App.dirty}));
+      await ev9(async()=>{__f.Home.show();await __f.Recent.render();});
+      await ev9(()=>{[...document.querySelectorAll('#hdocs .hd-row[data-doc]')].find(r=>r.querySelector('.hd-tx b').textContent==='Folio tour.pdf').querySelector('.hd-more').click();});
+      await pp.click('.menu button:has-text("Reset tour")');await pp.waitForSelector('.dlg footer .btn.primary');await pp.click('.dlg footer .btn.primary');
+      await pp.waitForFunction(o=>__f.App.docName==='Folio tour.pdf'&&__f.App.docId!==o&&__f.App.pages.length>5,old9.id,{timeout:20000}).catch(()=>{});await pp.waitForTimeout(800);
+      const rd=await ev9(o=>({fresh:!__f.App.pages[0].objs.some(x=>x.id==='h2d1'),id:__f.App.docId!==o,dlg:document.querySelector('.dlg')?.textContent||'',n:__f.Docs.list.filter(e=>e.name==='Folio tour.pdf').length}),old9.id);
+      ok('Reset tour with autosave off and changes in the tour asks once, then brings a fresh copy (v1.9.1 H2d)',old9.dirty&&rd.fresh&&rd.id&&!rd.dlg&&rd.n===1,[old9,rd]);
+      const tsrc=fs.readFileSync(path.join(__dirname,'..','..','src','tour.js'),'utf8');
+      ok('the tour’s Annotate step names the Note tool as it is labelled (v1.9.1 H2f)',/Choose Note \(N\), click beside the sentence/.test(tsrc)&&!/Sticky note/.test(tsrc),null);
+      await ev9(()=>__f.Lib.setAuto(true));
+      await cx.close();
+    }
   }
 
   ok('no page errors',!errs.length,errs);

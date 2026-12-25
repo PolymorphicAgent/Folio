@@ -49,14 +49,15 @@ function ocrLines(blocks,S,map){
 }
 /* A word's length with the space after it: up to where the next word starts */
 const ocrSpan=(l,i)=>{const w=l.w[i],n=l.w[i+1];if(!n) return w[3];const a=l.a*Math.PI/180;return Math.max(w[3],(n[1]-w[1])*Math.cos(a)+(n[2]-w[2])*Math.sin(a));};
-/* Stored lines as PDF.js text items (they go after the PDF's own) */
+/* Stored lines as PDF.js text items (they go after the PDF's own). An item reaches at most half an em past its word: Find's estimate mustn't lie across a
+   black box over the gap to the next word (redHides would drop the word, which stays in the saved file) */
 function ocrItems(lines,view,font='folio-ocr'){
   const out=[];
   for(const l of lines||[]){
     const a=l.a*Math.PI/180,dx=Math.cos(a),dy=Math.sin(a),s=l.s;
     l.w.forEach((w,i)=>{
       const last=i===l.w.length-1;
-      out.push({str:last?w[0]:w[0]+' ',dir:'ltr',width:ocrSpan(l,i),height:s,transform:[s*dx,-s*dy,s*dy,s*dx,w[1]+view[0],view[3]-w[2]],fontName:font,hasEOL:last});
+      out.push({str:last?w[0]:w[0]+' ',dir:'ltr',width:Math.min(ocrSpan(l,i),w[3]+0.5*s),height:s,transform:[s*dx,-s*dy,s*dy,s*dx,w[1]+view[0],view[3]-w[2]],fontName:font,hasEOL:last});
     });
   }
   return out;
@@ -85,6 +86,17 @@ function ocrCMap(codes){
 }
 /* Whether a file looks like Tesseract language data: gzipped, or a traineddata header (its number of entries) */
 const ocrDataOk=b=>{if(!(b?.length>1000)) return false;if(b[0]===31&&b[1]===139) return true;const n=b[0]+b[1]*256+b[2]*65536+b[3]*16777216;return n>0&&n<=64;};
+/* ...and, for a gzipped file, whether it really unzips (a fake or cut one doesn't) into more than a header */
+async function ocrDataCheck(b){
+  if(!ocrDataOk(b)) return false;
+  if(!(b[0]===31&&b[1]===139)||typeof DecompressionStream==='undefined') return true;
+  try{
+    const u=new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+    if(u.length<=1000) return false;
+    const n=u[0]+u[1]*256+u[2]*65536+u[3]*16777216;/* a traineddata file starts with its number of entries */
+    return n>0&&n<=64;
+  }catch(e){return false;}
+}
 /* Whether a point is inside an object's (turned) box */
 function ocrIn(o,x,y){const t=-(o.rot||0)*Math.PI/180,X=x-(o.x+o.w/2),Y=y-(o.y+o.h/2);return Math.abs(X*Math.cos(t)-Y*Math.sin(t))<=o.w/2&&Math.abs(X*Math.sin(t)+Y*Math.cos(t))<=o.h/2;}
 /* Recognized lines split into runs over the same image (the topmost under each word's middle; o = its id) or the page */
@@ -193,14 +205,15 @@ const OCR_V='7.0.0',OCR_CDN='https://cdn.jsdelivr.net/npm/',OCR_JS=OCR_CDN+`tess
 /* Language data, kept in tesseract.js's own cache (IndexedDB keyval-store, as idb-keyval makes it) under folio-ocr/:
    the worker reads it there (cacheMethod readOnly) instead of downloading it */
 const OcrData={
-  db:null,key:l=>`folio-ocr/${l}.traineddata`,
+  db:null,stored:null,key:l=>`folio-ocr/${l}.traineddata`,
   open(){return this.db||=new Promise((res,rej)=>{const r=indexedDB.open('keyval-store');r.onupgradeneeded=()=>r.result.createObjectStore('keyval');r.onsuccess=()=>{const d=r.result;d.onversionchange=()=>{d.close();this.db=null;};res(d);};r.onerror=()=>{this.db=null;rej(r.error);};});},
   async tx(mode,f){const db=await this.open();return new Promise((res,rej)=>{const t=db.transaction('keyval',mode),q=f(t.objectStore('keyval'));t.oncomplete=()=>res(q?.result);t.onerror=t.onabort=()=>rej(t.error);});},
   async langs(){try{return (await this.tx('readonly',s=>s.getAllKeys())).filter(k=>typeof k==='string'&&k.startsWith('folio-ocr/')).map(k=>k.slice(10,-12));}catch(e){return [];}},
   async has(l){try{return !!(await this.tx('readonly',s=>s.count(this.key(l))));}catch(e){return false;}},
   put(l,b){return this.tx('readwrite',s=>s.put(b,this.key(l)));},
-  async fetch(l){
-    const r=await fetch(OCR_DATA(l));
+  async del(l){try{await this.tx('readwrite',s=>s.delete(this.key(l)));}catch(e){}},
+  async fetch(l,signal){
+    const r=await fetch(OCR_DATA(l),{signal});
     if(!r.ok) throw new Error('HTTP '+r.status);
     const n=+r.headers.get('content-length')||0,rd=r.body?.getReader?.();
     if(!rd) return new Uint8Array(await r.arrayBuffer());
@@ -210,30 +223,34 @@ const OcrData={
     for(const p of parts){b.set(p,o);o+=p.length;}
     return b;
   },
-  /* Where the page may not download it (the published page's viewer): a file the user picks once */
+  /* When it can't be downloaded (offline, blocked): a file the user picks once */
   async ask(l){
     const name=ocrName(l);
     for(;;){
       const v=await Dialog.open({title:`${name} language data`,
         body:h('div','ocr-data',
-          h('p',null,`Folio couldn’t download the ${name} language data here; this viewer may not let pages download files. Download it once and add it: Folio keeps it in this browser.`),
+          h('p',null,`Folio couldn’t download the ${name} language data. Check your connection, or add the file: download it once and Folio keeps it in this browser.`),
           h('p',null,h('a',{href:OCR_DATA(l),target:'_blank',rel:'noopener noreferrer'},`${l}.traineddata.gz`),' (from jsDelivr). Any ',h('b',null,`${l}.traineddata`),' for Tesseract 4 or 5 works too.')),
         actions:[{label:'Cancel',value:null},{label:'Add language file…',value:'add',kind:'primary'}]});
       if(v!=='add') return null;
       const f=await pickOne('.traineddata,.gz');
       if(!f) continue;
       const b=new Uint8Array(await f.arrayBuffer());
-      if(ocrDataOk(b)) return b;
+      if(await ocrDataCheck(b)) return b;
       toast('That file isn’t Tesseract language data.',{kind:'err'});
     }
   },
-  async ensure(l){
+  /* true when the data is there; this.stored names the language when this call put it there (so a later failure of the engine on it may take it out again) */
+  async ensure(l,signal){
+    this.stored=null;
     if(await this.has(l)) return true;
     let b=null;
-    try{b=await this.fetch(l);if(!ocrDataOk(b)) b=null;}catch(e){console.warn('Folio OCR: the language data couldn’t be downloaded',e);}
+    try{b=await this.fetch(l,signal);if(!await ocrDataCheck(b)){console.warn('Folio OCR: what was downloaded isn’t language data');b=null;}}catch(e){console.warn('Folio OCR: the language data couldn’t be downloaded',e);}
+    if(signal?.aborted) return false;/* Stop: not the add-the-file dialog */
     if(!b) b=await this.ask(l);
     if(!b) return false;
     await this.put(l,b);
+    this.stored=l;
     return true;
   }
 };
@@ -246,7 +263,9 @@ function ocrWhy(e){
   if(m==='timeout') return new OcrErr('The OCR engine didn’t start. Check your connection and try again.');
   const why=/worker/i.test(m)&&/polic|denied|secur/i.test(m)?'background workers are blocked here':/wasm|webassembly|compil|unsafe-eval/i.test(m)?'WebAssembly is blocked here':/polic|secur/i.test(m)?'the page’s security policy blocks it':'';
   if(why) return new OcrErr(`This viewer doesn’t let pages run the OCR engine (${why}). Download Folio and open the file from your computer to use OCR.`);
-  return new OcrErr('The OCR engine couldn’t start: '+m.slice(0,160));
+  const er=new OcrErr('The OCR engine couldn’t start: '+m.slice(0,160));
+  er.data=/traineddata|compression|initiali[sz]ation|Failed loading language|Error opening data file/i.test(m);/* only a message that is about the data blames it: a script or network failure leaves the stored file alone */
+  return er;
 }
 const Ocr={
   w:null,lang:null,log:null,
@@ -256,24 +275,45 @@ const Ocr={
     if(!window.Tesseract?.createWorker) throw new OcrErr('The OCR engine (tesseract.js) couldn’t be loaded from jsDelivr. Check your connection and try again.');
     return window.Tesseract;
   },
-  async worker(l){
+  /* the engine for a language. A start that Stop walked away from goes on in the background (pend): the next run takes it up instead of starting a second engine */
+  pend:null,
+  worker(l){
+    if(this.pend?.l===l) return this.pend.p;
+    const prev=this.pend?.p,mine=OcrData.stored===l;/* whether this run saved the language data: decided now, as a later run resets it */
+    const e={l,p:null},clear=()=>{if(this.pend===e) this.pend=null;};
+    e.p=(async()=>{if(prev){try{await prev;}catch(x){}}return this.start(l,mine);})();
+    this.pend=e;
+    e.p.then(clear,clear);
+    return e.p;
+  },
+  async start(l,mine){
     if(this.w&&this.lang===l) return this.w;
     const T=await this.script();
     if(this.w){try{await this.w.reinitialize(l,1);this.lang=l;return this.w;}catch(e){await this.end();}}
-    this.w=await this.spawn(T,l);this.lang=l;
+    try{this.w=await this.spawn(T,l);}
+    catch(e){
+      /* data this run stored and the engine then failed on: take it out, so the next run downloads or asks again */
+      if(e?.data&&mine){await OcrData.del(l);if(OcrData.stored===l) OcrData.stored=null;e.message=e.message.replace(/\.?$/,'.')+' Folio removed the language file it had just saved, so the next try starts again.';}
+      throw e;
+    }
+    this.lang=l;
     console.info(`Folio: OCR engine running (tesseract.js ${OCR_V}, ${l})`);
     return this.w;
   },
   /* createWorker never settles when its language or init fails, unless an errorHandler is given: that rejects here */
   spawn(T,l){
     return new Promise((res,rej)=>{
-      let done=false;
-      const fail=e=>{if(done) return;done=true;clearTimeout(tm);rej(ocrWhy(e));};
+      let done=false,dead=false;
+      /* the Web Worker tesseract.js creates is caught, so that a start that fails can end it (the engine's own terminate isn't reachable then) */
+      const made=[],W0=window.Worker,W1=function(...a){restore();const w=new W0(...a);if(dead) w.terminate();else made.push(w);return w;};
+      W1.prototype=W0.prototype;window.Worker=W1;
+      const restore=()=>{if(window.Worker===W1) window.Worker=W0;};
+      const fail=e=>{if(done) return;done=true;dead=true;clearTimeout(tm);restore();for(const w of made){try{w.terminate();}catch(x){}}made.length=0;rej(ocrWhy(e));};
       const tm=setTimeout(()=>fail('timeout'),120000);
       let p;
       try{p=T.createWorker(l,1,{workerPath:OCR_WORKER,corePath:OCR_CORE,cachePath:'folio-ocr',cacheMethod:'readOnly',
         logger:m=>this.log?.(m),errorHandler:e=>{console.warn('Folio OCR:',e);fail(e);}});}catch(e){fail(e);return;}
-      Promise.resolve(p).then(w=>{if(done){w?.terminate?.();return;}done=true;clearTimeout(tm);res(w);},fail);
+      Promise.resolve(p).then(w=>{restore();if(done){w?.terminate?.();return;}done=true;clearTimeout(tm);res(w);},e=>{restore();fail(e);});
     });
   },
   async end(){const w=this.w;this.w=null;this.lang=null;try{await w?.terminate();}catch(e){}}
@@ -298,7 +338,9 @@ async function ocrCanvas(p,S){
   const x=c.getContext('2d');
   if(p.src!=null&&orderUnknown(p.objs,p.id)) await ImgModel.get(p).catch(()=>null);
   /* the images in the page's stacking order, bottom to top (stackZones): the back zone, images in place, the rest of the PDF, the front zone */
-  const Z=stackZones(p.objs,p.id,o=>imgN(p,o)),pick=a=>a.filter(ocrImg),imgs=[...pick(Z.back),...pick(Z.inPlace),...pick(Z.front)];
+  /* the images are used as they are now, as copies: a move or a turn while the page is read mustn't change where its words are taken to be (ocrLive maps them to the image's geometry at this moment, wherever it is later) */
+  const cp=new Map(),snap=o=>{let c=cp.get(o);if(!c){c={...o};cp.set(o,c);}return c;};
+  const Z=stackZones(p.objs,p.id,o=>imgN(p,o)),pick=a=>a.filter(ocrImg).map(snap),imgs=[...pick(Z.back),...pick(Z.inPlace),...pick(Z.front)];
   for(const o of pick(Z.back)) await drawImgObj(x,o,S);
   /* the covers of images that couldn't be left out hide the original, as on screen; then the images in place */
   for(const o of Z.inPlace){
@@ -306,11 +348,11 @@ async function ocrCanvas(p,S){
       const t=(o.rot||0)*D2R;x.save();x.translate((o.x+o.w/2)*S,(o.y+o.h/2)*S);x.rotate(t);x.translate(-o.w/2*S,-o.h/2*S);
       for(const r of o.rects||[]){x.fillStyle=r[4]||'#fff';x.fillRect(r[0]*S,r[1]*S,r[2]*S,r[3]*S);}
       x.restore();
-    }else if(ocrImg(o)) await drawImgObj(x,o,S);
+    }else if(ocrImg(o)) await drawImgObj(x,snap(o),S);
   }
   if(ov){x.drawImage(ov,0,0);ov.width=0;}
   for(const o of pick(Z.front)) await drawImgObj(x,o,S);
-  fillQuads(x,redOut(p),S);/* applied redactions are black, so recognition never reads what is under a mark */
+  fillQuads(x,[...redOut(p),...redOutLines(p)],S);/* applied redactions are black, so recognition never reads what is under a mark, or a found word the box missed */
   return {c,imgs};
 }
 /* One page: drawn at about 300 dpi as shown (turned like the screen, so turned scans read upright), recognized, back in
@@ -336,33 +378,23 @@ async function ocrPage(w,p){
 }
 /* A run over some pages, with its progress and a Stop button in a card; one undo step at the end */
 const OcrRun={
-  on:false,stop:false,card:null,
-  note(t){status(t);const s=this.card?.firstChild;if(s) s.textContent=t;},
+  on:false,stop:false,card:null,ac:null,
+  note(t){if(this.stop&&this.on) t='Stopping…';status(t);const s=this.card?.firstChild;if(s) s.textContent=t;},
   async go(pages,l,opt={}){
     if(this.on){toast('Text is already being recognized.');return;}
-    this.on=true;this.stop=false;
-    this.card=h('div',{class:'ocr-run',role:'status'},h('span',null,''),h('button',{type:'button',class:'btn',onclick:()=>{this.stop=true;this.note('Stopping after this page…');}},'Stop'));
+    if(Straight.busy){toast('Wait for straightening to finish.');return;}
+    this.on=true;this.stop=false;this.ac=new AbortController();
+    const back=document.activeElement;
+    this.card=h('div',{class:'ocr-run',role:'status'},h('span',null,''),h('button',{type:'button',class:'btn',onclick:()=>{this.stop=true;this.ac.abort();this.note('Stopping…');}},'Stop'));
     document.body.append(this.card);Busy.start('');
-    const got=[],skip={text:0,img:0};
-    let n=0,i=0;
+    const got=[],skip={text:0,rec:0,img:0};
+    let n=0,i=0,bad=0,started=false,fin=false;
     const msg=pc=>`Recognizing text${pages.length>1?` on page ${i} of ${pages.length}`:''}…${pc==null?'':' '+Math.round(pc*100)+'%'}`;
     let st=null;
-    try{
-      if(opt.straight){this.note('Straightening tilted pages…');st=await Straight.run(pages);}
-      this.note(`Getting the ${ocrName(l)} language data…`);
-      if(!await OcrData.ensure(l)) return;
-      this.note('Starting the OCR engine…');
-      Ocr.log=m=>{if(m?.status==='recognizing text') this.note(msg(m.progress||0));};
-      const w=await Ocr.worker(l);
-      for(const p of pages){
-        i++;
-        if(this.stop) break;
-        if(!App.pages.includes(p)) continue;
-        if(p.src==null&&!p.objs.some(ocrImg)){skip.img++;continue;}/* a blank page: nothing to read */
-        if(!opt.all&&p.src!=null&&await ocrOwnText(p)){skip.text++;continue;}
-        this.note(msg(null));
-        got.push([p,await ocrPage(w,p)]);n++;
-      }
+    /* what was read is kept and told, however the run ended after its first page */
+    const finish=()=>{
+      if(fin||!started) return;
+      fin=true;
       const live=got.filter(([p,r])=>App.pages.includes(p)&&r.lines.length);
       if(live.length){
         History.push(live.length>1?`Recognize text on ${live.length} pages`:'Recognize text');
@@ -373,19 +405,57 @@ const OcrRun={
       const parts=[];
       if(st?.done.length) parts.push(`straightened ${ocrN(st.done.length,'page')}`);
       parts.push(live.length?`recognized ${ocrN(words,'word')}${pages.length>1?` on ${ocrN(live.length,'page')}`:''}`:n?'no text was found':'no page was recognized');
-      if(skip.text) parts.push(`${ocrN(skip.text,'page')} already had text`);
+      if(bad) parts.push(`${ocrN(bad,'page')} couldn’t be read`);
+      if(skip.rec&&pages.length===1&&!skip.text) parts.push('this page is already recognized: tick “Also pages that already have text” to read it again');
+      else if(skip.text+skip.rec) parts.push(`${ocrN(skip.text+skip.rec,'page')} already had text`);
       const t=parts.join('; ');
       toast((this.stop?'Stopped. ':'')+t[0].toUpperCase()+t.slice(1)+'.');
+    };
+    const stopped=()=>{if(!this.stop) return false;toast('Stopped. No page was recognized.');return true;};
+    try{
+      /* the engine's script first (offline says so at once), then the language data, then the engine, and only then the pages are touched */
+      this.note('Starting the OCR engine…');
+      await Ocr.script();
+      this.note(`Getting the ${ocrName(l)} language data…`);
+      if(!await OcrData.ensure(l,this.ac.signal)){stopped();return;}
+      if(stopped()) return;
+      this.note('Starting the OCR engine…');
+      Ocr.log=m=>{if(m?.status==='recognizing text') this.note(msg(m.progress||0));};
+      /* Stop doesn't wait for the engine's start: it goes on in the background (Ocr.pend) for the next run */
+      const wp=Ocr.worker(l);wp.catch(()=>{});
+      const sig=this.ac.signal,w=await Promise.race([wp,new Promise(r=>{if(sig.aborted) r(null);else sig.addEventListener('abort',()=>r(null),{once:true});})]);
+      if(stopped()) return;
+      started=true;
+      if(opt.straight){this.note('Straightening tilted pages…');st=await Straight.run(pages,()=>this.stop,pages.length>1?(k,n)=>this.note(`Straightening page ${k} of ${n}…`):null);}
+      for(const p of pages){
+        i++;
+        if(this.stop) break;
+        if(!App.pages.includes(p)) continue;
+        if(p.src==null&&!p.objs.some(ocrImg)){skip.img++;continue;}/* a blank page: nothing to read */
+        if(!opt.all&&ocrLive(p).length){skip.rec++;continue;}/* already read in Folio (and perhaps corrected), and its words still there */
+        try{
+          if(!opt.all&&p.src!=null&&await ocrOwnText(p)){skip.text++;continue;}
+          this.note(msg(null));
+          got.push([p,await ocrPage(w,p)]);n++;
+        }catch(e){console.warn('Folio OCR: a page couldn’t be read',e);bad++;}
+      }
+      finish();
     }catch(e){
       console.warn('Folio OCR',e);
       if(e instanceof OcrErr) Dialog.open({title:'OCR couldn’t start',body:h('p','ocr-msg',e.message),actions:[{label:'OK',value:true,kind:'primary'}]});
       else toast('Text recognition failed: '+String(e?.message||e).replace(/^Error:\s*/,'').slice(0,120),{kind:'err'});
-    }finally{Ocr.log=null;this.on=false;this.card?.remove();this.card=null;Busy.end();}
+    }finally{
+      try{finish();}catch(e){console.warn('Folio OCR',e);}
+      const had=this.card?.contains(document.activeElement);
+      Ocr.log=null;this.on=false;this.ac=null;this.card?.remove();this.card=null;Busy.end();
+      if(had) (back?.isConnected&&back!==document.body?back:$('#strip [data-act="ocr"]'))?.focus?.();
+    }
   }
 };
 async function ocrDialog(){
   if(!App.pages.length) return;
   if(OcrRun.on){toast('Text is already being recognized.');return;}
+  if(Straight.busy){toast('Wait for straightening to finish.');return;}
   const cur=App.pages[App.cur],sel=PageSel.list(),have=new Set(await OcrData.langs());
   let scope=sel.length>1?'sel':'cur',lang=Prefs.get('ocrLang','eng'),all=false,straight=Prefs.get('ocrStraight',true)!==false;
   if(!OCR_LANGS.some(x=>x[0]===lang)) lang='eng';
@@ -444,12 +514,17 @@ const Straight={
     t.width=0;
     return a;
   },
-  async run(pages){
+  busy:false,
+  async run(pages,stop,prog){
     const r={done:[],level:0,scan:0,text:0,red:0};
     let pushed=false;
     const push=()=>{if(!pushed){History.push(pages.length>1?'Straighten pages':'Straighten page');pushed=true;}};
+    let k=0;
     for(const p of pages){
+      k++;
+      if(stop?.()) break;
       if(!App.pages.includes(p)) continue;
+      prog?.(k,pages.length);
       try{
         if(p.src!=null&&await ocrOwnText(p)){r.text++;continue;}
         const s=await this.scan(p);
@@ -481,16 +556,20 @@ function straightMsg(r,n){
 }
 async function straightDialog(){
   if(!App.pages.length) return;
+  if(Straight.busy){toast('Wait for straightening to finish.');return;}
   const cur=App.pages[App.cur],sel=PageSel.list();
   let scope=sel.length>1?'sel':'cur';
   const opts=[['cur','This page'],...(sel.length>1?[['sel',`Selected (${sel.length})`]]:[]),['doc',`All pages (${App.pages.length})`]];
   const body=h('div','ocr-dlg',h('div','fld',h('span',null,'Pages'),seg(opts,scope,v=>{scope=v;})),
     h('p','ocr-note','Folio turns tilted scans level: pages that are one scanned image, tilted up to 8° either way. Recognized words turn with them.'));
+  if(OcrRun.on){toast('Wait for text recognition to finish, or stop it.');return;}
   if(!await Dialog.open({title:'Straighten pages',body,actions:[{label:'Cancel',value:null},{label:'Straighten',value:true,kind:'primary'}]})) return;
+  if(OcrRun.on){toast('Wait for text recognition to finish, or stop it.');return;}
+  if(Straight.busy){toast('Wait for straightening to finish.');return;}
   const pages=scope==='doc'?[...App.pages]:scope==='sel'?sel:[cur];
-  Busy.start('Straightening');
+  Busy.start('Straightening');Straight.busy=true;
   let r=null;
-  try{r=await Straight.run(pages);}finally{Busy.end();}
+  try{r=await Straight.run(pages,null,pages.length>1?(k,n)=>status(`Straightening page ${k} of ${n}…`):null);}finally{Straight.busy=false;Busy.end();}
   toast(straightMsg(r,pages.length)+'.');
 }
 
@@ -563,13 +642,13 @@ const OcrShow={
 /* Check doubtful words: from this page on, each word under 60% certain in turn, in a small card under it; Enter keeps
    what's typed (a correction or the word as it is), and it isn't doubtful any more */
 const OcrCheck={
-  on:false,list:[],i:0,el:null,inp:null,cur:null,was:false,
+  on:false,list:[],i:0,el:null,inp:null,cur:null,was:false,back:null,
   start(){
     if(this.on) return;
     const n=App.pages.length,list=[];
     for(let k=0;k<n;k++){const p=App.pages[(App.cur+k)%n];for(const l of ocrLive(p)) l.w.forEach((w,j)=>{if(w[4]<60) list.push({p,li:l.li,wi:l.wi[j]});});}
     if(!list.length){toast(App.pages.some(p=>p.ocr?.lines?.length)?'No doubtful words: every recognized word is at least 60% certain.':'No text has been recognized in this document yet.');return;}
-    this.on=true;this.list=list;this.i=0;this.was=OcrShow.on;
+    this.on=true;this.list=list;this.i=0;this.was=OcrShow.on;this.back=document.activeElement;
     this.inp=h('input',{class:'field',type:'text','aria-label':'The recognized word',spellcheck:'true'});
     this.inp.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();if(e.shiftKey) this.go(-1);else this.keep();}else if(e.key==='Escape'){e.preventDefault();this.end();}});
     const B=(t,f,k)=>h('button',{type:'button',class:'btn'+(k?' '+k:''),onclick:f},t);
@@ -611,18 +690,29 @@ const OcrCheck={
   go(d){this.i=Math.max(0,this.i+d);if(this.i>=this.list.length) this.end(true);else this.show();},
   end(all){
     if(!this.on) return;
-    this.on=false;this.cur=null;this.el?.remove();this.el=this.inp=null;
+    this.on=false;this.cur=null;
+    const had=this.el?.contains(document.activeElement);
+    this.el?.remove();this.el=this.inp=null;
+    if(had){const b=this.back;(b?.isConnected&&b!==document.body?b:$('#strip [data-act="ocrcheck"]'))?.focus?.();}
+    this.back=null;
     if(!this.was) OcrShow.set(false);else OcrShow.all();
     if(all) toast('Checked the doubtful words.');
   }
 };
-/* Applying redactions deletes the recognized words under the marks (Redact.mark, in the same undo step) */
+/* Applying redactions deletes the recognized words under the marks (Redact.mark, in the same undo step). A line is split where a word went, so the word
+   before the hole keeps its own width (ocrSpan gives the others up to the next word, which would now reach across the black box). The doubtful-words
+   card closes: it holds word positions, and Keep would write its word (perhaps the removed one) over another */
 function ocrCut(p,Q){
   if(!p.ocr?.lines?.length||!Q.length) return;
   const gone=new Set();
   for(const l of ocrLive(p)) l.w.forEach((w,j)=>{const q=ocrQuad(l,w);if(Q.some(m=>quadsHit(q,m))) gone.add(l.li+':'+l.wi[j]);});
   if(!gone.size) return;
-  p.ocr.lines=p.ocr.lines.map((l,li)=>({...l,w:l.w.filter((_,wi)=>!gone.has(li+':'+wi))})).filter(l=>l.w.length);
+  OcrCheck.end();
+  p.ocr.lines=p.ocr.lines.flatMap((l,li)=>{
+    const R=[[]];
+    l.w.forEach((w,wi)=>{if(gone.has(li+':'+wi)) R.push([]);else R[R.length-1].push(w);});
+    return R.filter(w=>w.length).map(w=>({...l,w}));
+  });
   p.ocr.id=uid('ocr');OcrView.later();
 }
 {const mk0=Redact.mark;Redact.mark=async function(p,marks){ocrCut(p,marks.flatMap(redQuads));return mk0.call(this,p,marks);};}
@@ -650,7 +740,7 @@ PdfWriter.prototype.ocrFont=function(){
 PdfWriter.prototype.ocrDraw=function(pg,p){
   const L=ocrLive(p);
   if(!L.length) return;
-  const RQ=redOut(p),cov=p.objs.filter(o=>o.type==='patch'&&o.lines?.length),F=this.ocrFont(),v=p.view;
+  const RQ=[...redOut(p),...redOutLines(p)],cov=p.objs.filter(o=>o.type==='patch'&&o.lines?.length),F=this.ocrFont(),v=p.view;
   let ops='',n=0;
   for(const l of L){
     const a=l.a*Math.PI/180,dx=Math.cos(a),dy=Math.sin(a);

@@ -140,7 +140,7 @@ document.addEventListener('contextmenu',e=>{
   const it=e.target.closest?.('.cm-it.ext');
   if(!it) return;
   e.preventDefault();
-  Menu.open({x:e.clientX,y:e.clientY},[{label:'Go to comment',run:()=>CmList.go(it)},{label:'Delete comment',icon:'trash',run:()=>FileCm.del(it.dataset.x)}]);
+  Menu.open({x:e.clientX,y:e.clientY},[{label:'Go to comment',run:()=>CmList.go(it)},{label:'Delete comment',icon:'trash',run:()=>{it.focus({preventScroll:true});FileCm.del(it.dataset.x);}}]);
 });
 document.addEventListener('keydown',e=>{
   const it=e.target.closest?.('.cm-it.ext');
@@ -163,11 +163,19 @@ Author.ask=async function(){
   const r0=CmList.render;
   CmList.render=function(...a){
     /* re-rendering replaces the rows: keep the focused and selected comment from the file */
-    const f=document.activeElement?.closest?.('.cm-it.ext')?.dataset.x,sel=[...(this.box?.querySelectorAll('.cm-it.ext.sel')||[])].map(b=>b.dataset.x);
+    const act=document.activeElement?.closest?.('.cm-it'),inList=!!act&&!!this.box?.contains(act);
+    const f=act?.dataset.x,sel=[...(this.box?.querySelectorAll('.cm-it.ext.sel')||[])].map(b=>b.dataset.x);
+    const fo=inList?act.dataset.o:null,fi=inList?[...this.box.querySelectorAll('.cm-it')].indexOf(act):-1;
     const out=r0.apply(this,a),b=this.box;
     if(b){
       for(const x of sel) b.querySelector(`.cm-it[data-x="${CSS.escape(x)}"]`)?.classList.add('sel');
-      if(f) b.querySelector(`.cm-it[data-x="${CSS.escape(f)}"]`)?.focus({preventScroll:true});
+      /* focus stays in the list: the same row, else the row now at its place, else the search field */
+      if(inList){
+        const rows=b.querySelectorAll('.cm-it');
+        const same=f?b.querySelector(`.cm-it[data-x="${CSS.escape(f)}"]`):fo?b.querySelector(`.cm-it[data-o="${CSS.escape(fo)}"]`):null;
+        const to=same||(rows.length?rows[Math.min(Math.max(fi,0),rows.length-1)]:this.el?.querySelector('input'));
+        to?.focus({preventScroll:true});
+      }
     }
     if(b&&!b.querySelector('.cm-me-row')) b.prepend(h('div','cm-me-row',h('span',null,'Signed as'),h('button',{type:'button',class:'cm-name',title:'Change your name',onclick:()=>Author.ask()},Author.get())));
     return out;

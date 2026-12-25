@@ -31,7 +31,7 @@ const TextModel={
       if(!tc){tc=await page.getTextContent();TextCache.set(k0,tc);}
     }else if(!this.has(p)) return null;
     tc=this.merge(tc,p);
-    const items=this.items(tc,p),m={page,items,lines:this.lines(tc,p,items)};
+    const items=this.items(tc,p),vbox=this.vboxes(tc,p),m={page,items,lines:this.lines(tc,p,items),vert:vbox.length>0,vbox};
     this.cache.set(k,m);
     return m;
   },
@@ -49,6 +49,18 @@ const TextModel={
         asc:st.ascent>0&&st.ascent<1.5?st.ascent:0.8,desc:st.descent<0&&st.descent>-1?-st.descent:0.2,fam:st.fontFamily||'',dir:it.dir});
     });
     return items;
+  },
+  /* The boxes of the vertical runs items() leaves out, in page units: Edit text and the markers say so over them */
+  vboxes(tc,p){
+    const vb=p.view,out=[];
+    for(const it of tc.items){
+      if(!it.str||!it.transform||!tc.styles?.[it.fontName]?.vertical) continue;
+      const [a,b,c,d,e,f]=it.transform,size=Math.hypot(c,d)||Math.hypot(a,b);
+      if(!(size>0.5)) continue;
+      const ext=Math.abs(it.height)||size*[...it.str].length,x0=e-vb[0],y0=vb[3]-f,x1=x0-c/size*ext,y1=y0+d/size*ext,pad=size*0.6;
+      out.push({x:Math.min(x0,x1)-pad,y:Math.min(y0,y1)-pad,w:Math.abs(x1-x0)+2*pad,h:Math.abs(y1-y0)+2*pad});
+    }
+    return out;
   },
   /* Group text runs into lines: same direction, same baseline, no big horizontal gap (table columns stay separate) */
   lines(tc,p,items=this.items(tc,p)){
@@ -195,6 +207,49 @@ function keptKeys(p,m){
   for(const pt of p.objs) if(pt.type==='patch'&&pt.lines?.length===1){const l=m.lines.find(x=>x.key===pt.lines[0]);if(l&&pt.w<lineRect(l).w-0.5) out.add(l.key);}
   return out;
 }
+/* The rebuild itself (one undo step): the cover widened to the whole line, the kept text put back around the edit's own.
+   o is the edit; l its line (the model's). Returns false when nothing was kept or the line can't be rebuilt. */
+let unkeepPre=0;/* the length of the kept start the last rebuild put in front of the edit's text (a caret into the old text moves by it) */
+let unkeepCopy=null;/* {o, p (JSON of the edit and its cover before the last rebuild), pt (the cover)}: what an unchanged session puts back in place */
+/* What a rebuild needs, or null when nothing was kept or the line can't be rebuilt */
+function unkeepPlan(p,m,l,o){
+  if(!l||Math.abs(normDeg(l.ang||0))>0.5) return null;
+  const pt=p.objs.find(q=>q.type==='patch'&&q.lines?.length===1&&q.lines[0]===l.key),C=pt&&lineChars(m,l);
+  if(!C||!o||o.patch!==pt.id||/\n/.test(o.text||'')) return null;
+  const pre=C.filter(c=>(c.x0+c.x1)/2<pt.x).map(c=>c.ch).join(''),suf=C.filter(c=>(c.x0+c.x1)/2>pt.x+pt.w).map(c=>c.ch).join('');
+  return pre||suf?{pt,pre,suf}:null;
+}
+function unkeepEdit(p,m,l,o){
+  const plan=unkeepPlan(p,m,l,o);
+  if(!plan) return false;
+  const {pt,pre,suf}=plan;
+  History.push('Edit text');
+  unkeepCopy={o:JSON.stringify(o),p:JSON.stringify(pt),pt};
+  const r=lineRect(l),mx=0.12*l.size,my=0.1*l.size,col=pt.rects?.[0]?.[4]||'#ffffff';
+  Object.assign(pt,{x:r.x-mx,y:r.y-my,w:r.w+2*mx,h:r.h+2*my,rot:0,rects:[[0,0,r.w+2*mx,r.h+2*my,col]],base:[[l.ux0,l.uy,l.ux1,l.uy,l.size,glyphMin(l.text)].map(v=>Math.round(v*100)/100)],gm:1});
+  delete pt.ci;
+  unkeepPre=pre.length;
+  o.text=pre+o.text+suf;delete o.inl;delete o.inlA;delete o.inlS;delete o.kl;
+  const Lt=layoutText(o);
+  Object.assign(o,{w:Lt.W,h:Lt.H,x:l.ux0,y:l.uy-baselineOf(o,0)});
+  objsChanged(p);
+  return true;
+}
+/* Every session on an edit of a kept line (TextEdit.start, text.js: the Select tool, a double click, Enter and F2, the bar and
+   the menu, the Edit text and the comments tools) rebuilds the line first, after its lock and already-open checks: a second
+   session on the middle text alone would let the new text overprint the kept glyphs. Returns true when it rebuilt the line
+   (unkeepPre is then the kept start's length), 'load' when the page's text model isn't loaded yet (the caller loads it and
+   starts again), false otherwise (also for a locked object or one being edited). */
+function unkeepForEdit(p,o,loaded){
+  if(!o||o.type!=='text'||!o.patch||p.src==null||o.locked||TextEdit.on?.o===o) return false;
+  const pt=p.objs.find(q=>q.id===o.patch);
+  if(!pt||pt.lines?.length!==1) return false;
+  const m=TextModel.peek(p);
+  if(!m) return !loaded&&(pt.ci||o.kl)?'load':false;
+  const l=m.lines.find(x=>x.key===pt.lines[0]);
+  if(!l||!(pt.ci||o.kl||pt.w<lineRect(l).w-0.5)) return false;
+  return unkeepEdit(p,m,l,o);
+}
 function unkeepAt(p,hit,e){
   const m=TextModel.peek(p);
   if(!m) return false;
@@ -202,20 +257,11 @@ function unkeepAt(p,hit,e){
   if(!kept.size) return false;
   const l=lineAt(m,hit,new Set(m.lines.filter(x=>!kept.has(x.key)).map(x=>x.key)));
   if(!l||Math.abs(normDeg(l.ang||0))>0.5) return false;
-  const pt=p.objs.find(o=>o.type==='patch'&&o.lines?.length===1&&o.lines[0]===l.key),o=pt&&p.objs.find(t=>t.type==='text'&&t.patch===pt.id),C=o&&lineChars(m,l);
-  if(!C||/\n/.test(o.text||'')) return false;
-  const pre=C.filter(c=>(c.x0+c.x1)/2<pt.x).map(c=>c.ch).join(''),suf=C.filter(c=>(c.x0+c.x1)/2>pt.x+pt.w).map(c=>c.ch).join('');
-  if(!pre&&!suf) return false;
+  const pt=p.objs.find(o=>o.type==='patch'&&o.lines?.length===1&&o.lines[0]===l.key),o=pt&&p.objs.find(t=>t.type==='text'&&t.patch===pt.id);
+  if(!o) return false;
+  if(!unkeepPlan(p,m,l,o)) return false;
   e.preventDefault();
-  History.push('Edit text');
-  const r=lineRect(l),mx=0.12*l.size,my=0.1*l.size,col=pt.rects?.[0]?.[4]||'#ffffff';
-  Object.assign(pt,{x:r.x-mx,y:r.y-my,w:r.w+2*mx,h:r.h+2*my,rot:0,rects:[[0,0,r.w+2*mx,r.h+2*my,col]],base:[[l.ux0,l.uy,l.ux1,l.uy,l.size,glyphMin(l.text)].map(v=>Math.round(v*100)/100)],gm:1});
-  delete pt.ci;
-  o.text=pre+o.text+suf;delete o.inl;delete o.inlA;delete o.inlS;
-  const Lt=layoutText(o);
-  Object.assign(o,{w:Lt.W,h:Lt.H,x:l.ux0,y:l.uy-baselineOf(o,0)});
-  objsChanged(p);
-  editAt(o,p,e);
+  editAt(o,p,e);/* TextEdit.start rebuilds the line (after its lock check) and puts the caret where the press was */
   return true;
 }
 
@@ -241,6 +287,13 @@ const TeHover={
   hide(){if(this.el) this.el.hidden=true;}
 };
 const noTextHinted=new Set();
+/* r: where the person pressed or dragged, a point or a box in page units; over vertical text the hint says so
+   (the wrappers of noTextHint in pdfimages.js and streams.js take only the page, so this one stands in front of them) */
+const vertOver=(m,r)=>!!m?.vbox?.some(b=>r.x<=b.x+b.w&&r.x+(r.w||0)>=b.x&&r.y<=b.y+b.h&&r.y+(r.h||0)>=b.y);
+function noTextAt(p,r){
+  if(vertOver(TextModel.peek(p),r)){toast("Vertical text can't be edited.",{ms:4500});return;}
+  noTextHint(p);
+}
 function noTextHint(p){
   if(noTextHinted.has(p.id)) return;
   noTextHinted.add(p.id);
@@ -255,7 +308,7 @@ Tools.add({id:'edittext',label:'Edit text',icon:'editText',key:'e',
   hover(e){TeHover.move(e);},
   down(e,hit){
     if(e.button!==0) return;
-    if(TextEdit.on){if(TextEdit.on.el.contains(e.target)) return;TextEdit.done();}
+    if(TextEdit.on){if(TextEdit.on.el.contains(e.target)) return;TextEdit.done();hit=pageAtPoint(e.clientX,e.clientY);}/* done() may have replaced the page objects */
     if(!hit) return;
     const ob=e.target.closest('.ly-objs .ob'),own=ob&&hit.p.objs.find(x=>x.id===ob.dataset.oid);
     if(own?.type==='text'){e.preventDefault();editAt(own,hit.p,e);return;}
@@ -282,7 +335,7 @@ Tools.add({id:'edittext',label:'Edit text',icon:'editText',key:'e',
       const used=usedLines(p);
       if(!br){
         const l=lineAt(m,hit,used);
-        if(!l){noTextHint(p);return;}
+        if(!l){noTextAt(p,hit);return;}
         editRuns(p,v,[[l]],{x:hit.x,y:hit.y});
         return;
       }
@@ -294,9 +347,37 @@ Tools.add({id:'edittext',label:'Edit text',icon:'editText',key:'e',
         const xs=pts.map(a=>a[0]),ys=pts.map(a=>a[1]);
         return Math.min(...xs)<nX&&Math.max(...xs)>nx&&Math.min(...ys)<nY&&Math.max(...ys)>ny;
       });
-      if(!picked.length){noTextHint(p);return;}
+      if(!picked.length){noTextAt(p,{x:nx,y:ny,w:nX-nx,h:nY-ny});return;}
       editRuns(p,v,runsOf(picked),null);
     },()=>box?.remove());
+  }
+});
+
+/* The markers (Highlight, Underline, Strikethrough, Mark text) can't take vertical text as text: a press on it says so.
+   Wrapped once every file has run, because comments.js and redact.js register those tools after this file. */
+Promise.resolve().then(()=>{
+  for(const id of ['highlight','underline','strike','redtext']){
+    const t=Tools.get(id),down0=t?.down;
+    if(!down0) continue;
+    t.down=function(e,hit){
+      if(e.button===0&&hit&&hit.p.src!=null){
+        const m=TextModel.peek(hit.p);
+        if(m?.vert&&vertOver(m,hit)&&!charAt(m.items,{x:hit.x,y:hit.y},0.8)){
+          if(id==='underline'||id==='strike'){e.preventDefault();toast(id==='underline'?"Vertical text can't be underlined.":"Vertical text can't be struck through.",{ms:4500});return;}
+          /* Highlight and Mark text keep their area fallback; after a drag that started here, a toast says what it made */
+          const x0=e.clientX,y0=e.clientY,pid=e.pointerId,say=id==='highlight'?'Vertical text is highlighted as an area.':'Vertical text is marked as an area.',pg=hit.p.id;
+          const count=()=>(App.pages.find(x=>x.id===pg)?.objs||[]).filter(o=>id==='highlight'?o.type==='markup'&&o.kind==='hl':o.type==='redact').length,n0=count();
+          const up=ev=>{
+            if(ev.pointerId!==pid) return;
+            window.removeEventListener('pointerup',up,true);window.removeEventListener('pointercancel',up,true);
+            /* after Drag.track's end has run: the toast only when the drag made one (a thin drag or Escape makes nothing) */
+            if(ev.type==='pointerup'&&Math.hypot(ev.clientX-x0,ev.clientY-y0)>=4) setTimeout(()=>{if(count()>n0) toast(say,{ms:4500});},0);
+          };
+          window.addEventListener('pointerup',up,true);window.addEventListener('pointercancel',up,true);
+        }
+      }
+      return down0.call(this,e,hit);
+    };
   }
 });
 

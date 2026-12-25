@@ -156,7 +156,7 @@ class PageView extends FrameView{
     if(hk!==hidKey(this.p)) Render.q.add(this);/* left-out images changed while drawing */
     Thumbs.seed(this);
     if(!this.textDone) this.text(page);
-    if(!this.linksDone) this.links(page);
+    if(!this.linksDone||this.lk!==goneKey(p)) this.links(page);/* a redacted or deleted link leaves the layer, and comes back on undo */
   }
   release(){
     super.release();this.rs=0;
@@ -181,15 +181,15 @@ class PageView extends FrameView{
     }catch(e){this.textDone=false;console.warn('text layer',e);}
   }
   async links(page){
-    this.linksDone=true;
+    this.linksDone=true;this.lk=goneKey(this.p);
     let anns=[];
     try{anns=await page.getAnnotations({intent:'display'});}catch(e){return;}
     if(!this.alive) return;
     const L=this.layer('links'),vb=this.p.view,sid=this.p.src;
     L.textContent='';
-    const NAMED={NextPage:1,PrevPage:-1,FirstPage:-1e9,LastPage:1e9};
+    const gone=new Set((App.clean?.gone||[]).map(x=>x.id)),NAMED={NextPage:1,PrevPage:-1,FirstPage:-1e9,LastPage:1e9};
     for(const a of anns){
-      if(a.subtype!=='Link'||!a.rect) continue;
+      if(a.subtype!=='Link'||!a.rect||gone.has(sid+':'+a.id)) continue;
       const [x1,y1,x2,y2]=a.rect;
       const el=h('a',{style:{left:zpx(x1-vb[0]),top:zpx(vb[3]-y2),width:zpx(x2-x1),height:zpx(y2-y1)}});
       if(a.url){
@@ -350,8 +350,14 @@ function updatePager(){
   const n=App.pages.length;
   $('#pg-of').textContent='of '+n;
   if(document.activeElement!==$('#pg-in')) $('#pg-in').value=n?App.cur+1:'';
-  $('[data-act="prev"]').disabled=App.cur<=0;
-  $('[data-act="next"]').disabled=App.cur>=n-1;
+  const pv=$('[data-act="prev"]'),nx=$('[data-act="next"]');
+  /* the new states first: what will be enabled is enabled, the focus of a button about to disable goes to the other arrow, then the disabling */
+  const pvOff=App.cur<=0,nxOff=App.cur>=n-1;
+  if(!pvOff) pv.disabled=false;
+  if(!nxOff) nx.disabled=false;
+  if(document.activeElement===pv&&pvOff) (nxOff?$('#pg-in'):nx).focus();
+  if(document.activeElement===nx&&nxOff) (pvOff?$('#pg-in'):pv).focus();
+  pv.disabled=pvOff;nx.disabled=nxOff;
 }
 function setCur(i){
   if(i===App.cur&&$('#pg-in').value==String(i+1)) return;
@@ -370,11 +376,21 @@ function goToPage(i,o={}){
   }
   deskJump(i,y,null,o.smooth);
 }
+/* The desk's scrollLeft that brings page i into view sideways (centred when narrower than the desk, else its left edge); null when it is already in view: a page no wider than the desk when wholly in view, a wider one when 40 px of it are (the reader's own sideways scroll stays) */
+function deskLeftFor(i){
+  const d=$('#desk'),pg=App.pages[i],v=pg&&Viewer.views.get(pg.id);
+  if(!v||!d.clientWidth) return null;
+  const l=v.wrap.offsetLeft,w=v.wrap.offsetWidth;
+  if(w<=d.clientWidth){if(l>=d.scrollLeft&&l+w<=d.scrollLeft+d.clientWidth) return null;}
+  else if(l+w>d.scrollLeft+40&&l<d.scrollLeft+d.clientWidth-40) return null;/* a wide page with a real part in view: leave the reader's own sideways scroll alone */
+  return w<d.clientWidth?l+w/2-d.clientWidth/2:l;
+}
 /* Scroll the desk to top (and left, if given) and make page i current; the scroll isn't taken for the reader's own (Viewer.jump) for a moment */
 function deskJump(i,top,left,smooth){
   Viewer.jump=i;
   clearTimeout(Viewer.jumpT);Viewer.jumpT=setTimeout(()=>{Viewer.jump=null;},400);
   const to={top:Math.max(0,top),behavior:smooth?'smooth':'auto'};
+  if(left==null) left=deskLeftFor(i);
   if(left!=null) to.left=Math.max(0,left);
   $('#desk').scrollTo(to);
   setCur(i);

@@ -286,6 +286,40 @@ const MIRRORS='()[]{}<>\u00AB\u00BB\u2039\u203A\u2045\u2046\u207D\u207E\u208D\u2
 function mirrorRtl(s){
   return String(s??'').replace(/[^]/gu,ch=>{const i=MIRRORS.indexOf(ch);return i<0?ch:MIRRORS[i^1];});
 }
+/* Page labels for a saved order (/PageLabels): labels is each output page's label text. Returns the number tree's entries
+   [{at, S, P, St}] (S 'D' decimal, 'r' lower roman, 'R' upper roman; P the prefix; St the start, left out when 1),
+   or [] when every page's label is its own number. A page whose label isn't a number, a roman numeral or a prefix and a number is its own entry with /P. */
+function pageLabelRuns(labels){
+  const rom=[[1000,'m'],[900,'cm'],[500,'d'],[400,'cd'],[100,'c'],[90,'xc'],[50,'l'],[40,'xl'],[10,'x'],[9,'ix'],[5,'v'],[4,'iv'],[1,'i']];
+  const toRom=n=>{let r='';for(const [v,t] of rom) while(n>=v){r+=t;n-=v;}return r;};
+  const fromRom=t=>{const l=t.toLowerCase();let n=0,rest=l;for(const [v,x] of rom) while(rest.startsWith(x)){n+=v;rest=rest.slice(x.length);}return rest===''&&n>0&&toRom(n)===l?n:0;};
+  const fmt=(S,n)=>S==='r'?toRom(n):S==='R'?toRom(n).toUpperCase():String(n);
+  const parse=L=>{
+    L=String(L??'');
+    if(/^[ivxlcdm]+$/.test(L)){const n=fromRom(L);if(n) return {S:'r',P:'',n};}
+    if(/^[IVXLCDM]+$/.test(L)){const n=fromRom(L);if(n) return {S:'R',P:'',n};}
+    const m=L.match(/^(.*?)([1-9]\d{0,8})$/);
+    if(m) return {S:'D',P:m[1],n:+m[2]};
+    return {S:null,P:L,n:1};
+  };
+  /* a null label (a page with no label of its own) is the next number of the run before it, in its style and prefix; after a run of names, or with none before it, its position */
+  const qs=[];
+  labels=labels.map((L,i)=>{
+    const pv=qs[i-1];
+    if(L==null) L=pv&&pv.S?pv.P+fmt(pv.S,pv.n+1):String(i+1);
+    qs.push(parse(L));
+    return L;
+  });
+  if(labels.every((L,i)=>String(L)===String(i+1))) return [];
+  const out=[];let prev=null;
+  labels.forEach((L,i)=>{
+    const q=qs[i],last=out[out.length-1];
+    if(prev&&q.S&&last.S===q.S&&last.P===q.P&&q.n===prev.n+1){prev=q;return;}
+    const e={at:i,S:q.S,P:q.P};if(q.n!==1) e.St=q.n;
+    out.push(e);prev=q;
+  });
+  return out;
+}
 /* ===== end of writer math ===== */
 
 /* pdf-lib loads on the first save */
@@ -553,10 +587,69 @@ function writeInfo(doc,src,drop){
     /* a pasted base: nothing of its own stays, but the download still gets Folio's Producer and dates */
     const t=PDFString.fromDate(new Date());info.set(pNm('Producer'),PDFHexString.fromText('Folio'));info.set(pNm('ModDate'),t);info.set(pNm('CreationDate'),t);return;
   }
-  const now=PDFString.fromDate(new Date()),was=src?.meta?.info||{};
+  const when=new Date(),now=PDFString.fromDate(when),was=src?.meta?.info||{};
   info.set(pNm('Producer'),PDFHexString.fromText('Folio'));info.set(pNm('ModDate'),now);
   if(!info.has(pNm('CreationDate'))) info.set(pNm('CreationDate'),now);
   if(!src||META_KEYS.some(([k,K])=>String(M[k]||'').trim()!==String(was[K]||'').trim())) cat.delete(pNm('Metadata'));/* the XMP copy would be stale */
+  else fixXmp(doc,when);
+}
+/* A kept XMP packet no longer claims PDF/A (Folio's writer can't keep it) and agrees with the Info dictionary on the producer and dates;
+   one that doesn't parse goes. The OutputIntents stay. */
+function fixXmp(doc,now){
+  const {PDFStream,PDFRawStream,PDFRef,decodePDFRawStream}=PDFLib,ctx=doc.context,cat=doc.catalog,ref=cat.get(pNm('Metadata')),st=ref&&ctx.lookup(ref);
+  if(!ref) return;
+  try{
+    if(!(st instanceof PDFStream)) throw new Error('no stream');
+    const bytes=st instanceof PDFRawStream?decodePDFRawStream(st).decode():st.getContents(),flate=st.dict.has(pNm('Filter'));
+    const x=new DOMParser().parseFromString(new TextDecoder('utf-8').decode(bytes),'application/xml');
+    if(x.getElementsByTagName('parsererror').length||!x.documentElement) throw new Error('bad XMP');
+    const PDFAID='http://www.aiim.org/pdfa/ns/id/',NS={Producer:'http://ns.adobe.com/pdf/1.3/',ModifyDate:'http://ns.adobe.com/xap/1.0/',MetadataDate:'http://ns.adobe.com/xap/1.0/'};
+    const all=[...x.getElementsByTagName('*')],iso=now.toISOString().replace(/\.\d+Z$/,'Z'),val={Producer:'Folio',ModifyDate:iso,MetadataDate:iso};
+    for(const e of all){
+      if(e.namespaceURI===PDFAID&&['part','conformance','amd','rev'].includes(e.localName)) e.parentNode.removeChild(e);
+      else{
+        for(const a of [...e.attributes]){
+          if(a.namespaceURI===PDFAID||(a.name.startsWith('xmlns:')&&a.value===PDFAID)) e.removeAttributeNode(a);
+          else if(a.namespaceURI===NS[a.localName]&&val[a.localName]!=null) a.value=val[a.localName];
+        }
+      }
+    }
+    for(const e of all) if(e.parentNode&&e.namespaceURI===NS[e.localName]&&val[e.localName]!=null&&e.children.length===0) e.textContent=val[e.localName];
+    const out=new TextEncoder().encode(new XMLSerializer().serializeToString(x)),dict={Type:'Metadata',Subtype:'XML'};
+    const ns=flate?ctx.flateStream(out,dict):ctx.stream(out,dict);
+    if(ref instanceof PDFRef) ctx.assign(ref,ns);else cat.set(pNm('Metadata'),ctx.register(ns));
+  }catch(e){console.warn('Folio: the XMP was left out',e);cat.delete(pNm('Metadata'));}
+}
+/* Reader usage rights are tied to the original bytes: a Folio copy can't carry valid ones */
+function dropUsageRights(doc){
+  const {PDFDict}=PDFLib,ctx=doc.context,cat=doc.catalog,pm=pLook(ctx,cat.get(pNm('Perms')),PDFDict);
+  if(!pm) return;
+  pm.delete(pNm('UR3'));pm.delete(pNm('UR'));
+  if(!pm.keys().length) cat.delete(pNm('Perms'));
+}
+/* Is the file digitally signed (a signature field with a value, or certified with /DocMDP)? pdf-lib reads it once per source. */
+async function sigSigned(src){
+  if(src.signed!=null) return src.signed;
+  let r=false;
+  try{
+    await pdfLib();
+    const d=await new PdfWriter('').open(src);
+    if(!d) return false;/* no answer: not cached, so a retry asks again */
+    {
+      const {PDFDict,PDFArray}=PDFLib,ctx=d.context,pm=pLook(ctx,d.catalog.get(pNm('Perms')),PDFDict),seen=new Set();
+      if(pm?.has(pNm('DocMDP'))) r=true;
+      const af=pLook(ctx,d.catalog.get(pNm('AcroForm')),PDFDict),field=(o,ft,depth)=>{
+        const f=pLook(ctx,o,PDFDict);
+        if(r||!f||depth>30||seen.has(f)) return;
+        seen.add(f);
+        const t=pName(f.get(pNm('FT')))||ft;
+        if(t==='Sig'&&pLook(ctx,f.get(pNm('V')),PDFDict)){r=true;return;}
+        for(const k of pLook(ctx,f.get(pNm('Kids')),PDFArray)?.asArray()||[]) field(k,t,depth+1);
+      };
+      if(af) for(const o of pLook(ctx,af.get(pNm('Fields')),PDFArray)?.asArray()||[]) field(o,null,0);
+    }
+  }catch(e){return false;}/* a failure isn't an answer: only a parse that ran to the end is kept */
+  return src.signed=r;
 }
 function cleanDoc(ctx,cat,pasted){
   const {PDFDict}=PDFLib,c=pasted?{...App.clean,js:true,files:true}:(App.clean||{}),names=pLook(ctx,cat.get(pNm('Names')),PDFDict);
@@ -566,6 +659,70 @@ function cleanDoc(ctx,cat,pasted){
     if(oa&&pName(oa.get(pNm('S')))==='JavaScript') cat.delete(pNm('OpenAction'));
   }
   if(c.files){names?.delete(pNm('EmbeddedFiles'));cat.delete(pNm('AF'));}
+}
+/* Keep one copy of what is written twice (a duplicated page copies its pictures and fonts with it): streams with the same dictionary (but for /Length) and the
+   same data, then the fonts, their descriptors and encodings, and the colour spaces and number lists that became identical once their parts were merged.
+   Every reference then points at the first. Pages, annotations (their appearances too) and everything else stay as they are. Rounds, because a font
+   is the same only after its descriptor's file is. Only objects made by this build (numbered above `from`: the copies of pages) are merged away: what the PDF
+   came with stays as it was, so an Original download keeps every picture. */
+function dedupeDoc(doc,from){
+  const {PDFRef,PDFDict,PDFArray,PDFStream,PDFName,PDFNumber,PDFRawStream}=PDFLib,ctx=doc.context,L=x=>ctx.lookup(x);
+  const keepOut=new Set();/* the appearance streams of annotations: fields and comments keep their own */
+  const ap=(x,d=0)=>{
+    if(x instanceof PDFRef){keepOut.add(x.tag);const t=ctx.lookup(x);if(t instanceof PDFDict&&!(t instanceof PDFStream)&&d<4) ap(t,d+1);}/* a state dictionary kept apart: its streams too */
+    else if(x instanceof PDFDict) for(const [,v] of x.entries()) ap(v,d);
+  };
+  const withAp=o=>{if(o instanceof PDFDict&&o.has(PDFName.of('AP'))) ap(o.get(PDFName.of('AP')));};
+  for(const [,o] of ctx.enumerateIndirectObjects()){
+    withAp(o);
+    if(o instanceof PDFDict&&o.has(PDFName.of('Annots'))){for(const v of pLook(ctx,o.get(PDFName.of('Annots')),PDFArray)?.asArray()||[]) withAp(v);}/* annotations held directly in /Annots */
+  }
+  const TYPES=new Set(['Font','FontDescriptor','Encoding']),CS=new Set(['ICCBased','Indexed','Separation','DeviceN','CalRGB','CalGray','Lab']);
+  const isNum=x=>x instanceof PDFNumber,bytes=x=>{if(x instanceof PDFRawStream) return x.contents;try{return x.getUnencodedContents?x.getUnencodedContents():null;}catch(e){return null;}};
+  const canon=new Map(),cn=t=>{let k=t,n=0;while(canon.has(k)&&n++<50) k=canon.get(k);return k;};
+  const ser=(x,out)=>{
+    if(x instanceof PDFRef) out.push('R'+cn(x.tag));
+    else if(x instanceof PDFDict){out.push('<');for(const [k,v] of [...x.entries()].sort((a,b)=>a[0].toString()<b[0].toString()?-1:1)){if(k.toString()==='/Length') continue;out.push(k.toString());ser(v,out);}out.push('>');}
+    else if(x instanceof PDFArray){out.push('[');for(const v of x.asArray()) ser(v,out);out.push(']');}
+    else out.push(String(x));
+  };
+  const sig=o=>{const out=[];if(o instanceof PDFStream){out.push(o.constructor.name);ser(o.dict,out);}else ser(o,out);return out.join(' ');};
+  const hash=b=>{let h1=2166136261,h2=5381;for(let i=0;i<b.length;i++){const c=b[i];h1=Math.imul(h1^c,16777619);h2=(Math.imul(h2,33)+c)|0;}return (h1>>>0)+'.'+(h2>>>0);};
+  const same=(a,b)=>{if(a.length!==b.length) return false;for(let i=0;i<a.length;i++) if(a[i]!==b[i]) return false;return true;};
+  const kind=o=>{
+    if(o instanceof PDFStream){const t=o.dict.get(PDFName.of('Type'));return (t instanceof PDFName&&(t.decodeText()==='XRef'||t.decodeText()==='ObjStm'))||bytes(o)==null?null:'s';}
+    if(o instanceof PDFDict){const t=o.get(PDFName.of('Type'));return t instanceof PDFName&&TYPES.has(t.decodeText())?'d':null;}
+    if(o instanceof PDFArray){const a=o.asArray();return a.length&&(a.every(isNum)||(a[0] instanceof PDFName&&CS.has(a[0].decodeText())))?'a':null;}
+    return null;
+  };
+  const objs=[],refs=new Map();
+  for(const [r,o] of ctx.enumerateIndirectObjects()){refs.set(r.tag,r);const k=kind(o);if(k&&!keepOut.has(r.tag)) objs.push({r,o,k});}
+  for(let round=0;round<8&&objs.length;round++){
+    const buckets=new Map();
+    for(const e of objs){if(canon.has(e.r.tag)) continue;const key=e.k+sig(e.o)+(e.k==='s'?'#'+bytes(e.o).length:'');let b=buckets.get(key);if(!b) buckets.set(key,b=[]);b.push(e);}
+    let merged=0;
+    for(const b of buckets.values()){
+      if(b.length<2) continue;
+      const by=new Map();
+      for(const e of b){
+        let key='';
+        if(e.k==='s'){e.b=bytes(e.o);key=hash(e.b);}
+        const l=by.get(key)||[];
+        const first=e.r.objectNumber>from?l.find(f=>e.k!=='s'||same(f.b,e.b)):null;
+        if(first){canon.set(e.r.tag,first.r.tag);merged++;}else{l.push(e);by.set(key,l);}
+      }
+    }
+    if(!merged) break;
+    /* the references that pointed at a copy now point at the first (what is merged next compares them) */
+    const fix=x=>{
+      if(x instanceof PDFDict){for(const [k,v] of [...x.entries()]){if(v instanceof PDFRef&&canon.has(v.tag)) x.set(k,refs.get(cn(v.tag)));else fix(v);}}
+      else if(x instanceof PDFArray){const a=x.asArray();for(let i=0;i<a.length;i++){const v=a[i];if(v instanceof PDFRef&&canon.has(v.tag)) x.set(i,refs.get(cn(v.tag)));else fix(v);}}
+      else if(x instanceof PDFStream) fix(x.dict);
+    };
+    for(const [,o] of ctx.enumerateIndirectObjects()) fix(o);
+    fix(ctx.trailerInfo.Root);
+  }
+  for(const [r] of ctx.enumerateIndirectObjects()) if(canon.has(r.tag)) ctx.delete(r);
 }
 /* Leave out everything nothing points to: deleted pages, replaced content, old bookmarks */
 function sweepDoc(doc){
@@ -613,7 +770,7 @@ class PageOps{
   }
   /* A canvas of the page's content, covering its view box */
   async picture(c,p,png){
-    const jpg=!png&&photoLike(c),b=await new Promise(r=>c.toBlob(r,jpg?'image/jpeg':'image/png',0.9)),bytes=new Uint8Array(await b.arrayBuffer());
+    const jpg=c._fmt?c._fmt==='jpg':!png&&photoLike(c),b=await new Promise(r=>c.toBlob(r,jpg?'image/jpeg':'image/png',0.9)),bytes=new Uint8Array(await b.arrayBuffer());
     const im=jpg?await this.w.doc.embedJpg(bytes):await this.w.doc.embedPng(bytes),v=p.view;
     this.s+=`q ${nf(p.w)} 0 0 ${nf(p.h)} ${nf(v[0])} ${nf(v[1])} cm ${this.xo(im.ref)} Do Q\n`;
   }
@@ -626,6 +783,8 @@ class PageOps{
   }
   async image(o,v){
     const a=App.assets.get(o.asset);
+    const oi=this.w.origImg?.get(o.id);
+    if(oi&&oi.pg===this.pg){this.s+=this.imgOps(o,v,this.xo(oi.ref)+' Do',1);return;}/* the page's own picture, moved: its original stream (inPlace) */
     if(!a) return;
     this.s+=this.imgOps(o,v,this.xo((await this.w.image(a)).ref)+' Do',a.orient);
   }
@@ -821,7 +980,7 @@ class PageOps{
 /* The stages that change the built document before it is swept (Download options' optimizer, later flatten): each is
    called as stage.call(writer,doc,dl) while Out.dl is set, in order. A stage reads writer.outPages, never doc.getPages(). */
 class PdfWriter{
-  constructor(label){this.label=label;this.fonts=new Map();this.imgs=new Map();this.gss=new Map();this.notes={locked:0,pictured:0,chars:0,under:0,math:0};}
+  constructor(label){this.label=label;this.fonts=new Map();this.imgs=new Map();this.gss=new Map();this.notes={locked:0,pictured:0,picRed:0,picInk:0,chars:0,under:0,math:0};}
   async open(src){
     if(!src||src.encrypted) return null;
     try{return await PDFLib.PDFDocument.load(src.bytes,{updateMetadata:false});}catch(e){console.warn('Folio: pdf-lib can’t read',src.name,e);return null;}
@@ -918,15 +1077,17 @@ class PdfWriter{
     const ids=[...new Set(pages.filter(p=>p.src!=null).map(p=>p.src))],docs=new Map(),tally=new Map();
     for(const id of ids) docs.set(id,await this.open(App.sources.get(id)));
     for(const p of pages) if(docs.get(p.src)) tally.set(p.src,(tally.get(p.src)||0)+1);
-    let base=null;/* the output starts from the file with the most pages in it, so its form, names and other parts survive */
-    /* a pasted source (clipFrom) is the base only when no source of the document itself has pages here: another document's attachments, scripts and metadata stay out */
+    let base=null;/* the output starts from the document's own file (the primary) while one of its pages is in it, so its form, names and other parts survive; otherwise from the file with the most pages */
+    /* an inserted or pasted file never takes over: its attachments, scripts and metadata stay out. A pasted source (clipFrom) is the base only when no source of the document itself has pages here */
     const own=[...tally.keys()].some(id=>!App.sources.get(id)?.clipFrom);
-    for(const [id,n] of tally){
+    if(App.primary!=null&&tally.has(App.primary)&&!App.sources.get(App.primary)?.clipFrom) base=App.primary;
+    else for(const [id,n] of tally){
       if(own&&App.sources.get(id)?.clipFrom) continue;
       if(base==null||n>tally.get(base)||(n===tally.get(base)&&id===App.primary)) base=id;
     }
     const pastedBase=!!(base&&App.sources.get(base)?.clipFrom);
-    const doc=this.doc=base?docs.get(base):await PDFDocument.create({updateMetadata:false}),ctx=doc.context,cat=doc.catalog;
+    this.origImg=new Map();
+    const doc=this.doc=base?docs.get(base):await PDFDocument.create({updateMetadata:false}),ctx=doc.context,cat=doc.catalog,dd0=ctx.largestObjectNumber;
     const orig=base?doc.getPages():[],origIdx=new Map(orig.map((pg,i)=>[pg.ref.tag,i]));
     for(const pg of orig) for(const k of ['Resources','MediaBox','CropBox','Rotate']){
       const n=pNm(k);
@@ -962,9 +1123,11 @@ class PdfWriter{
         prep(d,p.src);s.pg=(await doc.copyPages(d,[p.si]))[0];
       }else if(!s.pg){s.pg=doc.addPage([p.w,p.h]);s.pg.setMediaBox(p.view[0],p.view[1],p.w,p.h);}
     }
+    let yieldAt=performance.now();
     for(let i=0;i<plan.length;i++){
       const s=plan[i],p=s.p,pg=s.pg,v=p.view;
-      if(i%4===0){status(`${this.label} page ${i+1} of ${plan.length}`);await sleep(0);}
+      /* the page is let breathe about every 60 ms, not every few pages: each wait lets the browser paint a long document's pages, which cost far more than the pages' work (a rotation-only save of 1,600 pages took 30 s) */
+      if(i===0||performance.now()-yieldAt>60){status(`${this.label} page ${i+1} of ${plan.length}`);await sleep(0);yieldAt=performance.now();}
       pg.setRotation(degrees(rotOf(p)));
       if(p.crop){const c=p.crop;pg.setCropBox(v[0]+c.x,v[3]-c.y-c.h,c.w,c.h);}
       if(clean.js) pg.node.delete(pNm('AA'));
@@ -976,12 +1139,14 @@ class PdfWriter{
       if(s.kind!=='raster'&&(p.hid?.length||red||ink||p.objs.some(o=>o.type==='patch'&&o.lines?.length))) skip=await this.inPlace(pg,p);
       if(s.kind==='raster'||((p.hid?.length||red||ink)&&!skip)){
         const page=await App.sources.get(p.src).pdf.getPage(p.si+1);
-        const S=Math.min(200/72,Math.sqrt(16e6/(p.w*p.h)));
+        let S=Math.min(200/72,Math.sqrt(16e6/(p.w*p.h))),fmt=null;
+        if(red&&s.kind!=='raster'){const sc=await this.rasterScale(pg,p);if(sc){S=sc.S;fmt=sc.lossy?'jpg':'png';}}/* a scan keeps its own pixel size (streams.js) */
         ras=ungate(await paintPage(page,S,{p},p.hid,s.kind==='raster'?1:0));/* a plain canvas: the redactions and fields drawn on it below must not be dropped by the gate */
+        if(fmt) ras._fmt=fmt;
         skip=new Set(p.objs.filter(o=>o.type==='patch'&&seeThrough(o,ras._covers)).map(o=>o.id));/* their text isn't in the picture */
-        if(red){const RQ=redOut(p);fillQuads(ras.getContext('2d'),RQ,S);if(ras._over) fillQuads(ras._over.getContext('2d'),RQ,S);}/* redactions are burned into pictures */
+        if(red){const RQ=[...redOut(p),...redOutLines(p)];fillQuads(ras.getContext('2d'),RQ,S);if(ras._over) fillQuads(ras._over.getContext('2d'),RQ,S);}/* redactions are burned into pictures */
         if(s.kind==='raster'){this.notes.locked++;await drawFields(ras.getContext('2d'),p,S);}/* what was typed into its fields goes into the picture */
-        else{this.recordOut(pg);pg.node.set(pNm('Contents'),ctx.obj([]));pg.node.set(pNm('Resources'),ctx.obj({Font:{},XObject:{},ExtGState:{}}));this.notes.pictured++;/* the entries normalize() made, which it won't make again */}
+        else{this.recordOut(pg);pg.node.set(pNm('Contents'),ctx.obj([]));pg.node.set(pNm('Resources'),ctx.obj({Font:{},XObject:{},ExtGState:{}}));this.notes.pictured++;if(red) this.notes.picRed++;else if(ink) this.notes.picInk++;/* one reason a page: redaction, then erased ink, then edited images */ /* the entries normalize() made, which it won't make again */}
       }
       const Z=await this.zones(pg,p,skip);
       await this.drawBelow(pg,p,ras,skip,Z);
@@ -1035,8 +1200,8 @@ class PdfWriter{
     this.outFolio=plan.map(s=>s.p);/* the Folio page of each, for a stage's recognized words (v1.8.1 flatten) */
     await this.joinFields(plan,base,docs);/* before pruneFields, which drops widgets left on pages that aren't saved */
     if(base){
-      if(plan.length!==orig.length||plan.some((s,i)=>s.kind!=='base'||s.p.si!==i)){cat.delete(pNm('PageLabels'));cat.delete(pNm('Threads'));for(const s of plan) s.pg.node.delete(pNm('B'));/* a bead leads to the thread's other pages */}
-      if(orig.some(pg=>!keep.has(pg.ref.tag))){cat.delete(pNm('StructTreeRoot'));cat.delete(pNm('MarkInfo'));for(const s of plan) s.pg.node.delete(pNm('StructParents'));}
+      if(plan.length!==orig.length||plan.some((s,i)=>s.kind!=='base'||s.p.si!==i)){await this.pageLabels(plan,ctx,cat);cat.delete(pNm('Threads'));for(const s of plan) s.pg.node.delete(pNm('B'));/* a bead leads to the thread's other pages */}
+      if(orig.some(pg=>!keep.has(pg.ref.tag))){cat.delete(pNm('StructTreeRoot'));cat.delete(pNm('MarkInfo'));}
       pruneNames(ctx,cat,r=>keep.has(r.tag));
       const oa=cat.get(pNm('OpenAction')),oad=pLook(ctx,oa,PDFDict);
       const num=n=>outRef(base+':'+n),fixG=goToFixer(ctx,{num,ref,names});/* a page number in a destination is the base file's page */
@@ -1053,26 +1218,69 @@ class PdfWriter{
       pruneFields(ctx,cat,annots,clean,fixG);
     }
     for(const s of plan) if(s.kind!=='base') s.pg.node.delete(pNm('B'));/* another file's /Threads never comes along */
+    await sleep(0);/* once more before the finishing steps, whatever the page count (the first page yields too) */
     await this.fillFields();
     await this.newFields(plan);
     this.picOldDone(plan.map(s=>s.pg.node));/* a replaced field value's old pictures leave the pool fonts (F8) */
     this.twinsDone?.();/* bundled twins used by edits (pdffonts.js) */
+    if(!cat.has(pNm('StructTreeRoot'))) this.noStruct(plan,ctx,cat);/* no tree: no key that points into one */
+    else this.noStruct(plan.filter(s=>s.kind!=='base'),ctx,null);/* the base's tree stays: pages that aren't its own lose the keys that would index it */
     cleanDoc(ctx,cat,pastedBase);
+    dropUsageRights(doc);
     writeOutline(doc,id=>plan.find(s=>s.p.id===id)?.pg.ref||null);
     writeInfo(doc,base?App.sources.get(base):null,pastedBase);
     await doc.flush();
     if(this.dl) for(const f of PdfWriter.after) await f.call(this,doc,this.dl);
+    dedupeDoc(doc,dd0);
     sweepDoc(doc);
     return doc.save({useObjectStreams:true,updateFieldAppearances:false});
   }
 }
 PdfWriter.after=[];
+/* The structure tree is gone: the pages' and annotations' keys into it go too, and MarkInfo (it says the file is tagged) */
+PdfWriter.prototype.noStruct=function(plan,ctx,cat){
+  if(cat) cat.delete(pNm('MarkInfo'));
+  for(const s of plan) dropStructKeys(ctx,s.pg.node);
+};
+function dropStructKeys(ctx,node){
+  const {PDFDict,PDFArray}=PDFLib;
+  node.delete(pNm('StructParents'));
+  for(const r of pLook(ctx,node.get(pNm('Annots')),PDFArray)?.asArray()||[]) pLook(ctx,r,PDFDict)?.delete(pNm('StructParent'));
+}
+/* /PageLabels for the saved order, from the labels each page had in its own file (PDF.js reads them); none when no label differs from its number */
+PdfWriter.prototype.pageLabels=async function(plan,ctx,cat){
+  const {PDFHexString,PDFNumber}=PDFLib;
+  cat.delete(pNm('PageLabels'));
+  try{
+    const cache=new Map(),of=async id=>{if(!cache.has(id)){let L=null;try{L=await App.sources.get(id)?.pdf?.getPageLabels();}catch(e){}cache.set(id,L);}return cache.get(id);};
+    const labels=[],bs=plan.find(s=>s.kind==='base')?.p.src;/* the base file */
+    for(let i=0;i<plan.length;i++){
+      const p=plan[i].p,L=p.src!=null?await of(p.src):null;
+      /* null: no label of its own (pageLabelRuns carries the run on, or uses the position); the base file's own unlabelled pages, duplicates included, keep their position */
+      labels.push(L?.[p.si]??((plan[i].kind==='base'||(p.src!=null&&p.src===bs))?String(i+1):null));
+    }
+    const runs=pageLabelRuns(labels);
+    if(!runs.length) return;
+    const nums=[];
+    for(const e of runs){
+      const d={};
+      if(e.S) d.S=e.S;
+      if(e.P) d.P=PDFHexString.fromText(e.P);
+      if(e.St) d.St=PDFNumber.of(e.St);
+      nums.push(PDFNumber.of(e.at),ctx.obj(d));
+    }
+    cat.set(pNm('PageLabels'),ctx.obj({Nums:nums}));
+  }catch(e){console.warn('Folio: page labels',e);}
+};
 
 /* ===== Save PDF, Extract, Split ===== */
-/* The sentences of a save's notes (n: pictured, locked, under, chars) */
+/* The sentences of a save's notes (n: pictured with picRed and picInk, locked, under, chars) */
 function noteBits(n){
   const bits=[];
-  if(n.pictured) bits.push(n.pictured===1?'a page with edited PDF images was saved as a picture':`${n.pictured} pages with edited PDF images were saved as pictures`);
+  const pr=n.picRed||0,pk=n.picInk||0,pim=(n.pictured||0)-pr-pk;
+  if(pr) bits.push(pr===1?'a redacted page was saved as a picture':`${pr} redacted pages were saved as pictures`);
+  if(pk) bits.push(pk===1?'a page with erased ink was saved as a picture':`${pk} pages with erased ink were saved as pictures`);
+  if(pim>0) bits.push(pim===1?'a page with edited PDF images was saved as a picture':`${pim} pages with edited PDF images were saved as pictures`);
   if(n.locked) bits.push(n.locked===1?'a page from a protected file was saved as a picture':`${n.locked} pages from protected files were saved as pictures`);
   if(n.under) bits.push(n.under===1?'the original text under one text edit stays in the file':`the original text under ${n.under} text edits stays in the file`);
   if(n.chars) bits.push(`${plural(n.chars,'character')} the standard fonts can’t show became “?”`);
@@ -1080,7 +1288,7 @@ function noteBits(n){
   return bits;
 }
 const Out={
-  busy:false,
+  busy:false,chg:0,/* chg counts the changes to the document (every 'dirty' event), so a download can tell whether it was edited while it was built */
   async build(pages,label){
     if(this.busy) return null;
     this.busy=true;Busy.start(label+'…');
@@ -1103,8 +1311,25 @@ const Out={
   charNote(chars,verb='became'){
     return chars?`${plural(chars,'character')} the standard fonts can’t show ${verb} “?”.`:'';
   },
+  /* A signed file's signature can't stay valid in a copy: say so once per document, before the first download */
+  async signedFirst(pages){
+    const srcs=[...new Set(pages.map(p=>p.src))].map(id=>App.sources.get(id)).filter(s=>s&&!s.clipFrom&&!s.sigOk);
+    let ask=false;
+    /* the check parses each file with pdf-lib, which can take seconds: Busy keeps a tab switch or a close out meanwhile */
+    if(srcs.some(s=>s.signed==null)){
+      Busy.start('Checking signatures');
+      try{for(const s of srcs) if(await sigSigned(s)) ask=true;}finally{Busy.end();}
+    }else for(const s of srcs) if(await sigSigned(s)) ask=true;
+    if(!ask) return true;
+    const v=await Dialog.open({title:'This PDF is digitally signed',body:'Its signature can’t stay valid in a copy Folio writes: PDF viewers will show it as broken. Keep the original file if you need the signed version.',
+      actions:[{label:'Cancel',value:false},{label:'Download',kind:'primary',value:true}]});
+    if(v!==true) return false;
+    for(const s of srcs) s.sigOk=true;
+    return true;
+  },
   /* Marks that aren't applied would leave the content in the file */
   async redactFirst(pages){
+    if(Find.locked()) return false;/* the marks are being placed: there are none to ask about yet (the wait toast, one at a time) */
     const n=pages.reduce((s,p)=>s+p.objs.filter(o=>o.type==='redact').length,0);
     if(!n) return true;
     const v=await Dialog.open({title:'Apply redactions first?',body:`${plural(n,'area')} ${n===1?'is':'are'} marked for redaction but not applied yet, so what’s under ${n===1?'it':'them'} would stay in the file.`,
@@ -1119,9 +1344,11 @@ const Out={
   async save(o){
     if(!App.pages.length||this.busy) return;
     if(!(await this.redactFirst(App.pages))) return;
+    if(!(await this.signedFirst(App.pages))) return;
+    const c0=this.chg;/* an edit made while the file is built isn't in it: the unsaved mark stays then */
     const r=await this.make(App.pages,'Saving',{kind:'save',ask:!!o?.ask});
     if(!r) return;
-    if(await Save.file(new Blob([r.bytes],{type:'application/pdf'}),baseName(App.docName)+'.pdf')){if(!r.notes?.flat){App.dirty=false;bus.emit('dirty');}this.report(r.notes,'Saved');}
+    if(await Save.file(new Blob([r.bytes],{type:'application/pdf'}),baseName(App.docName)+'.pdf')){if(!r.notes?.flat&&this.chg===c0){App.dirty=false;bus.emit('dirty');}this.report(r.notes,'Saved');}
   },
   async extract(list){
     list=list||PageSel.acting();
@@ -1137,6 +1364,7 @@ const Out={
         actions:[{label:'Cancel',value:false},...(ck?.actions||[]),{label:'Extract',kind:'primary',value:true}]});
       if(!ok||!(await this.redactFirst(idx.map(i=>App.pages[i])))) return;
       pages=idx.map(i=>App.pages[i]);/* redaction may have replaced the pages */
+      if(!(await this.signedFirst(pages))) return;
       r=ck?.take()||await this.make(pages,'Extracting',{kind:'extract'});
     }finally{ck?.done();}
     if(!r||!(await Save.file(new Blob([r.bytes],{type:'application/pdf'}),`${baseName(App.docName)} ${one?'page':'pages'} ${lab}.pdf`))) return;
@@ -1164,7 +1392,7 @@ const Out={
     if(!ok) return;
     Prefs.set('splitEvery',st.every);
     const R=ranges();
-    if(!(await this.redactFirst(App.pages))) return;
+    if(!(await this.redactFirst(App.pages))||!(await this.signedFirst(App.pages))) return;
     const r=await this.make(App.pages,'Splitting',{kind:'split'});
     const files=r&&await this.parts(r.bytes,R);
     if(files&&await Save.file(new Blob([zipStore(files)],{type:'application/zip'}),baseName(App.docName)+' split.zip')) this.report(r.notes,`Split into ${files.length} files`);
@@ -1179,7 +1407,7 @@ const Out={
         const part=await PDFDocument.create({updateMetadata:false}),idx=[];
         for(let i=a;i<=b;i++) idx.push(i);
         const pgs=await part.copyPages(full,idx),refs=new Set(pgs.map(pg=>pg.ref.tag));
-        pgs.forEach(pg=>{pg.node.delete(pNm('B'));part.addPage(pg);});/* article threads would carry the other pages along */
+        pgs.forEach(pg=>{pg.node.delete(pNm('B'));dropStructKeys(part.context,pg.node);part.addPage(pg);});/* the part has no structure tree: no key into one *//* article threads would carry the other pages along */
         for(const pg of pgs) fixAnnots(part.context,pg,{num:k=>k>=a&&k<=b?pgs[k-a].ref:null,ref:x=>refs.has(x.tag)?x:null});
         partFields(full,part,pgs,a,b);
         const pi=part.getInfoDict();
@@ -1193,6 +1421,7 @@ const Out={
     finally{this.busy=false;Busy.end();}
   }
 };
+bus.on('dirty',()=>{Out.chg++;});
 
 /* ===== Wiring ===== */
 [

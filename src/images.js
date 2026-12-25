@@ -277,16 +277,29 @@ function sortable(host,o){
     if(ctl&&ctl!==el) return;
     const touch=e.pointerType==='touch';
     const st=s={el,id:e.pointerId,x0:e.clientX,y0:e.clientY,x:e.clientX,y:e.clientY,on:false,to:-1,from:[],ghost:null,raf:0,timer:0};
+    const onScroll=ev=>{if(ev.target!==o.scroller) st.dirty=true;};
+    document.addEventListener('scroll',onScroll,true);
+    const onSize=()=>{st.dirty=true;};/* a resize moves the cards: the cache is read again */
+    window.addEventListener('resize',onSize);
     const stopNow=()=>end(false);Drag.extra.add(stopNow);/* a document switch ends the drag without a drop (Drag.abortAll) */
     const track=()=>{
       st.ghost.style.transform=`translate(${st.x-st.gx}px,${st.y-st.gy}px) rotate(1.5deg)`;
-      const list=els();
+      /* the cards' centers are read once when the drag starts and again after a scroll that isn't the grid's own (its scrolling
+         only shifts them); reading every card's rect on each pointer move stalled a long document */
+      const sc=o.scroller;
+      let K=st.K;
+      if(!K||st.dirty){
+        const list=els(),cx=new Float64Array(list.length),cy=new Float64Array(list.length);
+        list.forEach((c,i)=>{const r=c.getBoundingClientRect();cx[i]=r.left+r.width/2;cy[i]=r.top+r.height/2;});
+        K=st.K={list,cx,cy,sl:sc?sc.scrollLeft:0,st:sc?sc.scrollTop:0};st.dirty=false;
+      }
+      const list=K.list,ox=sc?sc.scrollLeft-K.sl:0,oy=sc?sc.scrollTop-K.st:0;
       let best=-1,bd=Infinity,after=false;
       const vert=o.axis==='y';
-      list.forEach((c,i)=>{
-        const r=c.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,d=vert?Math.abs(st.y-cy):Math.abs(st.y-cy)*3+Math.abs(st.x-cx);
+      for(let i=0;i<list.length;i++){
+        const cx=K.cx[i]-ox,cy=K.cy[i]-oy,d=vert?Math.abs(st.y-cy):Math.abs(st.y-cy)*3+Math.abs(st.x-cx);
         if(d<bd){bd=d;best=i;after=vert?st.y>cy:st.x>cx;}
-      });
+      }
       let to=best<0?-1:best+(after?1:0);
       const f=st.from,ins=to-f.filter(i=>i<to).length;
       if(to>=0&&f.every((v,k)=>v===ins+k)) to=-1;
@@ -317,7 +330,7 @@ function sortable(host,o){
     };
     const begin=()=>{
       if(s!==st||st.on) return;
-      st.on=true;
+      st.on=true;st.K=null;
       const list=els(),r=el.getBoundingClientRect();
       st.from=o.dragSet?o.dragSet(el,list):[list.indexOf(el)];
       st.gx=st.x0-r.left;st.gy=st.y0-r.top;
@@ -349,7 +362,7 @@ function sortable(host,o){
     const end=commit=>{
       clearTimeout(st.timer);cancelAnimationFrame(st.raf);
       window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);
-      window.removeEventListener('pointercancel',up);window.removeEventListener('keydown',esc,true);
+      window.removeEventListener('pointercancel',up);window.removeEventListener('keydown',esc,true);document.removeEventListener('scroll',onScroll,true);window.removeEventListener('resize',onSize);
       if(st.on){
         st.ghost?.remove();
         if(o.marker) o.marker.style.display='none';

@@ -95,9 +95,14 @@ const DocPanel={
       row('PDF producer',info.Producer);
       row('Security',src.password!=null?'Password to open':src.encrypted?'Restricted by the author':'None');
       row('Fast web view',info.IsLinearized?'Yes':'No');
-      if(info.IsXFAPresent) row('Forms','XFA form (not supported)');
-      else if(info.IsAcroFormPresent) row('Forms','Fillable fields');
+      /* Added when the check finishes: fillable fields (a hybrid form too), or XFA with nothing to fill, or no row */
+      if(info.IsXFAPresent||info.IsAcroFormPresent) hasFillable(src).then(ok=>{
+        const t=ok?'Fillable fields':info.IsXFAPresent?'XFA form (not supported)':null;
+        if(!t||dl.querySelector('[data-forms]')) return;
+        const a=h('dt',null,'Forms'),b=h('dd',null,t);a.dataset.forms='1';dl.append(a,b);
+      }).catch(()=>{});
       if(App.sources.size>1) row('Combined from',plural(App.sources.size,'file'));
+      this.infoDl=dl;this.sigP=null;this.sigRow(src);
     }else row('File','Not saved yet');
     doc.append(dl);
     this.pageH=h('h2');this.pageDl=h('dl','kv');
@@ -105,10 +110,17 @@ const DocPanel={
       h('div','units',h('span',null,'Units'),seg([['in','in'],['mm','mm'],['pt','pt']],Units.u,u=>Units.set(u))));
     this.el=h('div',null,doc,pg);
   },
+  /* the signature row, added when the check finishes; a signed file still without it is asked again at the next update, which covers a check that failed (no answer cached), one that Download ran, and one that ended while the panel was out of the page */
+  sigRow(src){
+    const dl=this.infoDl;
+    if(this.sigP) return;/* a check is running */
+    const q=this.sigP=sigSigned(src).then(v=>{if(v&&dl&&dl.isConnected!==false&&!dl.querySelector('[data-sig]')){const a=h('dt',null,'Digital signature'),b=h('dd',null,'Yes (not valid in changed copies)');a.dataset.sig='1';dl.append(a,b);}}).catch(()=>{}).finally(()=>{if(this.sigP===q) this.sigP=null;});
+  },
   update(){
     if(!this.el) return;
     const p=App.pages[App.cur];
     if(!p) return;
+    {const s0=App.sources.get(App.primary);if(s0&&s0.signed!==false&&this.infoDl&&!this.infoDl.querySelector('[data-sig]')) this.sigRow(s0);}
     this.pageH.textContent=`Page ${App.cur+1} of ${App.pages.length}`;
     const d=dispSize(p),dl=this.pageDl;
     dl.textContent='';

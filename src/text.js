@@ -395,7 +395,7 @@ function setTextProp(list,p,k,v,from){
     if(v==null||v===false) delete o[k];else o[k]=v;
     if(o.pfk&&(k==='font'||k==='bold'||k==='italic')){o.fk=1;delete o.fm;}/* a hand choice: a closest match never overrides it (fontmatch.js) */
     if(k==='font'){if(o.pf) o.pf0=o.pf;delete o.pf;delete o.tw;}/* another family: a standard font (pf0 remembers the PDF's, for the chooser) */
-    else if(o.pf&&(k==='bold'||k==='italic')){const t=o.tw||PdfFonts.of(o)?.tw;delete o.pf;if(t) o.tw=t;}/* the PDF font has one weight; its twin has them all */
+    else if(o.pf&&(k==='bold'||k==='italic')){const t=o.tw||PdfFonts.of(o)?.tw;o.pf0=o.pf;delete o.pf;if(t) o.tw=t;}/* the PDF font has one weight; its twin has them all */
     fitText(o);
   }
   if(k!=='bg') TextStyle.save(list[0]);
@@ -433,7 +433,7 @@ const Pop={
     const down=e=>{if(!el.contains(e.target)&&!(exempt&&anchor.contains(e.target))) this.close();};
     document.addEventListener('keydown',key,true);
     setTimeout(()=>{if(this.cur?.el===el) document.addEventListener('pointerdown',down,true);},0);
-    this.cur={el,off:()=>{document.removeEventListener('keydown',key,true);document.removeEventListener('pointerdown',down,true);}};
+    this.cur={el,anchor,off:()=>{document.removeEventListener('keydown',key,true);document.removeEventListener('pointerdown',down,true);}};
     el.querySelector('button:not(:disabled),input:not(:disabled)')?.focus({preventScroll:true});
   },
   close(){if(this.cur){this.cur.off();this.cur.el.remove();this.cur=null;}}
@@ -506,7 +506,7 @@ MenuHooks.push((L,items,p,locked)=>{
 ObjTypes.text.panel=(o,p,lk)=>{
   const set=(k,v)=>setTextProp([o],p,k,v,'panel');
   const s=h('section','sec',h('h2',null,'Text'));
-  const lock=el=>{if(lk) el.setAttribute('aria-disabled','true');return el;};
+  const lock=el=>{if(lk){el.setAttribute('aria-disabled','true');for(const b of el.querySelectorAll('button')) b.disabled=true;}return el;};/* disabled, so the keyboard can't reach them either */
   s.append(h('div','op-row',h('span','lab','Font'),lock(seg(fontChoices(o),PdfFonts.face(o)?'pdf':o.font||'sans',v=>set('font',v)))),
     h('div','op-row',h('span','lab',''),lock(h('button',{type:'button',class:'btn sm','data-fp':'1',onclick:()=>{if(!lk) FontPick.open([o],p,'panel');}},'More fonts…'))));
   const size=ObjPanel.num('Size','pt',()=>o.size,v=>set('size',clamp(Math.round(v*10)/10,2,400)),()=>1,v=>String(Math.round(v*10)/10),parseNum,lk);
@@ -521,6 +521,7 @@ ObjTypes.text.panel=(o,p,lk)=>{
     colorRow('Color',o.color||'#000000',c=>set('color',c),lk),
     h('div','op-row',h('span','lab','Align'),lock(seg(ALIGNS.map(([v,ic,l])=>[v,h('span',{html:icon(ic,'i s'),title:l,'aria-label':l})]),o.align||'left',v=>set('align',v)))),
     h('div','op-row',h('span','lab','Width'),lock(seg([['fit','Fit text'],['wrap','Wrap']],o.auto?'fit':'wrap',v=>{
+      if(lk||o.locked||!!o.auto===(v==='fit')) return;
       History.push('Change text width');
       if(v==='fit') o.auto=true;else{delete o.auto;o.w=Math.max(o.w,o.size*4);}
       fitText(o,0,0);objsChanged(p);}))),
@@ -536,17 +537,36 @@ ObjTypes.text.panel=(o,p,lk)=>{
 const TextEdit={
   on:null,key:'text',
   start(o,p,opt={}){
-    if(this.on){if(this.on.o.id===o.id) return;this.done();}
+    if(this.on){
+      if(this.on.o.id===o.id) return;
+      const oid=o.id,pid=p.id;
+      this.done();
+      /* done() of a session started from PDF text puts the whole document back (new page objects): the press goes on with the live ones, or ends */
+      p=App.pages.find(x=>x.id===pid);o=p?.objs.find(x=>x.id===oid);
+      if(!o) return;
+    }
     if(o.locked){flash('This text is locked');return;}
+    this.pending=null;
+    let rebuilt=false,dirty0=App.dirty,copy=null;
+    if(!opt.isNew&&!opt.fromPdf&&typeof unkeepForEdit==='function'){/* an edit that kept part of its line: the whole line becomes the edit (edittext.js), whichever way in */
+      const r=unkeepForEdit(p,o,opt.loaded);
+      if(r==='load'){
+        const tok=this.pending={},tool=App.tool;/* any later press, a tool change or Escape before the model arrives cancels this start, and a drag still under way does too */
+        TextModel.get(p).then(()=>{if(this.pending!==tok||Dialog.stack.length||App.tool!==tool||Drag.cur) return;this.pending=null;if(!this.on&&App.pages.includes(p)&&p.objs.includes(o)) this.start(o,p,Object.assign({},opt,{loaded:true}));});
+        return;
+      }
+      if(r===true){rebuilt=true;copy=unkeepCopy;opt=Object.assign({},opt,{noHistory:true});if(opt.caret!=null&&!opt.at) opt.caret+=unkeepPre;}
+    }
+    if(opt.at) opt=Object.assign({},opt,{caret:caretAt(o,opt.at)});/* the press point, worked out on the line as it is now (after any rebuild) */
     const v=viewOf(p),el=v?.omap?.get(o.id);
     if(!el) return;
     if(!opt.noHistory) History.push('Edit text');
     Drag.abort();
     Sel.set(p.id,[o.id],{quiet:true});
-    const ta=h('textarea',{class:'tx-edit',spellcheck:'true','aria-label':'Text',autocapitalize:'sentences'});
+    const ta=h('textarea',{class:'tx-edit',spellcheck:'true',dir:'auto','aria-label':'Text',autocapitalize:'sentences'});
     ta.value=o.text||'';
     el.append(ta);el.classList.add('editing');
-    this.on={o,p,el,ta,orig:JSON.stringify(o),text0:o.text||'',style0:styleKey(o),isNew:!!opt.isNew,fromPdf:!!opt.fromPdf,hist:History.undo[History.undo.length-1]};/* this edit's own undo entry, to pop only while it is still on top */
+    this.on={o,p,el,ta,orig:JSON.stringify(o),text0:o.text||'',style0:styleKey(o),isNew:!!opt.isNew,fromPdf:!!opt.fromPdf,rebuilt,copy,dirty0,hist:History.undo[History.undo.length-1]};/* this edit's own undo entry, to pop only while it is still on top */
     this.style();
     ta.addEventListener('input',()=>this.input());
     ta.addEventListener('keydown',e=>{
@@ -574,6 +594,10 @@ const TextEdit={
   input(){
     const S=this.on;
     if(!S) return;
+    if(S.ta.value.includes('\t')){/* a tab is one space in the layout and the file: keep the screen the same */
+      const ta=S.ta,a=ta.selectionStart,b=ta.selectionEnd,d=ta.selectionDirection;
+      ta.value=ta.value.replace(/\t/g,' ');ta.setSelectionRange(a,b,d);
+    }
     S.o.text=S.ta.value;
     fitText(S.o);
     paintObj(viewOf(S.p),S.o);
@@ -587,7 +611,21 @@ const TextEdit={
     ta.remove();el.classList.remove('editing');
     this.on=null;Mode.clear(this);
     const own=!S.hist||History.undo[History.undo.length-1]===S.hist;/* the Inspector can push entries during an edit */
-    if(S.fromPdf&&own&&!S.fontSet&&(o.text||'')===S.text0&&styleKey(o)===S.style0){History.revert();Overlay.update();Inspector.render();return;}
+    if((S.fromPdf||S.rebuilt)&&own&&!S.fontSet&&(o.text||'')===S.text0&&styleKey(o)===S.style0){
+      if(S.rebuilt&&S.copy&&p.objs.includes(o)&&p.objs.includes(S.copy.pt)){
+        /* the rebuild alone isn't a change: both objects get their old keys back in place (History.revert would replace every page object, and the press that ended this session goes on with the live ones) */
+        for(const [x,js] of [[o,S.copy.o],[S.copy.pt,S.copy.p]]){const c=JSON.parse(js);for(const k of Object.keys(x)) if(!(k in c)) delete x[k];Object.assign(x,c);}
+        History.drop(S.hist);
+        Viewer.refresh(p);Overlay.update();bus.emit('geom');Inspector.render();
+        if(!App.dirty||Lib.busy) markDirty();/* a library save ran, or is being written, with the rebuilt line: the restored state is saved too */
+        else if(!S.dirty0){App.dirty=false;bus.emit('dirty');}
+        S.orig=JSON.stringify(o);/* the wrappers' "nothing changed": streams.js must not re-key the restored edit's inl */
+        return;
+      }
+      History.revert();
+      if(S.rebuilt&&!S.dirty0&&App.dirty){App.dirty=false;bus.emit('dirty');}
+      Overlay.update();Inspector.render();return;
+    }
     const empty=!String(o.text||'').trim();
     if(empty){
       const i=p.objs.indexOf(o);
@@ -617,7 +655,7 @@ const TextEdit={
   overlayDown(){return false;},
   selChange(){const S=this.on;if(S&&(Sel.page!==S.p.id||!Sel.ids.has(S.o.id))) this.done();}
 };
-bus.on('reset',()=>{if(TextEdit.on){TextEdit.on.ta.remove();TextEdit.on=null;Mode.cur=null;Overlay.custom=null;}Pop.close();});
+bus.on('reset',()=>{TextEdit.pending=null;if(TextEdit.on){TextEdit.on.ta.remove();TextEdit.on=null;Mode.cur=null;Overlay.custom=null;}Pop.close();});
 bus.on('restore',()=>{if(TextEdit.on){TextEdit.on.ta.remove();TextEdit.on=null;Mode.clear(TextEdit);}});
 
 /* ===== Add text tool ===== */
@@ -631,14 +669,18 @@ function mkText(p,text,auto){
 }
 function editAt(o,p,e){
   const v=viewOf(p);
-  TextEdit.start(o,p,{caret:v?caretAt(o,clientToNative(v,e.clientX,e.clientY)):undefined});
+  TextEdit.start(o,p,{at:v?clientToNative(v,e.clientX,e.clientY):undefined});
 }
+bus.on('tool',()=>{TextEdit.pending=null;});
+/* capture on the window runs before the desk's own listeners, so a press that itself starts a session sets its token after this */
+window.addEventListener('pointerdown',()=>{TextEdit.pending=null;},true);
+{const esc0=Keys.m.get('escape');Keys.bind('escape',e=>{TextEdit.pending=null;return esc0.fn(e);},{inInput:esc0.inInput});}
 Tools.add({id:'addtext',label:'Add text',icon:'addText',key:'t',
   enter(){status('Click where the text should start, or drag to set a width for wrapping.');},
   leave(){status('');},
   down(e,hit){
     if(e.button!==0) return;
-    if(TextEdit.on){if(TextEdit.on.el.contains(e.target)) return;TextEdit.done();}
+    if(TextEdit.on){if(TextEdit.on.el.contains(e.target)) return;TextEdit.done();hit=pageAtPoint(e.clientX,e.clientY);}/* done() may have replaced the page objects */
     if(!hit) return;
     const ob=e.target.closest('.ly-objs .ob'),hitObj=ob&&hit.p.objs.find(x=>x.id===ob.dataset.oid);
     if(hitObj?.type==='text'){e.preventDefault();editAt(hitObj,hit.p,e);return;}
@@ -692,7 +734,7 @@ function textTargets(){
 }
 /* c (from the paste listener): {at} the page and point under the pointer, or no point for the visible middle; a call without c lands on the visible middle of the current page, as it always did */
 function pasteText(e,c){
-  const t=(e.clipboardData?.getData('text/plain')||'').replace(/\r\n?/g,'\n');
+  const t=(e.clipboardData?.getData('text/plain')||'').replace(/\r\n?/g,'\n').replace(/\t/g,' ');
   if(!t.trim()||isFolioStamp(t)||(Clip.items&&Clip.loose)) return false;
   const pl=c?pastePlace(c.at):null,p=pl?pl.p:App.pages[App.cur];
   if(!p) return false;

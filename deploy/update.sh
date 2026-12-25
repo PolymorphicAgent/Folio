@@ -54,6 +54,11 @@ main(){
   fi
   if true; then
     local old new
+    # a clone on a tag or a commit (a rollback) isn't on a branch: a pull can't work there, and it isn't a problem with local changes or GitHub
+    if ! git -C "$clone" symbolic-ref -q HEAD >/dev/null; then
+      echo "update.sh: Folio/ is not on a branch (a rollback?): run git -C Folio checkout main first. Nothing was changed." >&2
+      return 1
+    fi
     old=$(git -C "$clone" rev-parse HEAD)
     echo "Pulling Folio (fast-forward only)..."
     if ! git -C "$clone" pull --ff-only; then

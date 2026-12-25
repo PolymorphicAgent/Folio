@@ -102,6 +102,20 @@ def make_images(d):
     return True
 
 
+# PDF.js 3.11's normalizeUnicode (pdf.js; its regex and one-entry map), for rtlPick's norm argument
+PDFJS_NORMALIZE = r'''let NormalizeRegex = null, NormalizationMap = null;
+function normalizeUnicode(str) {
+  if (!NormalizeRegex) {
+    NormalizeRegex = /([\u00a0\u00b5\u037e\u0eb3\u2000-\u200a\u202f\u2126\ufb00-\ufb04\ufb06\ufb20-\ufb36\ufb38-\ufb3c\ufb3e\ufb40-\ufb41\ufb43-\ufb44\ufb46-\ufba1\ufba4-\ufba9\ufbae-\ufbb1\ufbd3-\ufbdc\ufbde-\ufbe7\ufbea-\ufbf8\ufbfc-\ufbfd\ufc00-\ufc5d\ufc64-\ufcf1\ufcf5-\ufd3d\ufd88\ufdf4\ufdfa-\ufdfb\ufe71\ufe77\ufe79\ufe7b\ufe7d]+)|(\ufb05+)/gu;
+    NormalizationMap = new Map([["\ufb05", "\u017ft"]]);
+  }
+  return str.replaceAll(NormalizeRegex, (_, p1, p2) => {
+    return p1 ? p1.normalize("NFKC") : NormalizationMap.get(p2);
+  });
+}
+'''
+
+
 def build_harness():
     core, app, view2, images = read('core.js'), read('app.js'), read('view2.js'), read('images.js')
     objects, imgtools, objpanel = read('objects.js'), read('imgtools.js'), read('objpanel.js')
@@ -147,6 +161,9 @@ def build_harness():
         "const ObjTypes={redbox:{noSelect:true},patch:{noSelect:true}};const selectable=o=>!ObjTypes[o.type]?.noSelect;",
         between(pdfimages, '/* ===== Stacking zones (pure', '/* ===== end of stacking zones'),
         between(redact, '/* ===== Find and redaction geometry', '/* ===== end of find and redaction geometry'),
+        between(redact, '/* ===== Right-to-left anchors', '/* ===== end of right-to-left anchors'),
+        between(redact, '/* ===== Exact text positions', '/* ===== end of exact text positions'),
+        PDFJS_NORMALIZE,
         "const esc=s=>String(s).replace(/[&<>\"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'})[c]);",
         cline(forms, 'const FFONT='), cline(forms, 'const fv='), cline(forms, 'const fAdapt='), func(forms, 'stampBox'), func(forms, 'stampSvg'),
         "let uidN=0;const uid=(p='x')=>p+'_'+(uidN++);",
@@ -374,6 +391,23 @@ ok('open arrowhead',headSvg('open',100,5,1,2,'#000').includes('90,0.5 100,5 90,9
  ok('csDropInk: BDC and nested marks count as ink',(()=>{const t='/Span <</A 1>> BDC\n'+T+' <</X 1>> BDC\n0 0 m 5 0 l 5 5 l f\nEMC\n0 0 m 7 0 l 7 7 l f\nEMC\n',o=csOps(t);return csDropInk(o,[mk(0,3,[0,0],[0,0,5,5])])?.length===4;})());
 }
 
+// --- v1.9.1 E1: inline images' ends, marked-content text
+{const T=' Q BT /F1 12 Tf 72 700 Td (r\xe9sum\xe9 text) Tj ET',names=t=>{const o=csOps(t);return o.map(x=>x.op).join(' ')+(o.bad?' BAD':'');};
+ ok('csOps: an inline image of raw bytes with a high byte after its EI still ends at EI (E1a)',names('q 10 0 0 10 0 0 cm BI /W 2 /H 2 /BPC 8 /CS /G ID \x01\x02\x03\x04 EI'+T)==='q cm BI Q BT Tf Td Tj ET');
+ ok('csOps: an ASCIIHex inline image ending in >EI (no space) ends there (E1a)',names('q BI /W 2 /H 2 /BPC 8 /CS /G /F /AHx ID 80 90>EI'+T)==='q BI Q BT Tf Td Tj ET');
+ ok('csOps: an ASCII85 image ending in ~>EI, with a filter array, ends there (E1a)',names('q BI /W 2 /H 2 /BPC 8 /CS /G /F [/A85 /Fl] ID 9jqo^~>EI'+T)==='q BI Q BT Tf Td Tj ET');
+ ok('csOps: a > inside raw data of an unfiltered image is not an end, but PDF.js ends the image at its first EI, so the stream is bad (R5)',names('q BI /W 2 /H 2 /BPC 8 /CS /G ID a>EI b EI'+T)==='q BI Q BT Tf Td Tj ET BAD');
+ ok('csOps: an inline image whose EI has no whitespace before it, with text between it and a second image, is bad (R5)',csOps('q 10 0 0 10 0 0 cm BI /W 2 /H 2 /BPC 8 /CS /G ID \x01\x02\x03EI Q BT /F1 12 Tf (marked) Tj ET q BI /W 1 /H 1 /BPC 8 /CS /G ID \x05 EI Q').bad===true);
+ ok('csOps: a plain image with a space before its EI stays good, and so does an ASCIIHex image with its EI right after the >',csOps('q BI /W 2 /H 2 /BPC 8 /CS /G ID \x01\x02\x03\x04 EI Q BT (a) Tj ET').bad!==true&&csOps('q BI /W 2 /H 2 /BPC 8 /CS /G /F /AHx ID 80 90>EI Q BT (a) Tj ET').bad!==true);
+ ok('rasterCap: a 600 dpi letter scan is 16 megapixels on a phone and 25 on a desktop (R4)',(()=>{const w=612,h=792,mp=m=>Math.round(rasterCap(w,h,m)**2*w*h/1e6);return mp(true)===16&&mp(false)===25;})());
+ ok('csRunEm: a run without widths spans a glyph and its Tc, Tw (one-byte codes only) and TJ numbers, two bytes a glyph only in an Identity CMap (R3)',(()=>{const r={by:20,fs:20,tc:-10,tw:0,adj:0};return csRunEm(r,true,true)===15&&csRunEm(r,true,false)===30&&csRunEm({...r,tc:0,tw:10},false,false)===30&&csRunEm({...r,tc:0,tw:10},true,true)===10&&csRunEm({by:2,fs:10,tc:0,tw:0,adj:2500},true,true)===4;})());
+ ok('csOps: an inline image with no confirmed EI marks the result bad (E1a)',names('q BI /W 2 /H 2 /BPC 8 /CS /G ID \x01\x02\x03\x04'+T)==='q BI BAD'&&names('q BI /W 1 /H 1 ID')==='q BI BAD');
+ ok('csOps: an ordinary stream is not bad',csOps('q 1 0 0 1 0 0 cm Q').bad!==true);
+ const D=csDictWithout;
+ ok('csDictWithout: takes ActualText, Alt and E out of an inline dictionary and keeps the rest (E1c)',D('/Span <</MCID 3 /ActualText (TOP (secret) \\) x) /Lang (en) /Alt <FEFF0041> /E (E) >> BDC',['ActualText','Alt','E'])==='/Span <</MCID 3  /Lang (en)   >> BDC');
+ ok('csDictWithout: a value that is a dictionary or an array goes whole; nothing to remove is null',D('/Figure <</A <</Alt (x) /K [1 2]>> /Alt [(a) (b)] /B 1>> BDC',['Alt'])==='/Figure <</A <</Alt (x) /K [1 2]>>  /B 1>> BDC'&&D('/Span <</MCID 1>> BDC',['ActualText'])===null&&D('/Span BMC',['Alt'])===null);
+}
+
 // --- Chrome ink's gate (v1.3.2): recording a path and matching it to a removed stroke
 {const rec=(segs)=>{let r=null;for(const [k,x,y] of segs) r=crRecAdd(r,k,x,y);return r;};
  const sq=[['m',10,20],['l',50,20],['l',50,40],['l',10,40]];
@@ -444,6 +478,289 @@ ok('open arrowhead',headSvg('open',100,5,1,2,'#000').includes('90,0.5 100,5 90,9
  ok('redaction mark keeps its quads relative to the box',m.x===10&&m.y===20&&m.w===20&&m.h===30&&back.every((q,i)=>q.every((v,j)=>near(v,Q[i][j],0.01))),[m,back]);
  const mv={...m,x:m.x+5,w:m.w*2},b2=redQuads(mv);ok('moving or resizing a mark carries its quads',near(b2[0][0],15,0.01)&&near(b2[0][2],55,0.01),b2[0]);
  ok('object outline as a quad',JSON.stringify(objQuad({x:1,y:2,w:3,h:4,rot:0}))==='[1,2,4,2,1,6,4,6]');}
+// --- Redaction: which glyphs a mark takes, the line a mark was made from, fields it reaches (v1.9.1 wave 2, R)
+{const G=[100,0,112,0,100,22,112,22];/* a 12 x 22 glyph box */
+ const M=(x0,x1,y0=-5,y1=30)=>[x0,y0,x1,y0,x0,y1,x1,y1];
+ ok('a mark covering a glyph takes it',redGlyphHit(G,M(90,130)));
+ ok('a mark grazing a glyph by a hair leaves it (R3)',!redGlyphHit(G,M(111.8,140))&&!redGlyphHit(G,M(60,100.2)));
+ ok('a mark over a third of the glyph takes it, under a third leaves it (R3)',redGlyphHit(G,M(60,104.5))&&!redGlyphHit(G,M(60,103.5)));
+ ok('a mark covering the middle takes it even when narrow',redGlyphHit(G,M(105,107)));
+ ok('a mark across only a sliver of the height leaves it',!redGlyphHit(G,M(90,130,21,40)));
+ ok('a turned glyph and mark',redGlyphHit([0,0,0,12,22,0,22,12],[-5,-5,30,-5,-5,30,30,30]));
+ /* fix round 11, R2: the middle test, for a glyph off the line its mark was made from */
+ ok('redGlyphMid: a mark over the middle takes it; one over a third that misses the middle does not (redGlyphHit still does)',redGlyphMid(G,M(105,107))&&!redGlyphMid(G,M(60,104.5))&&redGlyphHit(G,M(60,104.5)));
+ {const g=(y)=>[0,y-8.5,5,y-8.5,0,y+2.5,5,y+2.5],line=(top,bot)=>[-5,top,40,top,-5,bot,40,bot];/* a writer's glyph box of size 10 on baseline y */
+  ok('redGlyphMid: a word stepped 4 below a mark\u2019s line is under it, one stepped 6 below is not',redGlyphMid(g(104),line(90.95,102.12))&&!redGlyphMid(g(106),line(90.95,102.12)));
+  ok('redGlyphMid: a mark 1.5 em tall on the line above, at 1.0 em leading, misses the line below\u2019s middle',!redGlyphMid(g(100),line(79,94))&&redGlyphHit(g(100),line(79,96)));
+  ok('redGlyphMid: a glyph without a width goes by its middle point',redGlyphMid([2,91.5,2,91.5,2,102.5,2,102.5],line(90,98))&&!redGlyphMid([2,91.5,2,91.5,2,102.5,2,102.5],line(90,96)));}
+ const L=[0,16,100,50];
+ ok('a glyph on the mark’s line, a glyph on the line below (R1)',redOnLine(L,110,50.4,12,0)&&!redOnLine(L,110,67,12,0));
+ ok('a glyph turned another way is not on the line',!redOnLine(L,110,50,0,12)&&redOnLine([90,16,100,50],100,60,0,12));
+ const ov=quadRectOverlap(M(0,50,0,10),[10,9.4,30,30]);
+ ok('how far a mark reaches into a rectangle (R4)',near(ov[0],20)&&near(ov[1],0.6),ov);
+ ok('no overlap, no reach',quadRectOverlap(M(0,5,0,5),[10,10,20,20]).every(v=>v===0));
+ const mk=redFromQuads([[10,20,30,20,10,30,30,30]],[{ang:0,size:10,bx:10,by:28}]),ln=redLines(mk);
+ ok('a mark keeps its line for the box it was made for (lb); a moved, resized or turned box has none (R2); a mark with ln and no lb keeps it',ln.length===1&&near(ln[0][2],10,0.01)&&near(ln[0][3],28,0.01)&&mk.lb.join()==='10,20,20,10'&&redLines({...mk,x:mk.x+5})[0]===null&&redLines({...mk,h:mk.h*2})[0]===null&&redLines({...mk,rot:5})[0]===null&&redLines({...mk,x:mk.x+0.005})[0]!==null&&near(redLines({...mk,lb:undefined,x:mk.x+5})[0][2],15,0.01)&&redLines(redFromQuads([[1,1,2,1,1,2,2,2]]))[0]===null,[mk,ln]);
+ ok('right-to-left text is recognised',RTL_RE.test('\u0627\u0644')&&RTL_RE.test('\ufe91')&&!RTL_RE.test('abc \u4e2d'));
+ /* right-to-left anchors (R2 of fix round 2) */
+ const sk=rtlSkel('\ufefb\u0640\u064e a\u200f\u00a0b');
+ ok('rtlSkel: a lam-alef ligature becomes two letters, tatweel, marks, format characters and spaces go, and ix points back at the code unit',sk.s==='\u0644\u0627ab'&&sk.ix.join()==='0,0,4,7',sk);
+ ok('rtlSkel: a prefix\u2019s skeleton is a prefix of the whole\u2019s',rtlSkel('\ufedf\ufe8e\u0640\u064b\ufed2').s.startsWith(rtlSkel('\ufedf\ufe8e\u0640').s)&&rtlSkel('\ufedf\ufe8e\u0640\u064b\ufed2').s==='\u0644\u0627\u0641');
+ ok('rtlStarts finds overlaps',rtlStarts('aaaa','aa').join()==='0,1,2'&&rtlStarts('abc','').length===0&&rtlStarts('abc','d').length===0);
+ /* an item whose logical text is  A B C  x  A B C  (letters 0627 0628 062a) with the word ABC twice and ABC inside a longer word */
+ const AL='\u0627\u0628\u062a',itm={str:'\u0645 '+AL+' \u0633'+AL+'\u0635 '+AL+' \u0639',dir:'rtl',ux:100,uy:50,w:200,ang:0};
+ const i1=itm.str.indexOf(AL),i2=itm.str.lastIndexOf(AL);
+ const a1=rtlAnchor(itm,i1,i1+3,AL),a2=rtlAnchor(itm,i2,i2+3,AL);
+ ok('rtlAnchor: the hit\u2019s place among the occurrences of its text, the baseline\u2019s ends in page units',a1&&a2&&a1.r===0&&a1.n===3&&a2.r===2&&a2.n===3&&a1.b.join()==='100,50,300,50',[a1,a2]);
+ const t90=rtlAnchor({...itm,ux:10,uy:20,ang:90},i1,i1+3,AL);
+ ok('rtlAnchor: a turned item\u2019s ends are turned',t90&&Math.abs(t90.b[0]+20)<0.01&&Math.abs(t90.b[1]-10)<0.01&&Math.abs(t90.b[2]+20)<0.01&&Math.abs(t90.b[3]-210)<0.01,t90);
+ ok('rtlAnchor: none for a left-to-right item, digits or Latin letters, a text with characters in between that it lacks, or a text of another place',
+   rtlAnchor({...itm,dir:'ltr'},i1,i1+3,AL)===null&&rtlAnchor({str:'\u0627 1',dir:'rtl',ux:0,uy:0,w:5,ang:0},0,3,'\u0627 1')===null&&rtlAnchor({str:'\u0627a',dir:'rtl',ux:0,uy:0,w:5,ang:0},0,2,'\u0627a')===null
+   &&rtlAnchor(itm,i1,i2+3,AL)===null&&rtlAnchor(itm,i1+1,i1+4,AL)===null);
+ ok('rtlAnchor: a text with marks and tatweel still matches its item\u2019s plain letters',rtlAnchor({...itm,str:'\u0627\u0628\u0640\u064b\u062a'},0,5,AL)?.n===1);
+ /* rtlPick: glyphs in visual order (x grows to the left of the logical start); each glyph 10 wide, em 14 */
+ const mkG=(strs,x0)=>strs.map((t,k)=>({p:x0+k*10,gw:10,em:14,str:t}));
+ /* the line, logical: ABC, two letters, ABC, one letter, ABC; the glyph row is its mirror image */
+ const logical=[...'\u0627\u0628\u062a','\u0645','\u0646',...'\u0627\u0628\u062a','\u0639',...'\u0627\u0628\u062a'].map(c=>c),row=mkG([...logical].reverse(),0);
+ const word=(a,n)=>[...Array(n)].map((_,k)=>row.length-1-(a+k));/* glyph indices of logical positions a..a+n-1 */
+ const sp=[-5,200],hitTxt=AL;
+ const sortI=x=>x&&[...x].sort((p,q)=>p-q).join();
+ ok('rtlPick: the hit\u2019s own occurrence (its anchor\u2019s rank), wherever the box drifted',sortI(rtlPick(row,sp,{r:0,n:3},hitTxt))===sortI(word(0,3))&&sortI(rtlPick(row,sp,{r:1,n:3},hitTxt))===sortI(word(5,3))&&sortI(rtlPick(row,sp,{r:2,n:3},hitTxt))===sortI(word(9,3)));
+ ok('rtlPick: a count that differs from the anchor\u2019s takes every occurrence',sortI(rtlPick(row,sp,{r:0,n:2},hitTxt))===sortI([...word(0,3),...word(5,3),...word(9,3)]));
+ ok('rtlPick: no occurrence is null',rtlPick(row,sp,{r:0,n:1},'\u0644\u0645\u0646')===null&&rtlPick(row,[500,600],{r:0,n:3},hitTxt)===null);
+ const bad=row.map(g=>({...g})),bad2=row.map(g=>({...g}));bad[1].str=null;bad2[8].str=null;
+ ok('rtlPick: a glyph without ToUnicode inside an occurrence is null (the count then differs too), one outside every occurrence is not',rtlPick(bad,sp,{r:2,n:3},hitTxt)===null&&rtlPick(bad,sp,{r:0,n:3},hitTxt)===null&&sortI(rtlPick(bad2,sp,{r:2,n:3},hitTxt))===sortI(word(9,3)));
+ const lig=mkG(['\u0627','\u0644\u0623','\u0647'].reverse(),0);/* logical: alef, then one glyph whose ToUnicode is lam + alef-hamza, then heh */
+ ok('rtlPick: a glyph for several letters reads backwards, as PDF.js reverses the whole item (its text has alef-hamza before lam)',sortI(rtlPick(lig,[-5,30],{r:0,n:1},'\u0627\u0623\u0644\u0647'))==='0,1,2'&&rtlPick(lig,[-5,30],{r:0,n:1},'\u0627\u0644\u0623\u0647')===null);
+ ok('rtlPick: glyphs outside the item\u2019s span are not read',rtlPick(row,[85,95],{r:0,n:1},hitTxt)===null&&sortI(rtlPick(row,[75,115],{r:0,n:1},hitTxt))===sortI(word(0,3)));
+ /* fix round 3: letters only, fewer occurrences than counted, and PDF.js's normalization of a glyph */
+ ok('rtlLetters: only right-to-left letters stay (no rules, dots, hyphens, digits, Latin letters or punctuation)',rtlLetters('\u0627_.-1a\u0628\u060c\u05d0')==='\u0627\u0628\u05d0'&&rtlLetters('')===''&&rtlLetters('..__')==='');
+ const ds={str:'\u0645_\u0627\u0628.\u062a - 12 \u0627_\u0628\u062a \u0639',dir:'rtl',ux:0,uy:0,w:10,ang:0},d2=ds.str.lastIndexOf('\u0627'),a3=rtlAnchor(ds,d2,d2+4,'\u0627_\u0628\u062a');
+ const a4=rtlAnchor({...ds,str:'\u0627_\u0628\u062a\u0645 \u0627\u0628\u062a ...'},6,9,AL);
+ ok('rtlAnchor: rules, dots, hyphens and digits of the item don\u2019t count: r and n come from the letters alone, also for a hit that holds a rule (punctuation)',a3&&a3.r===1&&a3.n===2&&a4&&a4.r===1&&a4.n===2,[a3,a4]);
+ /* fix round 4: a hit with punctuation is anchored by its letters; a digit or a Latin letter still gives none */
+ const pn={str:'\u0645 '+AL+'\u060c \u0633 .'+AL+'. \u0639\u060c '+AL+' 7a',dir:'rtl',ux:0,uy:0,w:10,ang:0};
+ const hitAt=(t,from)=>{const c=pn.str.indexOf(t,from);return rtlAnchor(pn,c,c+t.length,t);};
+ const pc=hitAt(AL+'\u060c'),pl=hitAt('.'+AL),pt=hitAt(AL+'.'),two=hitAt('\u0639\u060c '+AL),sy=hitAt('\u060c \u0633');
+ ok('rtlAnchor: a trailing Arabic comma, a leading and a trailing full stop: the anchor of the letters',pc&&pc.r===0&&pc.n===3&&pl&&pl.r===1&&pl.n===3&&pt&&pt.r===1&&pt.n===3,[pc,pl,pt]);
+ ok('rtlAnchor: a comma between two words',two&&two.r===0&&two.n===1&&sy&&sy.r===0&&sy.n===1,[two,sy]);
+ ok('rtlAnchor: none with a digit or a Latin letter, or for punctuation alone',hitAt(AL+' 7')===null&&hitAt(AL+' 7a')===null&&rtlAnchor(pn,pn.str.length-1,pn.str.length,'a')===null&&hitAt('\u060c')===null,[hitAt(AL+' 7'),hitAt('\u060c')]);
+ {const g=mkRow=>[...mkRow].reverse().map((t,k)=>({p:k*10,gw:10,em:14,str:t})),r1=g(['\u0627','\u0628','\u062a','\u060c','\u0645']);
+  ok('rtlPick: a comma glyph after the word, and a text with the comma, pick the word\u2019s letters',[AL,AL+'\u060c','.'+AL].every(t=>rtlPick(r1,[-5,60],{r:0,n:1},t)?.join()==='2,3,4')&&rtlPick(r1,[-5,60],{r:0,n:1},'\u060c')===null,[rtlPick(r1,[-5,60],{r:0,n:1},AL+'\u060c')]);}
+ /* two occurrences, an underscore run interleaved under the second one (logical), as another run on the same baseline sorts in */
+ const nm=[...'\u0627\u0628\u062a'],seq=[...nm,'\u0645',nm[0],'_',nm[1],'_',nm[2],'_'],rowU=mkG([...seq].reverse(),0),at=k=>rowU.length-1-k;
+ ok('rtlPick: a rule interleaved under an occurrence doesn\u2019t break it; the rank still picks the hit, and the rule glyphs between its letters go with it',
+   sortI(rtlPick(rowU,[-5,200],{r:1,n:2},AL))===sortI([at(4),at(5),at(6),at(7),at(8)])&&sortI(rtlPick(rowU,[-5,200],{r:0,n:2},AL))===sortI([at(0),at(1),at(2)]),rtlPick(rowU,[-5,200],{r:1,n:2},AL));
+ ok('rtlPick: fewer occurrences than the anchor counts is null (the hit may be the missing one)',rtlPick(mkG([...'\u062a\u0628\u0627'],0),[-5,200],{r:1,n:2},AL)===null&&rtlPick(mkG([...'\u062a\u0628\u0627'],0),[-5,200],{r:0,n:2},AL)===null);
+ const one=t=>mkG(['\u0647',t,'\u0645'],0),find1=(t,need)=>sortI(rtlPick(one(t),[-5,40],{r:0,n:1},need,normalizeUnicode));
+ ok('rtlPick: a glyph that is one presentation form PDF.js leaves alone (lam-alef U+FEFB, Allah U+FDF2) reads as PDF.js builds the item',
+   find1('\ufefb','\u0645\u0644\u0627\u0647')==='0,1,2'&&find1('\ufdf2','\u0645\u0627\u0644\u0644\u0647\u0647')==='0,1,2');
+ ok('rtlPick: with the norm a two-letter ToUnicode still reads backwards, and without it plain letters are still found',
+   sortI(rtlPick(lig,[-5,30],{r:0,n:1},'\u0627\u0623\u0644\u0647',normalizeUnicode))==='0,1,2'&&sortI(rtlPick(row,sp,{r:1,n:3},hitTxt,null))===sortI(word(5,3))&&sortI(rtlPick(row,sp,{r:1,n:3},hitTxt,normalizeUnicode))===sortI(word(5,3)));}
+/* fix round 8: exact text positions (opGlyphs, exactRuns, exactBoxes) */
+{const OPS={...OPS_STANDIN,setCharSpacing:33,setWordSpacing:34,setHScale:35,setLeading:36,setFont:37,setTextRenderingMode:38,setTextRise:39,moveText:40,setLeadingMoveText:41,setTextMatrix:42,nextLine:43,showText:44},F={fontMatrix:[0.001,0,0,0.001,0,0]},T3={fontMatrix:[0.01,0,0,0.01,0,0],isType3Font:true},fonts={F,T3,V:{vertical:true},N:{}};
+ const V=[0,0,600,800],G=(s,w=500)=>[...s].map(c=>({unicode:c,width:w,isSpace:c===' '})),g1=(u,w=500)=>({unicode:u,width:w,isSpace:false});
+ const run=(ops,view=V)=>opGlyphs(ops.map(o=>OPS[o[0]]),ops.map(o=>o.slice(1)),OPS,n=>fonts[n]||null,view);
+ const at=(x,y,...more)=>[['beginText'],['setFont','F',10],...more,['moveText',x,y]],show=(...a)=>['showText',a.flat()];
+ const xs=(g,k='x')=>g.map(q=>Math.round(q[k]*100)/100).join();
+ let g=run([...at(100,700),show(G('a'),-200,G('b'),0,G('c'))]);
+ ok('opGlyphs: TJ numbers move both pens; each glyph has its own advance',xs(g)==='100,107,112'&&xs(g,'tx')==='100,107,112'&&xs(g,'tx1')==='105,112,117'&&g[0].ax===5&&g[0].ay===0&&g[0].y===700&&!g[0].bad,[xs(g),xs(g,'tx'),xs(g,'tx1')]);
+ g=run([...at(100,700,['setCharSpacing',1]),show(-300,G('ab'))]);
+ ok('opGlyphs: Tc; a TJ number with no glyph before it takes Tc on getTextContent\u2019s pen only',xs(g)==='103,109'&&xs(g,'tx')==='104,110'&&xs(g,'tx1')==='109,115',[xs(g),xs(g,'tx')]);
+ g=run([...at(100,700,['setCharSpacing',1]),show(G('a'),-200,-300,G('b'))]);
+ ok('opGlyphs: two TJ numbers in a row, the second takes Tc again on getTextContent\u2019s pen',xs(g)==='100,111'&&xs(g,'tx')==='100,112',[xs(g),xs(g,'tx')]);
+ g=run([...at(100,700,['setWordSpacing',4]),show(G('a b'))]);
+ const two=run([...at(100,700,['setWordSpacing',4]),show(G('a'),g1(' '),G('b'))]);
+ ok('opGlyphs: Tw on a one-byte space; on a two-byte code only getTextContent\u2019s pen adds it',xs(g)==='100,105,114'&&xs(g,'tx')==='100,105,114'&&xs(two)==='100,105,110'&&xs(two,'tx')==='100,105,114'&&two[1].ws,[xs(g),xs(two),xs(two,'tx')]);
+ g=run([...at(100,700,['setHScale',50],['setTextRise',3]),show(G('ab'))]);
+ ok('opGlyphs: Tz and Ts',xs(g)==='100,102.5'&&g[1].y===703&&g[0].ax===2.5&&g[0].ty===703,[xs(g),g[1].y]);
+ g=run([...at(100,700),show(G('a')),['moveText',0,-20],show(G('b')),['setLeadingMoveText',0,-12],show(G('c')),['nextLine'],show(G('d')),['nextLine'],['setWordSpacing',1],['setCharSpacing',2],show(G('ef')),
+   ['setLeading',30],['nextLine'],show(G('g'))]);
+ ok('opGlyphs: Td, TD, TL and T* (\u2019 and " arrive as these operators)',xs(g)==='100,100,100,100,100,107,100'&&xs(g,'y')==='700,680,668,656,644,644,614',[xs(g),xs(g,'y')]);
+ g=run([['beginText'],['setFont','F',10],['setTextMatrix',2,0,0,2,50,60],show(G('ab')),['setTextMatrix',new Float32Array([1,0,0,1,20,30])],show(G('c'))]);
+ ok('opGlyphs: Tm as six numbers or as one array (PDF.js 5)',xs(g)==='50,60,20'&&xs(g,'y')==='60,60,30'&&g[0].ax===10,[xs(g),xs(g,'y')]);
+ g=run([['save'],['transform',2,0,0,2,0,0],...at(10,20),show(G('a')),['restore'],['save'],['transform',new Float32Array([1,0,0,1,7,0])],...at(10,20),show(G('b')),['restore'],
+   ['paintFormXObjectBegin',[3,0,0,3,1,1],null],...at(10,20),show(G('c')),['paintFormXObjectEnd'],...at(10,20),show(G('d'))]);
+ ok('opGlyphs: q, Q, cm and a form\u2019s matrix',xs(g)==='20,17,31,10'&&xs(g,'y')==='40,20,61,20',[xs(g),xs(g,'y')]);
+ g=run([['beginText'],['setFont','T3',10],['setTextRenderingMode',3],['setTextRise',2],['moveText',100,700],show(G('ab',50))]);
+ ok('opGlyphs: a Type3 font\u2019s matrix; invisible Type3 text moves the pen and takes the rise',xs(g)==='100,105'&&g[1].y===702,[xs(g),g[1].y]);
+ g=run([['beginText'],['setGState',[['LW',1],['Font',['F',20]]]],['moveText',100,700],show(G('ab'))]);
+ ok('opGlyphs: a font set by an ExtGState',xs(g)==='100,110'&&!g[0].bad,xs(g));
+ g=run([['beginGroup',{smask:{subtype:'Alpha'}}],...at(10,10),['beginGroup',{}],show(G('x')),['endGroup'],show(G('y')),['endGroup'],['beginGroup',{}],...at(10,20),show(G('k')),['endGroup'],...at(10,30),show(G('z'))]);
+ ok('opGlyphs: a soft mask\u2019s form is skipped, nested groups included; other groups are read',g.map(q=>q.u).join('')==='kz',g.map(q=>q.u));
+ g=run([['beginText'],['setFont','F',-10],['moveText',100,700],show(G('a'),-200,G('b'))]);
+ ok('opGlyphs: a negative font size walks left on both pens',xs(g)==='100,93'&&xs(g,'tx')==='100,93'&&g[0].ax===-5&&!g[0].bad,[xs(g),xs(g,'tx'),g[0].ax]);
+ ok('opGlyphs: unknown or vertical font and a flat matrix are bad; no font matrix means 0.001',run([['setFont','X',10],show(G('a'))])[0].bad&&run([['setFont','V',10],show(G('a'))])[0].bad&&
+   run([['transform',1,0,0,0,0,0],['setFont','F',10],show(G('a'))])[0].bad&&run([['setFont','N',10],show(G('a'))])[0].ax===5);
+ g=run([...at(100,700),show(g1('a '),g1(' a'),g1('a\u00ad'),g1('\u00ada'),g1('a\u0301b'))]);
+ ok('opGlyphs: PDF.js\u2019s category, leftmost match: whitespace only first, a mark anywhere, a format character only last',g.map(q=>q.ws?'w':q.cf?'c':q.mn?'m':'-').join('')==='-wc-m',g.map(q=>[q.ws,q.cf,q.mn]));
+ g=run([...at(100,700,['setCharSpacing',1]),show(G('a'),g1('\u00ad'),G('b'))]);
+ ok('opGlyphs: a hyphen mapped to U+00AD is drawn but not on getTextContent\u2019s pen',xs(g)==='100,106,112'&&xs(g,'tx')==='100,106,106'&&g[1].cf&&g[1].ax===5,[xs(g),xs(g,'tx')]);
+ g=run([...at(-20,700,['setCharSpacing',1]),show(g1('e\u0301'),G('ab'))]);
+ ok('opGlyphs: a nonspacing mark has no advance and no view test; a glyph outside the view takes no Tc',xs(g)==='-20,-14,-8'&&xs(g,'tx')==='-20,-19,-14'&&!g[0].out&&g[1].out&&g[2].out,[xs(g),xs(g,'tx'),g.map(q=>q.out)]);
+
+ /* a page: items as getTextContent gives them (size 10), the model items over them, and the boxes */
+ const it=(str,x,y,width,dir='ltr')=>({str,transform:[10,0,0,10,x,y],width,dir});
+ const page=(items,glyphs,view=V)=>{
+   const runs=exactRuns(items,glyphs,s=>s),m=items.map((t,idx)=>({idx,str:t.str,size:10,ang:0,ux:t.transform[4]-view[0],uy:view[3]-t.transform[5],w:t.width,font:'f',dir:t.dir}));
+   return {runs,m,E:{tc:{items},glyphs,runs},X:exactBoxes(m,{tc:{items},glyphs,runs},view)};
+ };
+ const bx=L=>L===null?null:L.map(b=>[b.u0,b.u1,b.uy].map(v=>Math.round(v*100)/100).join(':')).join(' ');
+ let P=page([it('office',100,700,30)],run([...at(100,700),show(G('of'),g1('fi',1000),G('ce'))]));
+ ok('exactBoxes: a hit on one letter of a ligature covers the whole glyph',P.runs[0]?.mode==='ltr'&&bx(P.X.boxes(0,2,3))==='110:120:100'&&bx(P.X.boxes(0,1,3))==='105:110:100 110:120:100'&&P.X.span(0)===null,[P.runs[0],bx(P.X.boxes(0,2,3))]);
+ P=page([it('a hello',100,700,30)],run([...at(100,700),show(G('a '),g1('hello',2000))]));
+ ok('exactBoxes: one character of a five-character glyph covers it',bx(P.X.boxes(0,3,4))==='110:130:100',bx(P.X.boxes(0,3,4)));
+ /* 'x <a> ' then a two-letter Hebrew word drawn left to right in visual order: PDF.js drops the brackets and the str is shorter than the glyphs */
+ P=page([it('x a \u05d0\u05d1',100,700,40)],run([...at(100,700),show(G('x <a> \u05d1\u05d0'))]));
+ ok('exactRuns: a mixed run with dropped brackets: the Latin letters by their glyphs, the gaps as multisets',P.runs[0]?.mode==='mix'&&bx(P.X.boxes(0,2,3))==='115:120:100'&&bx(P.X.boxes(0,4,6))==='130.2:139.8:100',[P.runs[0],bx(P.X.boxes(0,4,6))]);
+ P=page([it('x a \u05d0\u05d1!',100,700,40)],run([...at(100,700),show(G('x <a> \u05d1\u05d0'))]));
+ ok('exactRuns: a character the glyphs don\u2019t hold leaves the run unmatched',P.runs[0]===null);
+ const head='Report by Ruth Cohen, ',name='\u05e9\u05dd',rest='and all';/* drawn visually: the name's letters reversed */
+ P=page([it(head+name+rest,20,700,(head+name+rest).length*5)],run([...at(20,700),show(G(head+[...name].reverse().join('')+rest))]));
+ const n0=head.length,x0=20+n0*5;
+ ok('exactBoxes: a name in a mixed run leaves out the comma of the Latin word and stops 0.02 em short of the next word',bx(P.X.boxes(0,n0,n0+2))===[x0+0.2,x0+9.8,100].join(':'),bx(P.X.boxes(0,n0,n0+2)));
+ ok('exactBoxes: the comma stays in the box when the piece holds it',bx(P.X.boxes(0,n0-3,n0+2))===[x0-15,x0-10,100].join(':')+' '+[x0-9.8,x0+9.8,100].join(':'),bx(P.X.boxes(0,n0-3,n0+2)));
+ P=page([it('Cohen',100,700,25),it(', \u05e9\u05dd (ab',125,700,40)],run([...at(100,700),show(G('Cohen')),show(G(', \u05dd\u05e9 (ab'))]));
+ ok('exactBoxes: punctuation joined to a Latin letter in another run, or to the one after it, is left out',P.runs[1]?.mode==='mix'&&bx(P.X.boxes(1,2,4))==='135.2:144.8:100',[P.runs[1],bx(P.X.boxes(1,2,4))]);
+ P=page([it('ab \u05e9 (1) cd',100,700,55)],run([...at(100,700),show(G('ab \u05e9 (1) cd'))]));
+ ok('exactBoxes: punctuation away from a Latin word, and digits, stay in the gap\u2019s box',bx(P.X.boxes(0,3,4))==='115.2:139.8:100',bx(P.X.boxes(0,3,4)));
+ P=page([it('one',100,700,15),it('two',100,680,15),it('six',100,660,15)],run([...at(100,700),show(G('one')),...at(100,680),show(G('two'))]));
+ ok('exactRuns: a cut-short operator list leaves the later runs unmatched and matches the earlier ones',P.runs.map(r=>r?.mode||'-').join()==='ltr,ltr,-',P.runs);
+ P=page([it('ab',100,700,10),it('cd',100,650,10)],run([...at(100,700),show(G('ab')),...at(300,300),show(G('zz')),...at(100,650),show(G('cd'))]));
+ ok('exactRuns: a run is found by its origin past glyphs getTextContent never read',P.runs[0]?.at.join()==='0,1'&&P.runs[1]?.at.join()==='4,5',P.runs);
+ ok('exactRuns: a run whose glyphs end away from its width is unmatched',page([it('ab',100,700,4)],run([...at(100,700),show(G('abc'))])).runs[0]===null&&page([it('ab',100,700,30)],run([...at(100,700),show(G('ab'))])).runs[0]===null);
+ /* decomposed ToUnicode: PDF.js glues the next line's first glyph, a letter with a mark, to the line above */
+ P=page([it('abe\u0301',100,700,10),it('lan',105,650,15)],run([...at(100,700),show(G('ab')),...at(100,650),show(g1('e\u0301'),G('lan'))]));
+ ok('exactBoxes: a glyph PDF.js glued from another line is boxed on its own baseline',P.runs[0]?.mode==='ltr'&&bx(P.X.boxes(0,0,4))==='100:105:100 105:110:100 100:105:150',[P.runs,bx(P.X.boxes(0,0,4))]);
+ /* right to left: drawn d, g, then a pointed letter (letter and mark: no advance for PDF.js, so the run is 5 short) */
+ P=page([it('\u05d1\u05bc\u05d2\u05d3',100,700,10,'rtl')],run([...at(100,700),show(G('\u05d3\u05d2'),g1('\u05d1\u05bc'))]));
+ ok('exactBoxes: a right-to-left run is the union of its span and its glyphs, a pointed letter included',P.runs[0]?.mode==='rtl'&&bx(P.X.boxes(0,0,1))==='100:115:100'&&P.X.span(0).join()==='100,115',[P.runs[0],bx(P.X.boxes(0,0,1))]);
+ P=page([it('\u05d2\u05d3\u05d1\u05bc',100,700,10,'rtl')],run([...at(100,700),show(G('\u05d3\u05d2')),...at(400,650),show(g1('\u05d1\u05bc'))]));
+ ok('exactBoxes: a glued letter from another line doesn\u2019t stretch the union and has a box of its own',bx(P.X.boxes(0,0,1))==='100:110:100 400:405:150'&&P.X.span(0).join()==='100,110',[P.runs[0],bx(P.X.boxes(0,0,1))]);
+ ok('exactBoxes: a letter drawn with its point, glued from another line, is no drift (round 10)',P.X.drifts(0)===false,[P.runs[0],P.X.drifts(0)]);
+ P=page([it('\u05d1\u05bc\u05d3\u05bc',100,700,0,'rtl')],run([...at(100,700),show(g1('\u05d3\u05bc'),g1('\u05d1\u05bc'))]));
+ ok('exactBoxes: a run of pointed letters only has no width of its own and still matches',P.runs[0]?.mode==='rtl'&&bx(P.X.boxes(0,0,2))==='100:110:100',[P.runs[0],bx(P.X.boxes(0,0,2))]);
+ /* no match: stretched to the neighbours on the line (a space item and another line don't count), or to the page's edges */
+ const lone=[it('left',50,700,20),it(' ',70,700,30),it('lost',100,700,30),it('right',200,700.5,25),it('up',135,720,10)];
+ P=page(lone,run([...at(50,700),show(G('left'))]));
+ ok('exactBoxes: a run without a match is stretched to 0.02 em short of its neighbours on the line',P.runs[2]===null&&bx(P.X.boxes(2,1,2))==='70.2:199.8:100'&&P.X.span(2).join()==='70.2,199.8',bx(P.X.boxes(2,1,2)));
+ P=page([it('lost',110,720,30)],[],[10,20,610,820]);
+ ok('exactBoxes: and to the page\u2019s edges where there is no neighbour',bx(P.X.boxes(0,0,4))==='0:600:100',bx(P.X.boxes(0,0,4)));
+ const M=[{idx:0,str:'ab',size:10,ang:0,ux:100,uy:100,w:10,font:'f',dir:'ltr'}],bad=exactBoxes(M,{failed:true},V),other=exactBoxes(M,{tc:{items:[it('zz',100,700,10)]},glyphs:[],runs:[{mode:'ltr',at:[0,0]}]},V);
+ ok('exactBoxes: a failed page, or an item whose text differs, has no match',bx(bad.boxes(0,0,1))==='0:600:100'&&bx(other.boxes(0,0,1))==='0:600:100');
+ const O=['folio-ocr','folio-ocr-o'].map(font=>({idx:0,str:'\u05d0\u05d1',size:10,ang:0,ux:5,uy:50,w:12,font,dir:'ltr'})),W=exactBoxes([...O,{...O[0],str:'word'}],{},V);
+ ok('exactBoxes: a recognized word is marked whole when right to left, else left to the estimate',bx(W.boxes(0,0,1))==='5:17:50'&&bx(W.boxes(1,0,1))==='5:17:50'&&W.boxes(2,0,1)===null&&W.span(2)===null&&W.span(0)===null);
+ /* fix round 9, R1: a line that drifts in small steps stays one run; boxes and drifts for glyphs off the baseline */
+ const tm=(x,y,s)=>[['setTextMatrix',1,0,0,1,x,y],show(G(s))],line=(...words)=>run([['beginText'],['setFont','F',10],...words.flatMap(w=>tm(...w))]);
+ P=page([it('ab cd ef gh ij kl',100,700,85)],line([100,700,'ab '],[115,698.8,'cd '],[130,697.6,'ef '],[145,696.4,'gh '],[160,695.2,'ij '],[175,694,'kl']));
+ ok('exactRuns: a line that drifts 0.6 em in small steps is one run, its far word boxed on its own baseline',P.runs[0]?.mode==='ltr'&&bx(P.X.boxes(0,15,17))==='175:180:106 180:185:106'&&P.X.drifts?.(0)===true,[P.runs[0],bx(P.X.boxes(0,15,17))]);
+ P=page([it('abcd',100,700,20)],line([100,700,'ab'],[110,694,'cd']));
+ ok('exactRuns: a step of 0.6 em inside a run leaves it unmatched',P.runs[0]===null);
+ ok('exactRuns: a run whose last glyph ends up to a quarter of the size past its width matches, farther not',page([it('ab',100,700,8)],line([100,700,'ab'])).runs[0]?.mode==='ltr'&&page([it('ab',100,700,7)],line([100,700,'ab'])).runs[0]===null);
+ P=page([it('Cohen \u05e9\u05dd',100,700,40)],line([100,700,'Cohen '],[130,695.8,'\u05dd\u05e9']));
+ ok('exactBoxes: a gap of a mixed run set 0.42 em off has its glyphs boxed on their own baseline',P.runs[0]?.mode==='mix'&&bx(P.X.boxes(0,6,8))==='130:135:104.2 135:140:104.2',[P.runs[0],bx(P.X.boxes(0,6,8))]);
+ P=page([it('\u05d0\u05d1\u05d2\u05d3\u05d4\u05d5\u05d6\u05d7',100,700,55,'rtl')],line([100,700,'\u05d0\u05d1'],[115,697.3,'\u05d2\u05d3'],[130,694.6,'\u05d4\u05d5'],[145,691.9,'\u05d6\u05d7']));
+ const flat=page([it('\u05d0\u05d1',100,700,10,'rtl')],line([100,700,'\u05d1\u05d0'])),lost=page([it('\u05d0\u05d1',100,700,10,'rtl')],line([100,700,'\u05d1\u05d2']));
+ ok('exactBoxes: a right-to-left run that drifts 0.8 em keeps its union on the baseline and boxes the far glyphs apart',P.runs[0]?.mode==='rtl'&&bx(P.X.boxes(0,0,2))==='100:125:100 130:135:105.4 135:140:105.4 145:150:108.1 150:155:108.1',[P.runs[0],bx(P.X.boxes(0,0,2))]);
+ ok('exactBoxes: drifts is true for that run, false for a flat one and an unmatched one',P.X.drifts?.(0)===true&&flat.runs[0]?.mode==='rtl'&&flat.X.drifts?.(0)===false&&lost.runs[0]===null&&lost.X.drifts?.(0)===false,[flat.runs[0],lost.runs[0]]);
+ /* fix round 10, R1: the box on the baseline of a drifting run ends with the glyphs on it, so it doesn't reach a neighbouring line's glyph where the run has drifted away */
+ {const m=P.m.map(x=>({...x,asc:0.8,desc:0.2})),Q=quadsOf(m,[{k:0,c0:0,c1:8}],null,P.X),mk=redFromQuads(Q.quads,Q.lines),L=redLines(mk),R=redQuads(mk);
+  /* a glyph of the line above, come down to within 3.5 of the run's first baseline at the far end */
+  const G1=[145,89,150,89,145,99,150,99],took=R.some((q,i)=>redOnLine(L[i],145,97,1,0)&&redGlyphHit(G1,q)),own=R.some((q,i)=>redOnLine(L[i],105,100,1,0)&&redGlyphHit([105,92,110,92,105,102,110,102],q));
+  ok('exactBoxes: a drifting right-to-left run\u2019s mark takes its own glyphs and not one of the line above at its far end',own&&!took,[own,took,R]);}
+ /* fix round 11, R1: a mark's line takes a second run's box only when its glyphs stay within 0.35 em of it, so the writer (0.36 em) takes every glyph */
+ {const all=(P,segs)=>{const m=P.m.map(z=>({...z,asc:0.8,desc:0.2})),Q=quadsOf(m,segs,null,P.X),mk=redFromQuads(Q.quads,Q.lines),L=redLines(mk),R=redQuads(mk),
+     took=(x,y)=>R.some((q,i)=>redOnLine(L[i],x,800-y,1,0)&&redGlyphHit([x,800-y-8.5,x+5,800-y-8.5,x,800-y+2.5,x+5,800-y+2.5],q));
+     return {Q,took};};
+  /* the second run's first baseline is 3.3 below the first run's, its second word 0.6 lower still */
+  const P=page([it('ab',100,700,10),it('cd ef',122,696.7,25)],line([100,700,'ab'],[122,696.7,'cd '],[137,696.1,'ef'])),A=all(P,[{k:0,c0:0,c1:2},{k:1,c0:0,c1:5}]);
+  const G=[[100,700],[105,700],[122,696.7],[127,696.7],[137,696.1],[142,696.1]];
+  ok('quadsOf: a second run on a sloped line starts its own quad where its glyphs pass 0.35 em of the first run\u2019s baseline, and every glyph is within 0.36 em of its quad\u2019s line (round 11)',A.Q.quads.length===2&&G.every(([x,y])=>A.took(x,y)),[A.Q.lines,G.filter(([x,y])=>!A.took(x,y))]);
+  const F=page([it('ab',100,700,10),it('cd',112,700,10)],line([100,700,'ab'],[112,700,'cd'])),B=all(F,[{k:0,c0:0,c1:2},{k:1,c0:0,c1:2}]);
+  ok('quadsOf: two runs on a flat line stay one quad',B.Q.quads.length===1&&[100,105,112,117].every(x=>B.took(x,700)),B.Q.lines);
+  const N=page([it('ab',100,700,10),it('2',110,704,5)],line([100,700,'ab'],[110,704,'2'])),C=all(N,[{k:0,c0:0,c1:2},{k:1,c0:0,c1:1}]);
+  ok('quadsOf: a raised number in a run of its own has a quad of its own',C.Q.quads.length===2&&C.took(110,704),C.Q.lines);
+  const it2=ang=>({str:'ab',ux:0,w:10,uy:100,size:10,asc:0.8,desc:0.2,ang,dir:'ltr'}),two=vs=>quadsOf([it2(0),{...it2(0.5),ux:11}],[{k:0,c0:0,c1:2},{k:1,c0:0,c1:2}],null,{boxes:k=>[{u0:k*11,u1:k*11+10,uy:100,...(vs?{vs:[100]}:{})}]}).quads.length;
+  ok('quadsOf: drawn glyphs at another angle (over 0.02 degrees) start their own quad; the estimate merges as before',two(true)===2&&two(false)===1,[two(true),two(false)]);}
+ P=page([it('a \u05e9\u05de',100,700,25)],line([100,700,'a '],[110,697,'\u05de'],[115,694,'\u05e9'],[120,691,'>']));
+ ok('exactRuns: a dropped bracket after the last character is taken by the same step test',P.runs[0]?.mode==='mix'&&bx(P.X.boxes(0,2,4)).endsWith('120:125:109'),[P.runs[0],bx(P.X.boxes(0,2,4))]);
+ /* fix round 10, R1: a glyph exactly 0.35 em off its run's first baseline is boxed on that baseline, and the writer's test (redOnLine) takes it, however the
+   mark's stored line was rounded */
+ {const bad=[];let took=0,far=0;
+  for(const [asc,desc] of [[0.718,0.207],[0.905,0.212]]) for(const sg of [1,-1]) for(let k=0;k<40;k++){
+    const x=100+k*0.37,y=700-k*0.7,gy=y-3.5*sg;/* the far glyphs 3.5 off the first baseline, down and up */
+    const P=page([it('abcd',x,y,20)],line([x,y,'ab'],[x+10,gy,'cd']));
+    if(P.runs[0]?.mode!=='ltr'){bad.push([asc,sg,k,'unmatched']);continue;}
+    const m=P.m.map(z=>({...z,asc,desc})),Q=quadsOf(m,[{k:0,c0:0,c1:4}],null,P.X),mk=redFromQuads(Q.quads,Q.lines),L=redLines(mk),gv=800-gy;
+    far++;if(L.length===1&&redOnLine(L[0],x+10,gv,1,0)) took++;else bad.push([asc,sg,k,Q.lines,L]);
+  }
+  ok('redOnLine: a glyph 0.35 em off its run\u2019s first baseline is taken, whatever the stored line\u2019s rounding (Helvetica and Arial, up and down)',took===160&&far===160&&!bad.length,[took,far,bad.slice(0,3)]);}
+/* fix round 10, tests.n9: a nonspacing mark is no step, and none from it; a dropped bracket a step away is not taken */
+ {const P=page([it('a\u0301b',100,700,10)],line([100,700,'a'],[105,650,'\u0301'],[105,700,'b']));
+  ok('exactRuns: a nonspacing mark drawn 50 below, between two letters, leaves the run matched (no step from it)',P.runs[0]?.mode==='ltr',P.runs[0]);}
+ {const P=page([it('a \u05e9\u05dd',100,700,25)],line([100,700,'a '],[110,700,'\u05dd\u05e9'],[120,694,'>'])),ids=P.runs[0]?.gaps?.flatMap(g=>g.ids)||[];
+  ok('exactRuns: a dropped bracket 0.6 em below the last letter, inside the item\u2019s width, is not taken into a gap',P.runs[0]?.mode==='mix'&&ids.includes(3)&&!ids.includes(4),[P.runs[0],ids]);}
+/* fix round 9, R6: the matcher's text confirmation and the rest */
+ const one=(str,drawn,dir)=>page([it(str,100,700,drawn.length*5,dir)],run([...at(100,700),show(G(drawn))])).runs[0];
+ ok('exactRuns: other letters at a run\u2019s origin leave it unmatched',one('ab','xb')===null);
+ ok('exactRuns: a mixed run whose right-to-left letters differ, or whose Latin letters come in another order, is unmatched',one('ab \u05e9\u05dd','ab \u05e9\u05df')===null&&one('ab \u05e9','ba \u05e9')===null);
+ ok('exactRuns: a mixed run is matched gap by gap, not only as a whole',one('a1b \u05e9','a\u05e9b 1')===null);
+ ok('exactRuns: a right-to-left run with another letter is unmatched',one('\u05e9\u05dd','\u05e9\u05df','rtl')===null);
+ ok('exactRuns: a run in a vertical font is unmatched',page([it('ab',100,700,10)],run([['beginText'],['setFont','V',10],['moveText',100,700],show(G('ab'))])).runs[0]===null);
+ P=page([it('a \u05e9\u05dd',100,700,25)],run([...at(100,700),show(G('a \u05dd\u05e9>'))]));
+ ok('exactBoxes: a bracket PDF.js dropped after the last character is in the gap\u2019s box',bx(P.X.boxes(0,2,4))==='110.2:124.8:100',[P.runs[0],bx(P.X.boxes(0,2,4))]);
+ {const c=Math.cos(Math.PI/6),s=Math.sin(Math.PI/6),items=[{str:'ab',transform:[10*c,10*s,-10*s,10*c,100,700],width:10,dir:'ltr'}],glyphs=run([['beginText'],['setFont','F',10],['setTextMatrix',c,s,-s,c,100,700],show(G('ab'))]);
+  const [ux,uy]=rotVec(100,100,30),m=[{idx:0,str:'ab',size:10,ang:-30,ux,uy,w:10,font:'f',dir:'ltr'}],runs=exactRuns(items,glyphs,x=>x),B=exactBoxes(m,{tc:{items},glyphs,runs},V).boxes(0,1,2);
+  ok('exactBoxes: a run turned 30 degrees is placed along its own baseline',runs[0]?.mode==='ltr'&&bx(B)===bx([{u0:ux+5,u1:ux+10,uy}]),[bx(B),ux,uy]);}
+ const W1=[10,20,610,820];P=page([it('ab',100,700,10)],run([...at(100,700),show(G('ab'))],W1),W1);
+ ok('exactBoxes: a page whose view has another origin',P.runs[0]?.mode==='ltr'&&bx(P.X.boxes(0,1,2))==='95:100:120',[P.runs[0],bx(P.X.boxes(0,1,2))]);
+ {const items=[it('ofice',100,700,25)],glyphs=run([...at(100,700),show(G('o'),g1('\ufb01',1000),G('ce'))]),runs=exactRuns(items,glyphs,x=>x.normalize('NFKC'));
+  const B=exactBoxes([{idx:0,str:'ofice',size:10,ang:0,ux:100,uy:100,w:25,font:'f',dir:'ltr'}],{tc:{items},glyphs,runs},V,x=>x.normalize('NFKC')).boxes(0,2,3);
+  ok('exactRuns: a ligature glyph is read through the norm, and a hit on its second letter covers it',runs[0]?.mode==='ltr'&&bx(B)==='105:115:100',[runs[0],bx(B)]);}
+ fonts.E={fontMatrix:[0.01,0,0,0.01,0.1,0],isType3Font:true};
+ g=run([['beginText'],['setFont','E',10],['moveText',100,700],show(G('ab',50))]);
+ ok('opGlyphs: a Type3 matrix\u2019s offset is in the drawn advance, not in getTextContent\u2019s pen',xs(g)==='100,106'&&xs(g,'tx')==='100,105',[xs(g),xs(g,'tx')]);
+ g=run([['beginText'],['setFont','F',-10],['setCharSpacing',1],['moveText',100,700],show(G('ab'))]);
+ ok('opGlyphs: a negative font size turns Tc round on both pens',xs(g)==='100,96'&&xs(g,'tx')==='100,96',[xs(g),xs(g,'tx')]);
+ g=run([...at(100,-5),show(G('a')),['setTextMatrix',1,0,0,1,100,805],show(G('b')),['setTextMatrix',1,0,0,1,605,700],show(G('c')),['setTextMatrix',1,0,0,1,100,700],show(G('d'))]);
+ ok('opGlyphs: a glyph below, above or right of the view is out, one inside is not',g.map(q=>q.out?1:0).join('')==='1110',g.map(q=>q.out));}
+/* fix round 9, R2: Find's test for text under a black box */
+{const box=(x0,x1,base,size=11)=>({q:[x0,base-10.5,x1,base-10.5,x0,base+3,x1,base+3],l:{ang:0,size,bx:x0,by:base}}),hit=b=>[[b.q],[b.l]];
+ const exact=box(100,148,100),est=box(100,143,100),mk=redFromQuads([exact.q],[exact.l],[est.q],[est.l]),hollis=box(146,170,100);
+ ok('a mark placed from the glyphs keeps Find\u2019s estimate and its line, and gives them back',redQuads({...mk,q:mk.fq})[0].every((v,i)=>near(v,est.q[i],0.01))&&redFindQ(mk).length===1&&near(redFindQ(mk)[0].ln[2],100,0.01)&&near(redFindQ(mk)[0].q[2],143,0.01),[mk,redFindQ(mk)]);
+ ok('after Apply, Find leaves out the hit the mark was made from',redHides(redFindQ(mk),...hit(est)));
+ ok('and still finds a neighbour whose estimate overlaps the mark\u2019s drawn box',redQuads(mk).some(q=>quadsHit(hollis.q,q))&&!redHides(redFindQ(mk),...hit(hollis)));
+ const plain=redFromQuads([exact.q],[exact.l]);
+ ok('a hit on the next line, 12 pt below at size 11, is not hidden; one on the same line is',redQuads(plain).some(q=>quadsHit(box(100,143,112).q,q))&&!redHides(redFindQ(plain),...hit(box(100,143,112)))&&redHides(redFindQ(plain),...hit(box(120,160,100))));
+ const hand=redFromQuads([exact.q]);
+ ok('a box without a line leaves the next line\u2019s word, 12 pt below at size 11, and hides one wholly under it (round 10)',redQuads(hand).some(q=>quadsHit(box(100,143,112).q,q))&&!redHides(redFindQ(hand),...hit(box(100,143,112)))&&redHides(redFindQ(hand),...hit(box(100,143,100))));
+ ok('and takes a word it covers a third of both ways or the middle of, not one it only grazes (round 10)',redHides(redFindQ(hand),...hit(box(125,165,100)))&&redHides(redFindQ(hand),...hit(box(146,149,100)))&&!redHides(redFindQ(hand),...hit(box(147,170,100))));
+ const moved={...mk,x:mk.x+30};
+ ok('a moved mark ignores the kept estimate and its lines: it takes what the box covers, as the writer would (round 10)',redHides(redFindQ(moved),...hit(box(140,170,100)))&&!redHides(redFindQ(moved),...hit(box(160,190,112)))&&!redHides(redFindQ(moved),...hit(box(100,125,100))),redFindQ(moved));
+ /* fix round 11, R3: without a line, a hit in right-to-left text is hidden only when a box holds its whole runs; others are measured with the writer's band */
+ {const run={ux:100,w:60,uy:100,size:11,ang:0},area=(a,b)=>redFindQ(redFromQuads([box(a,b,100).q])),spans=[redSpan(run)],h=hit(box(100,130,100));
+  ok('redSpan: the middle of the writer\u2019s band, end to end along the run',spans[0].every((v,i)=>near(v,[100,96.7,160,96.7][i],0.001)),spans);
+  ok('a box without a line beside a drifted right-to-left estimate leaves the hit listed; the same box hides a left-to-right one (round 11)',!redHides(area(105,135),...h,spans)&&redHides(area(105,135),...h));
+  ok('and hides the right-to-left hit when it holds the whole run, from end to end (round 11)',redHides(area(98,162),...h,spans)&&!redHides(area(98,150),...h,spans)&&!redHides(area(110,162),...h,spans)&&!redHides(area(98,162),...h,[...spans,redSpan({...run,uy:120})]));
+  ok('a mark with a line hides a right-to-left hit as before',redHides(redFindQ(mk),...hit(est),spans));
+  /* fix round 12, R2: a Mark text drag's box (lines, no fq or an) is judged like an area box for right-to-left hits */
+  {const drag=(a,b)=>redFromQuads([box(a,b,100).q],[box(a,b,100).l]),d=redFindQ(drag(105,135)),an=redFindQ({...drag(105,135),an:{b:[100,100,160,100]}});
+    ok('a Mark text drag\u2019s box carries own; a Find mark\u2019s (fq or an) doesn\u2019t (round 12)',d[0].own&&!an[0].own&&!redFindQ(mk)[0].own&&!!d[0].ln,[d,an]);
+    ok('a drag\u2019s box over a drifted right-to-left estimate leaves the hit listed, and the same box hides a left-to-right one (round 12)',!redHides(d,...h,spans)&&redHides(d,...h));
+    ok('the drag\u2019s box holding the whole run hides the right-to-left hit (round 12)',redHides(redFindQ(drag(98,162)),...h,spans));
+    ok('an anchored mark\u2019s box over the same estimate hides it as before (round 12)',redHides(an,...h,spans));}
+  const e=[[[20,90.5,40,90.5,20,102.7,40,102.7]],[{ang:0,size:10,bx:20,by:100}]],down=y=>[{q:[0,60,100,60,0,y,100,y],ln:null}];
+  ok('a box without a line reaching a third into the estimate\u2019s height but less than a third into the writer\u2019s band leaves the word listed (round 11)',!redHides(down(94.8),...e)&&redHides(down(95.4),...e));
+  const t=redBandQ([98,100,98,120,110,100,110,120],{ang:90,size:10,bx:100,by:100});
+  ok('redBandQ: a turned line\u2019s band',t.every((v,i)=>near(v,[108.5,100,108.5,120,97.5,100,97.5,120][i],0.001)),t);}
+ /* fix round 10, R2: two estimates that share an edge (one uAt value) overlap by the kept quads' rounding about half the time */
+ {const lined=[],bad=[];let over=0;
+  for(let i=0;i<200;i++){
+    const e=130+i*0.0137,a=box(100.003,e,100),b=box(e,e+30.0041,100),drawn=box(100.503,e+1.3107,100),m=redFindQ(redFromQuads([drawn.q],[drawn.l],[a.q],[a.l]));/* the estimate kept relative to the glyphs' box */
+    if(quadsHit(b.q,m[0].q)){over++;if(redHides(m,...hit(b))) bad.push(e);}
+    if(!redHides(m,...hit(a))) lined.push(e);
+  }
+  ok('after Apply, Find still lists text that only touches the redacted text, whatever the kept quads\u2019 rounding (round 10)',over>0&&!bad.length&&!lined.length,[over,bad.slice(0,3),lined.slice(0,3)]);}}
 
 // --- Form fields and stamps
 {ok('field values default by kind',fv({kind:'check'})==='Off'&&fv({kind:'text'})===''&&fv({kind:'radio',value:'Choice2'})==='Choice2');
@@ -634,6 +951,14 @@ ok('SVG path to PDF',svgPathOps('M5 12.5l4.5 4.5L19 7.5',2,1,1)==='11 26 m\n20 3
 ok('SVG path: H, V, close',svgPathOps('M1 1H5v2h-4z')==='1 1 m\n5 1 l\n5 3 l\n1 3 l\nh\n');
 ok('CRC-32 check value',crc32(new TextEncoder().encode('123456789'))===0xCBF43926);
 ok('page range labels',rangeLabel([0,1,2,4])==='1-3, 5'&&rangeLabel([3])==='4'&&rangeLabel([5,4])==='5-6');
+{const R=l=>JSON.stringify(pageLabelRuns(l));
+ ok('page labels: plain numbers write none',R(['1','2','3'])==='[]');
+ ok('page labels: roman then decimal restarts',R(['i','ii','1','2','3'])==='[{"at":0,"S":"r","P":""},{"at":2,"S":"D","P":""}]',R(['i','ii','1','2','3']));
+ ok('page labels: a start and a prefix',R(['A-5','A-6','A-7'])==='[{"at":0,"S":"D","P":"A-","St":5}]'&&R(['2','3'])==='[{"at":0,"S":"D","P":"","St":2}]');
+ ok('page labels: a name is its own entry',R(['Cover','1','2'])==='[{"at":0,"S":null,"P":"Cover"},{"at":1,"S":"D","P":""}]',R(['Cover','1','2']));
+ ok('page labels: upper roman and a non-canonical one',R(['IV','V'])==='[{"at":0,"S":"R","P":"","St":4}]'&&R(['iiii'])==='[{"at":0,"S":null,"P":"iiii"}]');
+ ok('page labels: a page with no label of its own (null) goes on with the run before it',R(['i','ii',null,'1','2','3'])==='[{"at":0,"S":"r","P":""},{"at":3,"S":"D","P":""}]'&&R(['i','ii','1','2','3',null,null])==='[{"at":0,"S":"r","P":""},{"at":2,"S":"D","P":""}]'&&R(['A-1',null])==='[{"at":0,"S":"D","P":"A-"}]',[R(['i','ii',null,'1','2','3']),R(['i','ii','1','2','3',null,null]),R(['A-1',null])]);
+ ok('page labels: a null with no run before it, or after a name, is its position',R([null,null])==='[]'&&R(['Cover',null])==='[{"at":0,"S":null,"P":"Cover"},{"at":1,"S":"D","P":"","St":2}]'&&R(['1','2','3',null,null])==='[]',[R(['Cover',null])]);}
 ok('split ranges',JSON.stringify(splitRanges(9,[4,8]))==='[[0,3],[4,7],[8,8]]'&&JSON.stringify(splitRanges(5,[0,5,2,2]))==='[[0,1],[2,4]]');
 {const z=zipStore([{name:'a.pdf',data:new Uint8Array([1,2,3])}],new Date(2026,9,8,12,30,10)),dv=new DataView(z.buffer);
  ok('zip structure',dv.getUint32(0,true)===0x04034b50&&dv.getUint32(z.length-22,true)===0x06054b50&&dv.getUint16(z.length-12,true)===1&&z.length===30+5+3+46+5+22);}
@@ -704,6 +1029,11 @@ ok('where an edit changed a line',editSpan('In [1]:','In [2]:').join()==='4,2'&&
  const cv=[{x:100,y:100,w:100,h:20,rot:0,rects:[[0,0,50,20]]},{x:300,y:300,w:40,h:10,rot:90,rects:[[0,0,40,10]]}];
  ok('text-edit covers, turned ones too',coverAt(cv,120,110)===0&&coverAt(cv,170,110)===-1&&coverAt(cv,320,318)===1&&coverAt(cv,335,305)===-1);
  ok('standard font names and WinAnsi',stdFontName('ABCDEF+Arial,BoldItalic')==='Helvetica-BoldOblique'&&stdFontName('TimesNewRomanPS-ItalicMT')==='Times-Italic'&&stdFontName('Courier')==='Courier'&&stdFontName('Calibri')===null&&winChar(0x93)==='\u201C'&&winChar(65)==='A');
+ const wa=encReading('WinAnsiEncoding',null),wd=encReading('WinAnsiEncoding',[46,'bullet','x',95,'y']),mr=encReading('MacRomanEncoding',[]);
+ ok('a WinAnsi font without ToUnicode reads its codes from 32 up',wa(46)==='.'&&wa(0x93)==='\u201C'&&wa(32)===' '&&wa(31)===null&&wa(0)===null,[wa(46),wa(0x93),wa(31)]);
+ ok('…but not the codes /Differences renames (a number sets the next code, each name takes one)',wd(46)===null&&wd(47)===null&&wd(95)===null&&wd(48)==='0'&&wd(96)==='`',[wd(46),wd(47),wd(95),wd(48)]);
+ ok('a MacRoman font reads only codes 32 to 126',mr(46)==='.'&&mr(126)==='~'&&mr(127)===null&&mr(0x93)===null&&mr(31)===null);
+ ok('other encodings, or none, read nothing',encReading('StandardEncoding',null)===null&&encReading('Identity-H',null)===null&&encReading('',null)===null&&encReading(undefined,[46,'x'])===null);
 }
 // --- Content streams (stage 4 part 5)
 {const S='q 1 0 0 1 10 20 cm % a comment\n/Im1 Do Q BT /F1 12 Tf (a\\(b\\)c \\101) Tj [(x) -250 (y)] TJ <414 2> Tj ET /P <</MCID 3>> BDC EMC\nBI /W 2 /H 1 /BPC 8 /CS /G ID \x00EI\x01 EI q Q';
@@ -1291,7 +1621,9 @@ ok('a text’s glyph count ignores whitespace',glyphMin('The first one')===(('Th
     ok('OCR: tesseract.js blocks become lines of words in page units (baseline start, length, confidence), blank words left out',JSON.stringify(L)===JSON.stringify([{a:0,s:20,w:[['Hello',10,38,45,92],['world',65,38,45,88]]}]),L);
     ok('OCR: on a page turned 90°, the words run up the unturned page',L9[0].a===-90&&L9[0].w[0][1]===38&&L9[0].w[0][2]===490,L9);
     const I=ocrItems([{a:0,s:10,w:[['ab',10,50,20,90],['cd',40,50,15,80]]}],[0,0,612,792]),I2=ocrItems([{a:0,s:10,w:[['ab',10,50,20,90]]}],[0,0,612,792],'folio-ocr-o');
-    ok('OCR: lines become PDF.js text items, each word with its space up to the next word',I.length===2&&I[0].str==='ab '&&I[0].width===30&&JSON.stringify(I[0].transform)===JSON.stringify([10,0,0,10,10,742])&&I[1].str==='cd'&&I[1].hasEOL&&I[1].width===15&&I[0].fontName==='folio-ocr'&&I2[0].fontName==='folio-ocr-o',I);
+    ok('OCR: lines become PDF.js text items, each word with its space up to the next word but at most half its size past the word',I.length===2&&I[0].str==='ab '&&I[0].width===25&&JSON.stringify(I[0].transform)===JSON.stringify([10,0,0,10,10,742])&&I[1].str==='cd'&&I[1].hasEOL&&I[1].width===15&&I[0].fontName==='folio-ocr'&&I2[0].fontName==='folio-ocr-o',I);
+    const J2=ocrItems([{a:0,s:10,w:[['ab',10,50,20,90],['cd',200,50,15,80]]}],[0,0,612,792]),K=ocrItems([{a:0,s:10,w:[['ab',10,50,20,90],['cd',32,50,15,80]]}],[0,0,612,792]);
+    ok('OCR: a long gap leaves the item half an em past the word, a short one up to the next word',J2[0].width===25&&K[0].width===22,[J2[0].width,K[0].width]);
     const C=new Map(),hx=ocrHex('a\u00e9\u{1F600}a',C),cm=ocrCMap(C);
     ok('OCR: saved text has a code per character; its ToUnicode CMap maps them back (astral characters as surrogate pairs)',hx==='0001000200030001'&&C.size===3&&/<0003> <d83dde00>/.test(cm)&&/3 beginbfchar/.test(cm),[hx,cm]);
     ok('OCR: Tz stretches half-em glyphs to a word\u2019s length',ocrTz(30,3,10)===200&&ocrTz(5,0,10)===100);
@@ -1309,6 +1641,13 @@ ok('a text’s glyph count ignores whitespace',glyphMin('The first one')===(('Th
     ok('OCR: a page’s tilt is measured from its lines of text (clockwise as seen is positive); a blank page has none',Math.abs(s3-3)<=0.1&&Math.abs(sm2+2)<=0.1&&Math.abs(s0)<0.1&&ocrSkew(new Uint8Array(800*600).fill(255),800,600)===0,[s3,sm2,s0]);
     ok('OCR: Otsu’s threshold falls between ink and paper',ocrOtsu(hs,1000)>=20&&ocrOtsu(hs,1000)<230);
     ok('OCR: language files are recognized (gzip, or a traineddata header)',ocrDataOk(gz)&&ocrDataOk(td)&&!ocrDataOk(zip)&&!ocrDataOk(new Uint8Array(10)));
+    /* v1.9.1 H1c: a gzip file is checked by unzipping it (the fake one has the magic bytes and filler) */
+    LATER.push((async()=>{
+      const zl=require('zlib'),hd=Buffer.from([24,0,0,0]),good=new Uint8Array(zl.gzipSync(Buffer.concat([hd,require('crypto').randomBytes(4000)]))),other=new Uint8Array(zl.gzipSync(Buffer.concat([Buffer.from([0x50,0x4b,3,4]),require('crypto').randomBytes(4000)]))),cut=good.slice(0,Math.floor(good.length/2)),fake=new Uint8Array(5000).fill(9);fake[0]=31;fake[1]=139;fake[2]=8;
+      const rg=await ocrDataCheck(good),rf=await ocrDataCheck(fake),rt=await ocrDataCheck(td),rz=await ocrDataCheck(new Uint8Array(10)),rc=await ocrDataCheck(cut),ro=await ocrDataCheck(other);
+      ok('OCR: language data is checked before it is kept: a gzip file must unzip (a fake or a cut one is refused); a traineddata header passes as before',rg&&!rf&&!rc&&rt&&!rz,[rg,rf,rc,rt,rz]);
+      ok('OCR: a gzip of other data is refused: what it unzips to must start as a traineddata file does (a count of 1 to 64)',rg&&!ro,[rg,ro]);
+    })());
   }
   const T0=wmTm(306,396,0,100,50,0.9,0.2),T9=wmTm(306,396,90,100,50,0.9,0.2);
   ok('a watermark line centred on the page, level and turned',[1,0,0,1,256,378.5].every((x,i)=>near(T0[i],x,1e-9))&&[0,1,-1,0,323.5,346].every((x,i)=>near(T9[i],x,1e-9)),[T0,T9]);
@@ -1319,6 +1658,7 @@ ok('a text’s glyph count ignores whitespace',glyphMin('The first one')===(('Th
 {const hf={pages:'',start:1,bates:{prefix:'ABC',start:7,digits:4}};
  ok('header and footer text',hfText('Page {page} of {pages}',2,9,hf,'')==='Page 3 of 9'&&hfText('{bates}',0,9,hf,'')==='ABC0007'&&hfText('{bates}',4,9,{...hf,pages:'3-'},'')==='ABC0009'&&hfText('{date}',0,1,hf,'Oct 8, 2026')==='Oct 8, 2026');
  ok('page ranges',hfPages('1-3, 5',9).join()==='0,1,2,4'&&hfPages('',3).join()==='0,1,2'&&hfPages('7-',8).join()==='6,7'&&hfPages('x',3).join()==='');
+ ok('page ranges: spaces and en or em dashes around a dash',hfPages('2 - 5',20).join()==='1,2,3,4'&&hfPages('2–5',20).join()==='1,2,3,4'&&hfPages('1 -3',9).join()==='0,1,2'&&hfPages('7 -',8).join()==='6,7'&&hfPages('2 — 3, 6',9).join()==='1,2,5');
  const P0={w:612,h:792,rot0:0,rot:0,crop:null},a=dispToNative(P0,10,20),b=dispToNative({...P0,rot:90},10,20),c=dispToNative({...P0,crop:{x:50,y:60,w:300,h:400}},10,20);
  ok('points on the page as shown, in page units',a.x===10&&a.y===20&&b.x===20&&b.y===782&&c.x===60&&c.y===80,[a,b,c]);
 }
@@ -1533,7 +1873,14 @@ ok('names for copies',dupName('Text1',new Set())==='Text1_2'&&dupName('Text1_2',
   ok('quadsOf: without covered characters nothing changes',c.quads.length===1&&c.text===t&&J(quadsOf([it],seg,new Map()).quads)===J(c.quads)&&J(quadsOf([it],seg,null).quads)===J(c.quads));
   const two=[{...it,w:10,str:'abcdefghij'},{...it,ux:10,w:10,str:'klmnopqrst'}],all=[{k:0,c0:0,c1:10},{k:1,c0:0,c1:10}];
   ok('quadsOf: a fully covered item between two others breaks the quad',quadsOf(two.concat([{...it,ux:20,w:10,str:'uvwxyzabcd'}]),all.concat([{k:2,c0:0,c1:10}]),new Map([[1,[[0,10]]]])).quads.length===2);
-  ok('quadsOf: a selection wholly in covered text has no quads',quadsOf(two,[{k:0,c0:2,c1:5}],new Map([[0,[[0,10]]]])).quads.length===0);}
+  /* v1.9.1 round 8: exactBoxes' provider X: a null piece keeps the estimate, its boxes replace it, on their own baselines */
+  {const sp={...it,str:' ab cd ',w:7,_pf:null},box=(X,cov)=>quadsOf([sp],[{k:0,c0:0,c1:7}],cov,X).quads.map(q=>[q[0],q[1],q[2]]),boxes=b=>({boxes:()=>b}),
+     est=box(boxes(null)),two=box(boxes([{u0:2,u1:3,uy:10},{u0:3.5,u1:4,uy:10}])),lines=box(boxes([{u0:2,u1:3,uy:10},{u0:5,u1:6,uy:30}]));
+   ok('quadsOf: a provider that gives null keeps the estimate (end spaces trimmed)',J(est)===J(box())&&near(est[0][0],1)&&near(est[0][2],6),[est,box()]);
+   ok('quadsOf: the provider\u2019s boxes replace the estimate, merged on one baseline and split on two',two.length===1&&near(two[0][0],2)&&near(two[0][2],4)&&lines.length===2&&near(lines[1][0],5)&&near(lines[1][1]-lines[0][1],20),[two,lines]);
+   const cv=new Map([[0,[[3,4]]]]),k=box(boxes([{u0:2,u1:3,uy:10}]),cv);
+   ok('quadsOf: covered characters still split the quads between a provider\u2019s boxes, and an empty answer adds none',k.length===2&&box(boxes([])).length===0,[k,box(boxes([]))]);}
+ ok('quadsOf: a selection wholly in covered text has no quads',quadsOf(two,[{k:0,c0:2,c1:5}],new Map([[0,[[0,10]]]])).quads.length===0);}
  // Find with covered characters and Folio's own text (v1.7.2)
  {const t='grew twelve percent',I=[{str:t,ux:0,w:19,uy:10,size:10,ang:0}],cov=new Map([[0,[[6,11]]]]),
    T0=pageText(I,cov),T1=pageText(I,cov,new Map([['0:6',{id:'o1',text:'en'}]])),Tn=pageText(I);
@@ -1649,6 +1996,7 @@ ok('only Folio backups, and none from a newer Folio',bkCheck({folio:'backup',v:1
 
 // --- Password protection (stage 7 part 6a): checked against qpdf's AES-256 (pikepdf, user Folio-u, owner Folio-o, P -3092) and Node's own AES
 ok('permission flags, as Acrobat maps printing, changes and copying, and back',permP({print:'high',edit:'any',copy:true})===-4&&permP({print:'none',edit:'none',copy:false})===(0xFFFFF2C0|0)&&permP({print:'low',edit:'fill',copy:false})===(0xFFFFF0C0|4|256|512|0)&&JSON.stringify(permOf(permP({print:'low',edit:'comment',copy:true})))==='{"print":"low","edit":"comment","copy":true}'&&permOf(-4).edit==='any'&&permOf(-4).print==='high');
+ok('permOf never maps a combination that is none of the five choices to a looser one: the largest subset of the file\u2019s change bits',permOf(-1028).edit==='comment'&&permOf(-1028).print==='high'&&permOf(-1028).copy&&permOf(-4-8-32-1024).edit==='fill'&&permOf(-4-32).edit==='fill'&&permOf(-4-8).edit==='comment'&&permOf(-4-8-32-256).edit==='pages'&&permOf(-4-8-256-1024).edit==='none'&&permOf(permP({print:'low',edit:'pages',copy:false})).edit==='pages'&&permOf(permP({print:'low',edit:'fill',copy:false})).edit==='fill');
 ok('the Perms block: P, then T and adb, and passwords as UTF-8 at most 127 bytes',pdfHex(permsBlock(-4,new Uint8Array([1,2,3,4])))==='fcffffffffffffff5461646201020304'&&pwBytes('ü').length===2&&pwBytes('x'.repeat(200)).length===127&&pwBytes('ﬁ').length===2);
 LATER.push((async()=>{
   const hx=t=>new Uint8Array(t.match(/../g).map(x=>parseInt(x,16))),nc=require('crypto');
@@ -1676,6 +2024,7 @@ LATER.push((async()=>{
  ok('the owner password recovers the user’s (algorithm 7), and passwords pad and unpad',new TextDecoder().decode(unpad(ownerToUser(S2,pwLatin('o1'))))==='u1'&&new TextDecoder().decode(unpad(ownerToUser(S3,pwLatin('o1'))))==='u1'&&H(padPw(new Uint8Array(0)))===H(PDF_PAD)&&unpad(padPw(pwLatin('abc'))).length===3);
  ok('an object’s key: MD5 of the file key, its number and generation (and sAlT for AES), at most 16 bytes',objKey(k2,7,0,false).length===10&&objKey(k3,7,0,true).length===16&&H(objKey(k2,7,0,false))===H(md5(new Uint8Array([...k2,7,0,0,0,0])).slice(0,10))&&H(objKey(k3,7,0,true))!==H(objKey(k3,7,0,false)));
  ok('limits in /P, and in words',restricts(-28)&&!restricts(-4)&&restricts(permP({print:'high',edit:'any',copy:false}))&&pwLimits({print:'low',edit:'none',copy:false})==='printing in low quality only, no changes and no copying'&&pwLimits({print:'high',edit:'any',copy:true})==='nothing limited');
+ ok('the author\u2019s own flags in words while locked: only assembly forbidden (P -1028) names that, none of the five choices is guessed',pwLimits({lock:true,P:-1028,print:'high',edit:'any',copy:true})==='no inserting, deleting or turning pages'&&pwLimits({lock:true,P:-1052,print:'high',edit:'any',copy:false})==='no editing and inserting, deleting or turning pages and no copying'&&pwLimits({lock:true,P:permP({print:'high',edit:'none',copy:true}),print:'high',edit:'none',copy:true})==='no changes'&&pwLimits({lock:true,P:-4,print:'high',edit:'any',copy:true})==='nothing limited');
  LATER.push((async()=>{
    const a=await secKey(S3,'o1'),b=await secKey(S3,'u1'),c=await secKey(S2,'wrong');
    const V6={R:6,V:5,U:hx('f0b378e3ee53c22a5078f3cd81797a0800982bcacc3caffec75845b79c786fd057c0975b480777a24db342a454e165c0'),O:hx('dc92b1c7b31e7878529c38de780c9f8e907a7d92cf3c59b06c14bcded4ff2e9f7317551fdc1f4c118119ae50ca50555c'),
@@ -1765,6 +2114,7 @@ LATER.push((async()=>{
 {const sec={V:5,R:6,P:-3092,len:256,encMeta:true,O:new Uint8Array([1,2,255]),U:new Uint8Array([0,16]),OE:new Uint8Array(0),UE:new Uint8Array([9]),id0:new Uint8Array([171])},back=secIn(JSON.parse(JSON.stringify(secOut(sec))));
  ok('a file’s security survives JSON (to unlock limits later)',back.R===6&&back.P===-3092&&pdfHex(back.O)==='0102ff'&&pdfHex(back.U)==='0010'&&back.OE.length===0&&pdfHex(back.id0)==='ab'&&back.encMeta===true);}
 ok('print layout: a name per page size, one @page rule each, the scale by dpi within a pixel budget and the author’s low quality',prName(612,792)==='fp6120x7920'&&prRules([[612,792],[792,612],[612,792]])==='@page fp6120x7920{size:612pt 792pt;margin:0}\n@page fp7920x6120{size:792pt 612pt;margin:0}'&&near(prScale(300,612,792,false),300/72)&&near(prScale(300,612,792,true),150/72)&&prScale(300,5000,5000,false)<1.21&&near(prScale(150,595.28,841.89,false),150/72));
+ok('print layout: a smaller pixel budget (phones) lowers the scale of a big page',prScale(300,792,1224,false,16e6)<prScale(300,792,1224,false)&&792*1224*prScale(300,792,1224,false,16e6)**2<=16.78e6&&prScale(300,792,1224,false)===prScale(300,792,1224,false,36e6));
 LATER.push((async()=>{
   const hx=t=>new Uint8Array(t.match(/../g).map(x=>parseInt(x,16)));
   const V6={R:6,V:5,U:hx('f0b378e3ee53c22a5078f3cd81797a0800982bcacc3caffec75845b79c786fd057c0975b480777a24db342a454e165c0'),O:hx('dc92b1c7b31e7878529c38de780c9f8e907a7d92cf3c59b06c14bcded4ff2e9f7317551fdc1f4c118119ae50ca50555c'),
@@ -1845,7 +2195,7 @@ LATER.push((async()=>{
 }
 
 {const FX=JSON.parse(require('fs').readFileSync(process.env.FOLIO_MATHFIX,'utf8')),by=id=>FX.items.find(i=>i.id===id),walk=(t,f)=>{if(!Array.isArray(t)) return;f(t);for(const k of t.slice(2)) walk(k,f);},all=(id,tag)=>{const o=[];walk(mjClean(by(id).raw).t,t=>{if(t[0]===tag) o.push(t[1]);});return o;};
- ok('fixtures: MathJax 3.2.2, the 22 formulas of the plan, each with its raw tree, svg and viewBox',FX.mathjax==='3.2.2'&&FX.items.length===22&&FX.items.every(i=>Array.isArray(i.raw)&&i.raw[0]==='svg'&&/^<svg/.test(i.html))&&['x2','frac','sqrt','paren','brace','underbrace','cancel','cancelto','boxed','circle','roundedbox','longdiv','bbox','color','text','xrightarrow','arrayframe','arraydash','celsius','merror','sum','tag'].every(id=>by(id)));
+ ok('fixtures: MathJax 3.2.2, the 22 formulas of the plan and the two braket ones, each with its raw tree, svg and viewBox',FX.mathjax==='3.2.2'&&FX.items.length===24&&FX.items.every(i=>Array.isArray(i.raw)&&i.raw[0]==='svg'&&/^<svg/.test(i.html))&&['x2','frac','sqrt','paren','brace','underbrace','cancel','cancelto','boxed','circle','roundedbox','longdiv','bbox','color','text','xrightarrow','arrayframe','arraydash','celsius','merror','braket','set','sum','tag'].every(id=>by(id)));
  ok('fixtures: mjClean keeps a tree for every raw one and loses nothing that is not ignorable',FX.items.every(i=>{const c=mjClean(i.raw);return c.t&&c.lost.length===0&&c.t[0]==='svg';}),FX.items.map(i=>[i.id,mjClean(i.raw).lost]).filter(x=>x[1].length));
  ok('fixtures: the cleaned trees hold only whitelisted tags and attribute names',FX.items.every(i=>{let good=true;walk(mjClean(i.raw).t,t=>{if(!MJ_TAGS.has(t[0])||Object.keys(t[1]).some(k=>!/^(x|y|x1|y1|x2|y2|cx|cy|r|rx|ry|width|height|transform|fill|stroke|stroke-width|stroke-linecap|stroke-linejoin|stroke-dasharray|d|points|viewBox|preserveAspectRatio|font-size|font-family|font-weight|font-style|data-variant)$/.test(k))) good=false;});return good;}));
  ok('fixtures: a TeX error stays visible to the cache (the merror node carries its message), and display \\tag has no viewBox: both become error entries there',(()=>{let m=null;walk(by('merror').raw,t=>{if(t[1]['data-mjx-error']) m=t[1]['data-mjx-error'];});return typeof m==='string'&&m.length>0;})()&&by('tag').viewBox===null&&mjClean(by('tag').raw).t[1].viewBox===undefined&&by('x2').viewBox==='0 -833.9 1008.6 844.9');
@@ -2216,6 +2566,7 @@ ok('the flatten key lists are exactly the plan’s',JSON.stringify(FL_PAGE_KEEP)
  const nm=['Report 2025.pdf'];
  ok('feedback: installed fonts\u2019 names are replaced in one pass, the longest first, from three characters, after the document\u2019s names',fbScrub('Georgia Bold failed; Georgia too, and Ab, and Report 2025.pdf',nm,['Georgia','Georgia Bold','Ab'])==='[font] failed; [font] too, and Ab, and [document]'&&fbScrub('opened Georgia notes.pdf',['Georgia notes.pdf'],['Georgia'])==='opened [document]'&&fbScrub('x Georgia y',[],[])==='x Georgia y'&&fbScrub('Segoe UI (Semibold) a.b',[],['Segoe UI (Semibold)','a.b'])==='[font] [font]');
  ok('feedback: a name inside a replacement is not replaced again, and a name with regex characters is taken literally',fbScrub('font Font [font]',[],['font','[font]'])==='[font] Font [font]'&&fbScrub('use C++ and C++',[],['C++'])==='use [font] and [font]'&&fbScrub('x',[],['.*','(x'])==='x');
+ ok('feedback: a message that grows when scrubbed again still fits the server limit (v1.9.1 H2g)',(()=>{const m=('abc '.repeat(124)).slice(0,495);const d=fbDetails({build:'v',ua:'',names:['abc'],errors:[{msg:m,kind:'shown',t:0,frames:['at '+'abc '.repeat(70)]}]});return m.length<=500&&d.errors[0].msg.length===500&&d.errors[0].frames[0].length===300;})());
  ok('feedback: fbDetails and fbErrPush take the fonts list',(()=>{const l=[];fbErrPush(l,{msg:'bad Georgia here',t:0},5,[],['Georgia']);const d=fbDetails({build:'v',ua:'',errors:[{msg:'Georgia Bold broke',kind:'shown',t:0,frames:['at Georgia']}],fonts:['Georgia Bold','Georgia']});return l[0].msg==='bad [font] here'&&JSON.stringify(d).indexOf('Georgia')<0&&d.errors[0].msg==='[font] broke';})());}
 
 {/* edit colours (inkColor, editColorAt) */
@@ -2284,6 +2635,18 @@ ok('the flatten key lists are exactly the plan’s',JSON.stringify(FL_PAGE_KEEP)
  ok('edit colours: a first replaced space gives the next letter',editColorAt('a b c',1,2,cl)==='#222222');
  ok('edit colours: a span of only spaces takes the character before',editColorAt('a b c',1,3,cl)==='#111111');
  ok('edit colours: an empty span takes the character before, else after',editColorAt('a b c',2,3,cl)==='#111111'&&editColorAt('a b c',0,5,cl)==='#111111'&&editColorAt('  c',0,1,[null,null,'#333333'])==='#333333');
+ /* v1.9.1 U8: WebKit draws small text in grey anti-aliasing, so a thin stem on a highlight reads as black blended with the highlight (#404000 on yellow); the word's own black wins at up to 14 px an em, measured against what each letter sits on */
+ const gsInk=cov=>{const st=hlStrip([{px:8,T:[0,0,0],P:[[cov,cov,cov]]}],onY,40);return {c:inkColor(...st,8,9,Wh),back:inkColor.back};};
+ const g75=gsInk(0.75),g87=gsInk(0.875),g100=gsInk(1),HW='A highlighted',hcols=Array.from(HW,ch=>ch===' '?null:'#000000'),hbg=Array.from(HW,ch=>ch===' '?null:[255,255,0]);
+ hcols[3]=g75.c;hcols[6]=g87.c;
+ const hcw=Object.assign([...hcols],{bgs:hbg});
+ ok('edit colours (WebKit): greyscale anti-aliasing reads a thin black stem on yellow as #404000 and says it sits on yellow',g75.c==='#404000'&&g87.c==='#202000'&&g100.c==='#000000'&&g75.back?.join()==='255,255,0',[g75,g87,g100]);
+ ok('edit colours (WebKit): replacing the thin i of a black word on a highlight, at 13 px an em, takes black (the old reading is #404000)',editColorAt(HW,3,HW.length-4,hcw,Wh,13)==='#000000'&&editColorAt(HW,3,HW.length-4,hcols,Wh,13)==='#404000',[editColorAt(HW,3,HW.length-4,hcw,Wh,13),editColorAt(HW,3,HW.length-4,hcols,Wh,13)]);
+ ok('edit colours (WebKit): the same at 14 px an em takes black, at 15 it keeps the reading',editColorAt(HW,3,HW.length-4,hcw,Wh,14)==='#000000'&&editColorAt(HW,3,HW.length-4,hcw,Wh,15)==='#404000');
+ ok('edit colours (WebKit): the thin l of the same word (#202000) takes black too',editColorAt(HW,6,HW.length-7,hcw,Wh,13)==='#000000');
+ const oh=hlInk([{px:8,T:[0,0,0],P:[[.625,.625,.625]]}],()=>[255,128,0],8,9),ob=inkColor.back,ocw=Object.assign(['#000000','#000000',oh,'#000000'],{bgs:[ob,ob,ob,ob]});
+ ok('edit colours (WebKit): a thin stem on an orange highlight is judged against the orange, not the page white, and takes the word\u2019s black',oh==='#603000'&&ob?.join()==='255,128,0'&&editColorAt('abcd',2,1,ocw,Wh,13)==='#000000'&&editColorAt('abcd',2,1,['#000000','#000000',oh,'#000000'],Wh,9.2)==='#603000',[oh,ob]);
+ ok('edit colours (Chromium): with each letter\u2019s own background known (the page white), the thin l reads black up to 14 px an em and keeps its reading above',(c=>editColorAt(TW,16,49,c,Wh,9.2)==='#000000'&&editColorAt(TW,16,49,c,Wh,11.9)==='#000000'&&editColorAt(TW,16,49,c,Wh,13)==='#000000'&&editColorAt(TW,16,49,c,Wh,14.5)==='#472737')(Object.assign([...CW],{bgs:CW.map(c=>c&&Wh)})));
  ok('edit colours: nothing usable is null',editColorAt('   ',1,1,[null,null,null])===null&&editColorAt('',0,0,[])===null);}
 
 Promise.all(LATER).then(()=>{console.log(`${pass} passed, ${fail} failed`+(known?`, ${known} known`:'')+(skipped?`, ${skipped} skipped`:''));process.exit(fail?1:0);});

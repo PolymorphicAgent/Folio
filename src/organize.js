@@ -445,6 +445,7 @@ Boot.push(()=>{
   th.addEventListener('click',e=>{
     const b=e.target.closest('.thumb'),p=b?._v?.p;
     if(!p) return;
+    if(document.activeElement!==b) b.focus({preventScroll:true});/* Safari doesn't focus a clicked button, and Copy pages looks for the focus here */
     if(e.shiftKey||e.ctrlKey||e.metaKey){e.preventDefault();e.stopPropagation();if(e.shiftKey) PageSel.range(p.id);else PageSel.toggle(p.id);return;}
     PageSel.set([p.id],p.id);
   },true);
@@ -460,6 +461,6 @@ Boot.push(()=>{
     if(!p||e.ctrlKey||e.metaKey||e.altKey||(e.key!=='Delete'&&e.key!=='Backspace')) return;
     e.preventDefault();
     if(!PageSel.has(p.id)) PageSel.set([p.id],p.id);
-    Pages.remove(PageSel.target());
+    if(Pages.remove(PageSel.target())===true) PageClip.refocus(PageSel.list()[0]?.id);
   });
 });

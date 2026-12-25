@@ -187,6 +187,13 @@ App.fields={};
   History.snap=label=>({...snap0(label),fields:JSON.stringify(App.fields)});
   History.restore=s=>{App.fields=s.fields?JSON.parse(s.fields):{};rest0(s);};
 }
+/* Tab out of a text editor at either end of the field order: the focus goes to the field's own element, and the browser's Tab goes on from there */
+function keepFocus(el){
+  const own=el.hasAttribute('tabindex');
+  if(!own) el.setAttribute('tabindex','-1');
+  el.focus({preventScroll:true});
+  if(!own) el.addEventListener('blur',()=>el.removeAttribute('tabindex'),{once:true});
+}
 const FieldModel={
   cache:new Map(),busy:new Map(),
   get(p){
@@ -247,7 +254,7 @@ const Fields={
       L=v.layer('fields');L.textContent='';L._m=m;L._gk=gk;
       for(const f of m.fields){
         if(G.has(v.p.src+':'+f.id)) continue;
-        const el=h('div',{class:`pf pf-${f.t}${f.ro?' ro':''}`,title:f.tip||null,role:f.t==='check'?'checkbox':f.t==='radio'?'radio':'textbox','aria-label':f.tip||f.name,'data-name':f.t==='radio'?f.on||f.name:f.name,
+        const el=h('div',{class:`pf pf-${f.t}${f.ro?' ro':''}`,title:f.tip||null,role:f.t==='check'?'checkbox':f.t==='radio'?'radio':f.t==='sig'?'button':'textbox','aria-label':(f.tip||f.name)+(f.t==='radio'&&f.on?': '+f.on:''),tabindex:!f.ro&&(f.t==='check'||f.t==='radio'||f.t==='sig')?'0':null,'data-name':f.t==='radio'?f.on||f.name:f.name,
           style:{left:zpx(f.x),top:zpx(f.y),width:zpx(f.w),height:zpx(f.h)}});
         el._f=f;
         el.addEventListener('pointerdown',e=>{
@@ -255,6 +262,12 @@ const Fields={
           e.stopPropagation();e.preventDefault();
           if(App.group==='forms'){Hooks.pdfField?.(e,v.p,f);return;}/* in Forms they're edited as fields (formedit.js) */
           this.edit(v.p,el);
+        });
+        /* Check boxes, radio buttons and signature fields take Space or Enter; Tab follows the PDF's order */
+        el.addEventListener('keydown',e=>{
+          if(e.target!==el||el._ed||App.group==='forms') return;
+          if(e.key===' '||e.key==='Enter'){e.preventDefault();e.stopPropagation();this.edit(v.p,el);}
+          else if(e.key==='Tab'&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&el.hasAttribute('tabindex')){e.stopPropagation();if(this.next(v.p,f,e.shiftKey?-1:1)) e.preventDefault();}/* past the ends the browser's Tab leaves the layer; the selection's Tab binding never sees it */
         });
         L.append(el);
       }
@@ -289,7 +302,7 @@ const Fields={
     if(f.ro){flash('This field can’t be changed');return;}
     if(f.t==='check'){this.set(p,f,fval(p,f)===f.on?'Off':f.on);return;}
     if(f.t==='radio'){this.set(p,f,f.on);return;}
-    if(f.t==='sig'){Sign.intoField(p,f);return;}
+    if(f.t==='sig'){Sign.intoField(p,f,/^init/i.test(f.name)?'init':'sig');return;}
     if(el._ed) return;
     const cur=fval(p,f),s=String(Array.isArray(cur)?cur[0]??'':cur??'');
     let inp;
@@ -314,7 +327,7 @@ const Fields={
       e.stopPropagation();
       if(e.key==='Escape'){e.preventDefault();end(false);$('#desk').focus({preventScroll:true});}
       else if(e.key==='Enter'&&!f.multi&&f.t==='text'){e.preventDefault();end(true);this.next(p,f,1);}
-      else if(e.key==='Tab'){e.preventDefault();end(true);this.next(p,f,e.shiftKey?-1:1);}
+      else if(e.key==='Tab'){end(true);if(this.next(p,f,e.shiftKey?-1:1)) e.preventDefault();else keepFocus(el);}
     });
     for(const t of ['pointerdown','dblclick','contextmenu']) inp.addEventListener(t,e=>e.stopPropagation());
     inp.focus({preventScroll:true});
@@ -324,7 +337,8 @@ const Fields={
   set(p,f,v){
     const k=fkey(p,f);
     if(sameVal(fval(p,f),v)) return;
-    History.push('Fill in '+graphemeClip(f.tip||f.name,40),{merge:f.t==='text'});
+    History.push('Fill in '+graphemeClip(f.tip||f.name,40),{merge:f.t==='text'&&this.mk===k});
+    this.mk=k;
     if(sameVal(v,f.orig)) delete App.fields[k];else App.fields[k]=v;
     markDirty();this.repaint(p.src,f.name);
   },
@@ -334,13 +348,14 @@ const Fields={
   /* Tab order: the PDF's widget order on each page, pages in document order */
   next(p,f,dir){
     const all=[],G=goneIds();
-    App.pages.forEach((q,i)=>{const m=FieldModel.peek(q);if(m) for(const g of m.fields) if(!g.ro&&(g.t==='text'||g.t==='choice')&&!G.has(q.src+':'+g.id)) all.push({q,i,g});});
+    App.pages.forEach((q,i)=>{const m=FieldModel.peek(q);if(m) for(const g of m.fields) if(!g.ro&&(g.t==='text'||g.t==='choice'||g.t==='check'||g.t==='radio'||g.t==='sig')&&!G.has(q.src+':'+g.id)) all.push({q,i,g});});
     const at=all.findIndex(x=>x.q===p&&x.g===f),n=all[at+dir];
-    if(at<0||!n) return;
-    const go=()=>{const el=[...(viewOf(n.q)?.layers.fields?.children||[])].find(e=>e._f===n.g);if(el) this.edit(n.q,el);};
+    if(at<0||!n) return false;
+    const go=()=>{const el=[...(viewOf(n.q)?.layers.fields?.children||[])].find(e=>e._f===n.g);if(!el) return;if(n.g.t==='check'||n.g.t==='radio'||n.g.t==='sig') el.focus({preventScroll:true});else this.edit(n.q,el);};
     /* Same page: open it right away, so keys typed straight after Tab land in it */
     if(n.q===p) go();
     else{goToPage(n.i,{y:Math.max(0,n.g.y-80)});requestAnimationFrame(()=>requestAnimationFrame(go));}
+    return true;
   }
 };
 FieldModel.peek=p=>p.src!=null?FieldModel.cache.get(p.src+':'+p.si)||null:null;
@@ -350,16 +365,46 @@ FieldModel.peek=p=>p.src!=null?FieldModel.cache.get(p.src+':'+p.si)||null:null;
 }
 bus.on('restore',()=>{for(const v of Viewer.views.values()) Fields.sync(v);});
 bus.on('reset',()=>{App.fields={};FieldModel.cache.clear();FieldModel.busy.clear();});
+/* Whether the file has a signature's marker (a /ByteRange): a signature field in it is already signed */
+const bytesHave=(b,s)=>{const n=s.length,c0=s.charCodeAt(0);for(let i=0,e=b.length-n;i<=e;i++){if(b[i]!==c0) continue;let k=1;while(k<n&&b[i+k]===s.charCodeAt(k)) k++;if(k===n) return true;}return false;};
+/* Whether a person can fill something in: from PDF.js's field objects, so a long file costs no page scans. A visible, editable text field, check box, radio button or list with a box;
+   a signature field counts only in a file with no signature marker (a /ByteRange), and then its page's FieldModel decides (size and read-only). Push buttons don't count. */
+const FILL_TYPES=new Set(['text','checkbox','radiobutton','combobox','listbox']);
+async function hasFillable(src,fo){
+  if(src.fillable!=null) return src.fillable;
+  fo??=await src.pdf.getFieldObjects();
+  let ok=false;const sigPages=new Set();
+  for(const L of Object.values(fo||{})) for(const f of L||[]){
+    if(f.type==='signature'){sigPages.add(f.page);continue;}
+    if(!FILL_TYPES.has(f.type)||f.editable===false||f.hidden||!Array.isArray(f.rect)||!Number.isInteger(f.page)||f.page<0||f.page>=src.pages.length) continue;
+    if(Math.abs(f.rect[2]-f.rect[0])>0&&Math.abs(f.rect[3]-f.rect[1])>0){ok=true;break;}
+  }
+  if(!ok&&sigPages.size&&!bytesHave(src.bytes,'/ByteRange')){
+    for(const i of sigPages){
+      const pg=src.pages[i];
+      if(!pg) continue;
+      const m=await FieldModel.get({src:src.id,si:i,view:pg.view});
+      if(m?.fields.some(f=>f.t==='sig'&&!f.ro&&f.w>0&&f.h>0)){ok=true;break;}
+    }
+  }
+  src.fillable=ok;/* only a completed check is kept */
+  return ok;
+}
 bus.on('doc',async()=>{
   if(App.resumed) return;
   try{
-    const src=[...App.sources.values()][0],fo=src&&await src.pdf.getFieldObjects();
-    if(fo&&Object.keys(fo).length&&App.group!=='sign') toast('This PDF has a form you can fill in.',{action:{label:'Fill & Sign',run:()=>setGroup('sign')}});
+    const src=[...App.sources.values()][0],fo=src&&await src.pdf.getFieldObjects(),has=!!fo&&Object.keys(fo).length>0;
+    if(!src) return;
+    const fill=has&&await hasFillable(src,fo);
+    if(fill){if(App.group!=='sign') toast('This PDF has a form you can fill in.',{action:{label:'Fill & Sign',run:()=>setGroup('sign')}});}
+    else if(src.meta?.info?.IsXFAPresent) toast("This is an XFA form: Folio shows only its placeholder page and can't fill it.");
   }catch(e){}
 });
 
 /* ===== Sign: signatures and initials. Draw, type or upload one; saved ones stay on this device (Prefs `sigs`). ===== */
 const SIG_FONTS=['Dancing Script','Great Vibes','Caveat'],SIG_INK=['#1A1A1A','#1F3FA6'];
+/* A kept signature is a copy at most 800 px on its long side and 400,000 characters of data */
+const SIG_KEEP_PX=800,SIG_KEEP_MAX=400000;
 const Sigs={
   all(){return (Prefs.get('sigs',[])||[]).filter(s=>s&&s.url);},
   list(kind){return this.all().filter(s=>s.kind===kind);},
@@ -367,10 +412,34 @@ const Sigs={
     const L=this.all().filter(x=>x.url!==s.url);
     L.push(s);
     while(L.filter(x=>x.kind===s.kind).length>4) L.splice(L.findIndex(x=>x.kind===s.kind),1);
-    Prefs.set('sigs',L);
+    if(s.url.length>SIG_KEEP_MAX){toast('This signature is too large to keep on this device.');return false;}
+    if(!Prefs.set('sigs',L)){toast('This device’s storage for Folio is full, so the signature wasn’t kept.');return false;}
+    return true;
   },
-  remove(url){Prefs.set('sigs',this.all().filter(x=>x.url!==url));}
+  remove(url){Prefs.set('sigs',this.all().filter(x=>x.url!==url));},
+  /* Signatures kept before v1.9.1 can be several MB: once at boot they are re-encoded at the kept size; one that fails stays as it is */
+  async shrink(){
+    const L=this.all();
+    if(!L.some(s=>s.url.length>SIG_KEEP_MAX)) return false;
+    const done=[];
+    for(let i=0;i<L.length;i++){
+      const s=L[i];
+      if(s.url.length<=SIG_KEEP_MAX) continue;
+      try{
+        const im=new Image();im.src=s.url;await im.decode();
+        const c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;c.getContext('2d').drawImage(im,0,0);
+        const k=sigKeepCopy(c,s.kind);
+        if(k&&k.url.length<s.url.length) done.push([s.url,{...s,url:k.url,w:k.w,h:k.h}]);
+      }catch(e){}
+    }
+    if(!done.length) return false;
+    /* the list is read again: a signature added while the images decoded stays */
+    const now=this.all().map(x=>{const d=done.find(y=>y[0]===x.url);return d?d[1]:x;});
+    Prefs.set('sigs',now);
+    return true;
+  }
 };
+setTimeout(()=>{Sigs.shrink().catch(()=>{});},2000);
 function trimCanvas(c,pad=6){
   const W=c.width,H=c.height,d=c.getContext('2d').getImageData(0,0,W,H).data;
   let x1=W,y1=H,x2=-1,y2=-1;
@@ -383,6 +452,15 @@ function trimCanvas(c,pad=6){
   return o;
 }
 const sigOut=(c,kind)=>c&&{kind,url:c.toDataURL('image/png'),w:c.width,h:c.height,at:Date.now()};
+/* The copy that is kept on the device: the long side at most SIG_KEEP_PX */
+function sigKeepCopy(c,kind){
+  const k=Math.min(1,SIG_KEEP_PX/Math.max(c.width,c.height));
+  if(k>=1) return sigOut(c,kind);
+  const o=document.createElement('canvas');
+  o.width=Math.max(1,Math.round(c.width*k));o.height=Math.max(1,Math.round(c.height*k));
+  const x=o.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(c,0,0,o.width,o.height);
+  return sigOut(o,kind);
+}
 /* Paper turns transparent and the ink stays: pixels fade out as they get lighter */
 function inkOnly(c){
   const x=c.getContext('2d'),D=x.getImageData(0,0,c.width,c.height),d=D.data;
@@ -451,6 +529,8 @@ async function sigDialog(kind){
   const body=h('div','sig-dlg',seg([['draw','Draw'],['type','Type'],['upload','Upload']],'draw',show),panes.draw,panes.type,panes.upload,inksRow,
     h('label','chk',keep,h('span',null,'Save on this device for next time')));
   fontBtns();show('draw');
+  let lastC=null;
+  const mk=c=>{lastC=c;return sigOut(c,kind);};
   const make=async()=>{
     if(S.mode==='draw'){
       if(!S.strokes.length) return null;
@@ -461,7 +541,7 @@ async function sigDialog(kind){
       const x=c.getContext('2d');
       x.setTransform(k,0,0,k,(m-x1)*k,(m-y1)*k);x.strokeStyle=S.ink;x.lineWidth=2.6;x.lineCap=x.lineJoin='round';
       for(const P of S.strokes) x.stroke(new Path2D(smoothPath(P,1,1)));
-      return sigOut(c,kind);
+      return mk(c);
     }
     if(S.mode==='type'){
       const t=name.value.trim();
@@ -472,14 +552,14 @@ async function sigDialog(kind){
       x.font=font;
       c.width=Math.ceil(x.measureText(t).width+120);c.height=300;
       x.font=font;x.fillStyle=S.ink;x.textBaseline='alphabetic';x.fillText(t,60,200);
-      return sigOut(trimCanvas(c,10),kind);
+      return mk(trimCanvas(c,10));
     }
-    return S.up?sigOut(S.up,kind):null;
+    return S.up?mk(S.up):null;
   };
-  let out=null;
+  let out=null,outKeep=null;
   const r=await Dialog.open({title:init?'Add your initials':'Add your signature',body,wide:true,cls:'sig-box',
-    actions:[{label:'Cancel',value:null},{label:'Use',kind:'primary',value:()=>out,guard:async()=>{out=await make();if(!out) toast(S.mode==='upload'?'Choose a picture of your signature first.':S.mode==='type'?'Type your name first.':'Draw your signature first.');return !!out;}}]});
-  if(r&&keep.checked) Sigs.add(r);
+    actions:[{label:'Cancel',value:null},{label:'Use',kind:'primary',value:()=>out,guard:async()=>{out=await make();outKeep=out&&lastC?sigKeepCopy(lastC,kind):null;if(!out) toast(S.mode==='upload'?'Choose a picture of your signature first.':S.mode==='type'?'Type your name first.':'Draw your signature first.');return !!out;}}]});
+  if(r&&keep.checked) Sigs.add(outKeep||r);
   return r;
 }
 function sigAsset(s){
@@ -535,8 +615,16 @@ const Sign={
     const box=h('div','sig-pick',...L.map(s=>h('div','sig-it',
       h('button',{type:'button',class:'sig-use',title:`Use this ${what}`,onclick:()=>{Pop.close();pick(s);}},h('img',{src:s.url,alt:`Saved ${what}`})),
       h('button',{type:'button',class:'ib sm',title:'Remove from this device','aria-label':`Remove saved ${what}`,html:icon('trash','i s'),
-        onclick:e=>{Sigs.remove(s.url);e.currentTarget.closest('.sig-it').remove();if(!Sigs.list(kind).length) Pop.close();}}))),
-      h('button',{type:'button',class:'btn sm',html:icon('plus','i s')+`<span>New ${what}</span>`,onclick:async()=>{Pop.close();const s=await sigDialog(kind);if(s) pick(s);}}));
+        onclick:e=>{
+          Sigs.remove(s.url);e.currentTarget.closest('.sig-it').remove();
+          /* the removed button had the focus: it goes to the field or tool button (none left), or stays in the picker */
+          if(!Sigs.list(kind).length){Pop.close();anchor?.focus?.({preventScroll:true});}else box.querySelector('button')?.focus({preventScroll:true});
+        }}))),
+      h('button',{type:'button',class:'btn sm',html:icon('plus','i s')+`<span>New ${what}</span>`,onclick:async()=>{
+        /* closing the picker removes this button, so the anchor takes the focus first: the dialog returns it there on Cancel or Esc */
+        Pop.close();anchor?.focus?.({preventScroll:true});
+        const s=await sigDialog(kind);if(s) pick(s);
+      }}));
     Pop.open(anchor||$('#strip'),box);
   },
   /* A signature (or initials) field, the PDF's own or one made in Forms: the signature is fitted inside it. A PDF field's box is in the page's own axes (swapped on a page turned 90 or 270); a field made in Forms has its own turn (turn, its rot), which together with the page's decides whether it shows swapped */
@@ -544,6 +632,8 @@ const Sign={
     const el=anchor||[...(viewOf(p)?.layers.fields?.children||[])].find(e=>e._f===f);
     const go=async s=>{
       const a=await sigAsset(s),[fw,fh]=(rotOf(p)+Math.round((f.turn||0)/90)*90)%180?[f.h,f.w]:[f.w,f.h],k=Math.min((fw-4)/a.w,(fh-4)/a.h);
+      /* the picker's button that had the focus left with the picker, so the focus is on the page's body: the field takes it back, and Sel.set remembers it for Tab */
+      if(el?.isConnected&&(!document.activeElement||document.activeElement===document.body)) el.focus({preventScroll:true});
       this.put(p,a,f.x+f.w/2,f.y+f.h/2,a.w*k,a.h*k,kind);
     };
     if(Sigs.list(kind).length) this.picker(kind,el,go);
