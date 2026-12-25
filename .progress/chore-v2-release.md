@@ -261,6 +261,15 @@ Unit 1355, server 64, deploy 117, browser mode 3 2452, mode 5 2451, Firefox 2394
 - Tests: a browser row reads every page's text against TOUR_PAGES (the cover's list and page numbers, the practice words, the closing line). The OCR row wants 'Straightened 1 page; recognized N words', and the unit OCR row wants step 4's 'only level'. A Fill in row covers the message that runs out. page.py's `__fi` drops TOUR_ANNO_BOX, which no test uses.
 - Docs: status.md's 11 pages, testing.md's pointers and tour bullet, decisions.md's 'Left the tour', notes/documents.md's practice boxes, files.md, extending.md's limits, and roadmap.md's README rule.
 
+Round 3's checks: unit 1355; trimmed Stage 7 part 4 with After part 4, 15 passed in modes 3 and 5; mutation proofs (the old Sign guard, the closing line not drawn, the Straighten default off, the old step 4) each fail exactly their row. The main session's look at 21f0f0f (headless Chromium, 1400, 1920 and 2560 wide; the downloaded tour rendered with pdfium): all 11 pages fit; Fill in's message shows whole at 1920 and 2560.
+
+## Round 3b (the re-check's two nits)
+
+The Opus re-check of 21f0f0f (code and tests; text and docs) found no must-fix or should-fix, and two nits, both upheld:
+- Fill in chosen again while its message still shows (Forms, then Fill in, within 2.4 s) let the Sign hint replace it: `was` held the same text. Fill in now clears the status line first (`status('')` in forms.js), with a browser row (twice42).
+- notes/documents.md: only the tool pages have steps.
+- Also: tt42 wants each page's title as an item of its own (the re-check noted that a short title such as 'Edit' is also found inside the page's steps).
+
 ## Next step
 
-Round 3's re-check (Opus) and the full suites again, then the main session's browser check and the release.
+The full suites on round 3b's head (the run on 21f0f0f was stopped after unit 1355, server 64 and deploy 117, before the browser runs), a small Opus re-check of round 3b, then the release.

@@ -243,7 +243,8 @@ ObjTypes.field.panel=(o,p,lk)=>{
     k==='text'||k==='multi'||k==='choice'?h('div','op-row',h('span','lab','Font'),seg([['sans','Sans'],['serif','Serif'],['mono','Mono']],o.font||'sans',v=>ed('Change font',()=>{o.font=v==='sans'?undefined:v;}))):null);
   return h('div',null,f,look);
 };
-Actions.add({id:'formpreview',label:'Fill in',icon:'sign',run:()=>{setGroup('sign');flash('Fill in your form here. Go back to Forms to keep editing it.');}});
+/* the status line is cleared first, so the Sign group's hint (fillsign.js) sees Fill in's message as new and leaves it, also when Fill in is chosen again while the message shows */
+Actions.add({id:'formpreview',label:'Fill in',icon:'sign',run:()=>{status('');setGroup('sign');flash('Fill in your form here. Go back to Forms to keep editing it.');}});
 group('forms').items=['ftext','fmulti','fcheck','fradio','fchoice','fsig','finit','|','formpreview'];
 group('forms').note='';
 /* The PDF's own field names. Both writers wait their turn on FormNames.q, so a rebuild (a new document) and an add (a source joined: Insert PDF, a pasted page's source) never overwrite each other; a reset makes a queued rebuild stale (gen). */

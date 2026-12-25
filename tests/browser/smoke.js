@@ -10821,7 +10821,7 @@ print(json.dumps([[d['name'],sorted((json.loads(z.read(d['state'])).get('math') 
     return {looked,bad};});
   console.log('the tour names '+tn42.looked.length+' tools: '+tn42.looked.join(', '));
   ok('every tool the tour’s steps name is in that page’s group, under that name and with that key (v2.0.0)',tn42.looked.length>=25&&!tn42.bad.length,tn42.bad);
-  /* v2.0.0: what TOUR_PAGES says is drawn: every page's own words are on that page, the cover's list has the right page numbers, the closing line is on the last page, and the practice words the steps point at are there as the page's own items */
+  /* v2.0.0: what TOUR_PAGES says is drawn: every page's own words are on that page, its title as an item of its own, the cover's list has the right page numbers, the closing line is on the last page, and the practice words the steps point at are there as the page's own items */
   const tt42=await e42(async()=>{const pdf=[...__f.App.sources.values()][0].pdf,P=__fi.TOUR_PAGES,miss=[],sp=s=>s.replace(/\s+/g,' ').trim(),
       own={edit:['Folio is a friendly PDF editer.','DRAFT'],sign:['Name','Signature','Date'],annotate:['10 m'],redact:['Card number','Phone','Signature'],forms:['Company','Send me updates','Size']};
     for(let i=0;i<P.length;i++){const q=P[i];if(q.scan) continue;
@@ -10830,9 +10830,10 @@ print(json.dumps([[d['name'],sorted((json.loads(z.read(d['state'])).get('math') 
       if(q.cover) P.forEach((r,k)=>{if(r.c) want.push(`${k+1} ${r.t}: ${r.c}`);});
       if(i===P.length-1) want.push('That’s the tour. Enjoy Folio: it’s free, always.');
       for(const w of want) if(!all.includes(sp(w))) miss.push([i+1,w]);
+      if(!it.some(x=>x.trim()===q.t)) miss.push([i+1,'title: '+q.t]);
       for(const w of own[q.p]||[]) if(!it.some(x=>x.trim()===w)) miss.push([i+1,'practice: '+w]);}
     return miss;});
-  ok('the tour’s pages show what TOUR_PAGES says: each page’s words, the cover’s list with its page numbers, the practice words the steps point at, and the closing line on the last page (v2.0.0)',!tt42.length,tt42);
+  ok('the tour’s pages show what TOUR_PAGES says: each page’s title and words, the cover’s list with its page numbers, the practice words the steps point at, and the closing line on the last page (v2.0.0)',!tt42.length,tt42);
   /* v2.0.0: the OCR page's steps, followed on the scanned letter with the dialog's defaults. tess-stub.js stands in for tesseract.js: its words are those of ocr-scan.json whatever the picture, so this shows that the run isn't refused (no text of the page's own) and that words are kept, not that the letter is read. Straighten pages is real: it measures the letter as drawn. The defaults straighten first, so the run is then undone and Straighten pages tried alone, as step 4 has it. */
   {
     const to42=await b.newPage({viewport:{width:1600,height:900}});to42.on('pageerror',e=>errs.push(e.message));
@@ -10884,9 +10885,15 @@ print(json.dumps([[d['name'],sorted((json.loads(z.read(d['state'])).get('math') 
     const without42=await try42();
     /* a message that runs out while the field models load leaves the line empty, and the hint takes it */
     const exp42=await fi42.evaluate(async()=>{const f=__f,s=document.querySelector('#status');f.setGroup('forms');s.textContent='An older message';f.setGroup('sign');s.textContent='';await new Promise(r=>setTimeout(r,400));return {t:s.textContent,group:f.App.group};});
+    /* Fill in chosen again while its message still shows (Forms, then Fill in, within the message's 2.4 s): the message stays */
+    await fi42.waitForTimeout(2600);
+    await fi42.click('#rail [data-group="forms"]');await fi42.waitForTimeout(300);await fi42.click('#strip [data-act="formpreview"]');await fi42.waitForTimeout(300);
+    await fi42.click('#rail [data-group="forms"]');await fi42.waitForTimeout(300);await fi42.click('#strip [data-act="formpreview"]');await fi42.waitForTimeout(500);
+    const twice42=await status42();
     const filled=x=>x.fill.group==='sign'&&x.fill.t==='Fill in your form here. Go back to Forms to keep editing it.';
     ok('Fill in’s message stays in the status line, with fields and without, and Sign chosen from the rail still shows its hint (v2.0.0)',filled(with42)&&filled(without42)&&/^Click a highlighted field/.test(with42.rail.t)&&/^Use Text, Date and marks/.test(without42.rail.t),[with42,without42]);
     ok('the Sign hint still shows when an older message runs out while the field models load (v2.0.0)',exp42.group==='sign'&&/^Use Text, Date and marks/.test(exp42.t),exp42);
+    ok('Fill in chosen again while its message still shows keeps the message (v2.0.0)',twice42.group==='sign'&&twice42.t==='Fill in your form here. Go back to Forms to keep editing it.',twice42);
     await fi42.close();
   }
   /* EB3: the tour's own note is drawn on its page (it has an appearance stream) */
