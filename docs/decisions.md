@@ -124,6 +124,7 @@ The user's answers to Claude's questions after the move to Claude Code (December
 - **New in the tour:** Export's Password and Print; Organize's Delete and pages copied between open documents; Sign's Check mark for forms without fields; a dropdown's options in the Forms panel.
 - The redaction wording the v1.9.1 decisions asked for is kept (a black box isn't enough; redaction deletes the text and pictures underneath).
 - **The scanned letter has a page of its own,** after the OCR page, as the upside-down page has one for Organize: the scan alone, over the whole page. OCR skips a page with text of its own unless Also pages that already have text is ticked, and Straighten pages refuses it, so the letter couldn't share the OCR page with its heading and steps (ticking the box would also read those, and Find would list them twice).
+- A small fix the walkthrough found (Claude's): Fill in's message in the status line (how to get back to Forms) stays; the Sign group's own hint, ready a moment later, used to replace it at once.
 
 ## Design direction ("light table")
 - Desk `#E4E7EC` (dark `#14171C`), chrome `#FAFBFC` (dark `#1C2027`), ink `#1E2430`, the blue-pencil accent `#2E5BD8`, and the highlighter `#F5D547` only for the active tool; IBM Plex Sans with tabular numbers.

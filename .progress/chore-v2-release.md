@@ -205,6 +205,7 @@ Remove the rows for the steps that left the tour:
 
 ## Checklist
 
+- [x] R2-2: Fill in's message stays (src/fillsign.js, a browser row, docs); the row fails without the fix
 - [x] R2-1: the scanned letter on a page of its own (tour, unit and browser rows, docs)
 - [x] tour.js: TOUR_PAGES, TOUR_END, the cover from data, closing box on the last page, view/export drawers removed
 - [x] unit rows replaced
@@ -238,9 +239,12 @@ Seen in round 2: Straighten tilted pages first is on by default, so step 2 alrea
 Left open (not the tour's text):
 
 - With Also pages that already have text ticked, nothing filters recognized words against the page's own text (`ocrPage`, `ocrOwn`), so Find could count such words twice (app behaviour; the tour no longer sends the reader there). Not checked with real Tesseract.
-- Fill in's hint flash is replaced in the status line by the Sign group's hint (app behaviour, seen beside the walkthrough; the step works).
 
 - After the walkthrough's fixes: build.sh, node --check, the unit suite and the trimmed Stage 7 part 4 with After part 4 (modes 3 and 5: 11 passed each).
+
+## Round 2, done
+
+- R2-1 and R2-2. Unit 1355 passed. Trimmed Chromium run (Stage 7 part 4, After part 4, R r10 to r12, Page clipboard step 4, group H2) in mode 3 and mode 5: 58 passed each. Pages 9 to 11 rendered with pdfium and looked at.
 
 ## Next step
 

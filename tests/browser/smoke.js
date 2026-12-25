@@ -10848,6 +10848,32 @@ print(json.dumps([[d['name'],sorted((json.loads(z.read(d['state'])).get('math') 
     ok('the tour’s OCR steps work on its scanned letter with the defaults: the page has no text of its own (the OCR page has), Recognize text reads it (a stand-in for tesseract.js) and Straighten pages levels it (v2.0.0)',own42[0]===true&&own42[1]===false&&cur42===9&&rec42.words>0&&/recognized \d+ words/i.test(rec42.toast)&&!/no page was recognized|already had text/i.test(rec42.toast)&&back42.objs===0&&!back42.ocr&&/Straightened the page by 2\.[3-7]°/.test(str42)&&!/text of its own/.test(str42),[own42,cur42,rec42,back42,str42]);
     await to42.close();
   }
+  /* v2.0.0: Fill in's message stays in the status line when the Sign group's own hint is ready after the field models; choosing Sign from the rail still shows the hint. On a document with fields (the tour) and on one without (test.pdf). */
+  {
+    const fi42=await b.newPage({viewport:{width:1600,height:900}});fi42.on('pageerror',e=>errs.push(e.message));
+    await fi42.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    await fi42.goto('http://127.0.0.1:'+HP+'/index.html');await fi42.waitForFunction(()=>window.__f);await fi42.waitForTimeout(1500);
+    const status42=()=>fi42.evaluate(async()=>{await Promise.all([...__f.Viewer.views.values()].filter(v=>v.visible&&v.p.src!=null).map(v=>__f.FieldModel.get(v.p)));return {t:document.querySelector('#status').textContent,group:__f.App.group};});
+    const try42=async()=>{
+      await fi42.waitForTimeout(2600);/* any earlier message has gone */
+      await fi42.click('#rail [data-group="forms"]');await fi42.waitForTimeout(300);
+      await fi42.click('#strip [data-act="formpreview"]');await fi42.waitForTimeout(500);
+      const fill=await status42();
+      await fi42.waitForTimeout(2600);
+      await fi42.click('#rail [data-group="forms"]');await fi42.waitForTimeout(300);
+      await fi42.click('#rail [data-group="sign"]');await fi42.waitForTimeout(500);
+      return {fill,rail:await status42()};
+    };
+    await fi42.click('.t-tour');await fi42.waitForFunction(()=>__f.App.docName==='Folio tour.pdf'&&!!document.querySelector('#pages .pw canvas'),null,{timeout:20000});await fi42.waitForTimeout(500);
+    await fi42.evaluate(()=>__f.goToPage(2));await fi42.waitForTimeout(900);
+    const with42=await try42();
+    const [fc42]=await Promise.all([fi42.waitForEvent('filechooser'),fi42.click('#top [data-act="open"]')]);await fc42.setFiles(path.join(process.argv[2],'test.pdf'));
+    await fi42.waitForFunction(()=>__f.App.docName==='test.pdf'&&!!document.querySelector('#pages .pw canvas'),null,{timeout:20000});await fi42.waitForTimeout(900);
+    const without42=await try42();
+    const filled=x=>x.fill.group==='sign'&&x.fill.t==='Fill in your form here. Go back to Forms to keep editing it.';
+    ok('Fill in’s message stays in the status line, with fields and without, and Sign chosen from the rail still shows its hint (v2.0.0)',filled(with42)&&filled(without42)&&/^Click a highlighted field/.test(with42.rail.t)&&/^Use Text, Date and marks/.test(without42.rail.t),[with42,without42]);
+    await fi42.close();
+  }
   /* EB3: the tour's own note is drawn on its page (it has an appearance stream) */
   await e42(()=>__f.goToPage(3));await p42.waitForTimeout(900);
   const nd42=await e42(()=>{const f=__f,n=f.FileCm.list.find(e=>e.sub==='Text'),p=f.App.pages[3],v=f.Viewer.views.get(p.id),cv=v&&v.canvas;

@@ -659,8 +659,10 @@ group('sign').note='';
 bus.on('group',async id=>{
   document.body.dataset.group=id;
   if(id!=='sign'||!App.pages.length) return;
+  /* a message set while the field models load (Fill in's) stays: the hint would replace it */
+  const was=$('#status')?.textContent;
   const vs=[...Viewer.views.values()].filter(v=>v.visible&&v.p.src!=null),ms=await Promise.all(vs.map(v=>FieldModel.get(v.p)));
-  if(App.group!=='sign') return;
+  if(App.group!=='sign'||$('#status')?.textContent!==was) return;
   flash(ms.some(m=>m?.fields.length)?'Click a highlighted field to fill it in. Text, Date and marks work anywhere on the page.':'Use Text, Date and marks to fill in the page, then add your signature.');
 });
 Boot.push(()=>{document.body.dataset.group=App.group;});

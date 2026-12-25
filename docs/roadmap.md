@@ -499,6 +499,7 @@ The user's part of the final test: a checklist of only what Claude's tests could
 ### v2.0.0 The release (chore/v2-release)
 - The final checkpoint found nothing to fix (2026-12-25); the user asked for a shorter tour: "Just make sure to update the tour document. I'm wondering if you can make it less verbose, highlighting the most useful features first?" (done: 11 pages, short steps on the tool pages, the most useful tools first).
 - The tour's scanned letter has a page of its own, so the OCR page's steps work as written with the dialog's defaults (the walkthrough found they didn't, on main either).
+- Fill in's message stays in the status line instead of being replaced by the Sign group's hint (found by the walkthrough).
 - What the final checkpoint found, fixed with tests, through the same steps as any version (suites, an Opus review, the browser check). If a fix needs the user's device to confirm, the tag waits for their word.
 - README.md: "Coming in version 2.0" goes, and "What it does" is read through; status.md and decisions.md brought up to date.
 - `FOLIO_BUILD` v2.0.0, the root folio.html, the merge, then the tag v2.0.0.
