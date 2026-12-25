@@ -232,9 +232,11 @@ Remove the rows for the steps that left the tour:
 
 ## Deviations
 
-Round 2 (the main session's decisions, helpers/v200_r2.md). The first fix round had told the reader to tick Also pages that already have text, because the OCR page has 20 or more characters of its own (`ocrOwnText`), so OCR skipped it and Straighten pages refused it. The tick is replaced: with it, real OCR would also read the page's heading and steps and lay copies over them (Find would list them twice). The scanned letter now has a page of its own (page 10, `scan:true`), the scan alone, so the OCR steps say "The next page", and the line 'Then try Straighten pages to level the scan.' is back in the picture. 11 pages, `TOUR_PRACTICE.ocr` gone.
+Round 2 (the main session's decisions, helpers/v200_r2.md). The first fix round had told the reader to tick Also pages that already have text, because the OCR page has 20 or more characters of its own (`ocrOwnText`), so OCR skipped it and Straighten pages refused it. The tick is replaced: with it, real OCR would also read the page's heading and steps and lay copies over them (Find would list them twice). The scanned letter now has a page of its own (page 10, `scan:true`), the scan alone, so the OCR steps say "The next page", and the picture has a closing line about levelling again. 11 pages, `TOUR_PRACTICE.ocr` gone.
 
-Seen in round 2: Straighten tilted pages first is on by default, so step 2 already levels the letter (toast 'Straightened 1 page; recognized 23 words.' in the test), and Straighten pages after it says 'This page is already straight'. Step 4's text is kept as given; for the main session to judge.
+Seen in round 2: Straighten tilted pages first is on by default, so step 2 already levels the letter (toast 'Straightened 1 page; recognized 23 words.' in the test), and Straighten pages after it says 'This page is already straight'. The walkthrough found that step 4 and the letter's line 'Then try Straighten pages to level the scan.' both sent the reader to a tool with nothing left to do, so both changed: step 4 is 'Recognize or Straighten pages levels a crooked scan like this one.' (shorter than before, true on either path) and the letter says 'Recognizing also levels this crooked page.'
+
+Declined in round 2: at 1400x900 the status line cuts Fill in's message before 'Go back to Forms' (the message's text is main's and the decisions file quotes it; only the hint that overwrote it was to change).
 
 Left open (not the tour's text):
 

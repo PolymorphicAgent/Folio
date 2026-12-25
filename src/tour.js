@@ -70,7 +70,7 @@ const TOUR_PAGES=[
     'The next page is a scanned letter: a picture, so you can’t select its words yet.',
     'On that page, open OCR, choose Recognize text, then Recognize. The first time, Folio downloads the English language data.',
     'Now select and copy its words, or press Ctrl+F to find the pelican.',
-    'Straighten pages levels a scan that went in at an angle, like this one.']},
+    'Recognize or Straighten pages levels a crooked scan like this one.']},
   {t:'A scanned letter',scan:true},
   {t:'Forms',c:'make forms others can fill in',i:'Turn any page into a form people can fill in, in Folio or any PDF app.',p:'forms',s:[
     'Choose Text field (T) and drag a box over the line after Company.',
@@ -100,7 +100,7 @@ const tourScan=()=>tourCanvas(1275,1650,(g,w,hh)=>{
   for(let i=0;i<4800;i++){g.fillStyle=`rgba(80,70,50,${(rnd()*0.12).toFixed(3)})`;g.fillRect(rnd()*w,rnd()*hh,1+rnd()*2,1+rnd()*2);}
   g.save();g.translate(w/2,hh/2);g.rotate(2.5*Math.PI/180);g.translate(-w/2,-hh/2);
   g.fillStyle='#1E1E1E';g.font='34px Georgia, "Times New Roman", serif';
-  ['Hello from the scanner!','','This letter went through a scanner at a slight angle.','Folio can read it: OCR turns the picture into words','you can select, copy and search.','','Somewhere in this letter there is a pelican.','Once the text is recognized, press Ctrl+F to find it.','Then try Straighten pages to level the scan.','','Best wishes,','The Folio tour'].forEach((t,i)=>g.fillText(t,150,220+i*58));
+  ['Hello from the scanner!','','This letter went through a scanner at a slight angle.','Folio can read it: OCR turns the picture into words','you can select, copy and search.','','Somewhere in this letter there is a pelican.','Once the text is recognized, press Ctrl+F to find it.','Recognizing also levels this crooked page.','','Best wishes,','The Folio tour'].forEach((t,i)=>g.fillText(t,150,220+i*58));
   g.restore();
 },'image/jpeg',0.86);
 /* the Redact page's practice signature: a picture, so a box over it takes it out of the file (lines the page draws are only hidden). In points, the
