@@ -35,10 +35,19 @@ browser suites are not run on this branch (their setup downloads): the owner run
 
 - The docs: `hosting.md`, `notes/feedback.md`, `decisions.md`, `status.md`, `files.md`, `testing.md` (104 server checks).
 
+- MP's integration (December 2026): both real servers together with a stand-in ntfy, on this branch's server and on a75e784's. A report
+  sent from MP's form is kept as `app: "mp"` in the order id, at, done, app; the panel shows it under Master Procrastinator and not
+  under Folio; ntfy got the kind alone; neither log held the report, the key or an address. a75e784's server takes nothing (404).
+  Server 104/104, deploy 117/117; `tests/server/report-vectors.json` is byte for byte MP's file; `docker compose config` reads the
+  template as it is and uncommented. Three more mutations of the mp route's address and refusal line were caught.
+- The browser suite's feedback sections (`tests/browser/smoke.js`, stage 8 parts 3a and 3b, and the served-by-feedback.js formula row)
+  were read against the new code, not run: with no mp report every path they take answers as before (the page's bytes too), so no
+  check is expected to change.
+
 ## Next step
 
-MP's integration: both real servers together, both suites once more, and the browser suite's feedback section read against the new code
-(`tests/browser/smoke.js`, stage 8; not run). Before the merge, the last commit deletes this note.
+MP's review. Before the merge the user runs the unit and browser suites (not run here: their setup downloads). The branch's last commit
+deletes this note, after what matters in it is in docs/notes/feedback.md.
 
 ## Gotchas
 
