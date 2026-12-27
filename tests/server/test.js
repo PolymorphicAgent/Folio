@@ -378,6 +378,90 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
      if(got2!==want) res.push([days,done,got2,want]);
    }
    ok('Master Procrastinator’s reports are kept 365 days, 30 once done, whatever KEEP_DAYS and KEEP_DONE_DAYS say; Folio’s go by them',!res.length,res);}
+  /* ===== the data folder's other files, and an append that fails half-way ===== */
+  {const D=864e5,iso=d=>new Date(Date.now()-d*D).toISOString();
+   const cut=(id,at,app=true)=>`{"id":"${id}","at":"${at}","done":null,`+(app?'"app":"mp",':'')+'"kind":"problem","text":"cut';
+   const mpOld=cut('old',iso(366)),mpNew=cut('new',iso(10)),mpNoAt='{"id":"none","app":"mp","kind":"problem","text":"cut',mpBadAt=cut('bad','no date'),
+     folio=cut('folio',iso(999),false),quoting=JSON.stringify({id:'q',at:iso(999),done:null,kind:'idea',text:'"app":"mp","at":"2000-01-01"'}).slice(0,-2),
+     /* a Folio line cut inside a character */
+     half=Buffer.concat([Buffer.from(cut('half','2020-01-01T00:00:00Z',false)+' caf'),Buffer.from([0xc3])]);
+   const file=(...l)=>Buffer.concat(l.flatMap(x=>[Buffer.from(x),Buffer.from('\n')]));
+   const before=file(mpOld,folio,mpNew,quoting,mpNoAt,half,mpBadAt),after=file(folio,mpNew,quoting,half);
+   const d=fs.mkdtempSync(path.join(os.tmpdir(),'fbbad-')),bf=path.join(d,'reports.bad.jsonl'),st=new S.Store(d);
+   const none=st.trimBad();
+   fs.writeFileSync(bf,before);
+   const gone=st.trimBad(),left=fs.readFileSync(bf);
+   const long=new Date('2020-01-01T00:00:00Z');fs.utimesSync(bf,long,long);
+   const again=st.trimBad();
+   ok('a year on, an unreadable line of Master Procrastinator’s goes (at once without a readable date); younger ones and every Folio line stay byte for byte, one that quotes app mp too',
+     none===0&&gone===3&&left.equals(after),[none,gone,left.toString('latin1')]);
+   ok('with nothing to remove reports.bad.jsonl isn’t written',again===0&&fs.statSync(bf).mtimeMs===long.getTime()&&!fs.existsSync(bf+'.tmp'),[again,fs.statSync(bf).mtime]);
+   fs.rmSync(d,{recursive:true,force:true});
+
+   /* the service itself, at its start and at a sweep (its six-hour timer, caught here and run by hand), with the route on and off */
+   const res=[];
+   for(const route of [KEY,'']){
+     const dd=fs.mkdtempSync(path.join(os.tmpdir(),'fbsweep-')),f=path.join(dd,'reports.jsonl'),b=path.join(dd,'reports.bad.jsonl');
+     const rec=(id,x)=>JSON.stringify({id,at:iso(400),done:null,...x,kind:'idea',text:id,steps:'',email:'',details:null})+'\n';
+     fs.writeFileSync(f,rec('mine',{app:'mp'})+rec('folios'));fs.writeFileSync(b,before);
+     fs.writeFileSync(f+'.tmp',rec('mine',{app:'mp'}));fs.writeFileSync(b+'.tmp',before);
+     let tick=null,svc=null;const real=global.setInterval,log=console.log,said=[],quiet=fn=>{console.log=(...a)=>said.push(a.join(' '));try{return fn();}finally{console.log=log;}};
+     global.setInterval=fn=>{tick=fn;return {unref(){}};};
+     try{svc=quiet(()=>S.start(S.config({PORT:'0',PANEL_PORT:'0',BIND_HOST:'127.0.0.1',PANEL_BIND_HOST:'127.0.0.1',DATA_DIR:dd,KEEP_DAYS:'0',FEEDBACK_PROXY_KEY:route})));}
+     finally{global.setInterval=real;}
+     await Promise.all([svc.pub,svc.pan].map(s=>s.listening?null:new Promise(r=>s.once('listening',r))));
+     const start={bad:fs.readFileSync(b).equals(after),ids:svc.store.list.map(r=>r.id).join(),kept:lines(dd).map(r=>r.id).join(),tmp:fs.existsSync(f+'.tmp')||fs.existsSync(b+'.tmp')};
+     const young=cut('young',iso(1));
+     fs.appendFileSync(b,cut('later',iso(400))+'\n'+young+'\n');
+     quiet(tick);
+     const swept=fs.readFileSync(b).equals(Buffer.concat([after,file(young)]));
+     /* a rewrite that fails is said, and nothing else happens */
+     fs.appendFileSync(b,cut('stuck',iso(400))+'\n');
+     const ren=fs.renameSync;let threw='';
+     fs.renameSync=()=>{throw new Error('no room');};
+     try{quiet(tick);}catch(e){threw=e.message;}finally{fs.renameSync=ren;}
+     const failed=!threw&&said.some(l=>/reports\.bad\.jsonl couldn’t be trimmed: no room/.test(l))&&fs.readFileSync(b,'latin1').includes('"stuck"');
+     /* by the route: an append cut half-way is answered 500, and the next report is there after a restart */
+     let sent=null;
+     if(route){
+       const at='http://127.0.0.1:'+svc.pub.address().port+'/api/feedback',add=fs.appendFileSync;
+       fs.appendFileSync=(to,data)=>{add(to,String(data).slice(0,100));throw new Error('no room');};
+       let a;console.log=()=>{};
+       try{a=await call('POST',at+'/mp',via('5.5.9.1'),mpBody());}finally{fs.appendFileSync=add;console.log=log;}
+       console.log=()=>{};
+       let c5;try{c5=await call('POST',at,{},{...good,text:'after the cut'});}finally{console.log=log;}
+       const back=new S.Store(dd).load();
+       sent={a:a.status,c:c5.status,texts:back.list.map(r=>r.text),bad:back.bad,whole:back.list.some(r=>r.id===c5.j?.id)};
+     }
+     for(const s of [svc.pub,svc.pan]){s.closeAllConnections();s.close();}
+     res.push({start,swept,failed,sent});
+     fs.rmSync(dd,{recursive:true,force:true});
+   }
+   ok('at the start and at each sweep, the route on or off: old unreadable lines of Master Procrastinator’s go, its reports go after a year though KEEP_DAYS is 0, and a leftover .tmp goes',
+     res.every(r=>r.start.bad&&r.start.ids==='folios'&&r.start.kept==='folios'&&!r.start.tmp&&r.swept),res);
+   ok('a rewrite of reports.bad.jsonl that fails is logged, and the service goes on',res.every(r=>r.failed),res);
+   ok('after an append that failed half-way the next report is kept on a line of its own, and is there after a restart',res[0].sent.a===500&&res[0].sent.c===201&&res[0].sent.whole&&res[0].sent.bad===1
+     &&res[0].sent.texts.join()==='folios,after the cut',res[0].sent);}
+  {const d=fs.mkdtempSync(path.join(os.tmpdir(),'fbtorn-')),f=path.join(d,'reports.jsonl'),bf=path.join(d,'reports.bad.jsonl');
+   const rec=id=>({id,at:'2026-10-01T00:00:00Z',done:null,kind:'idea',text:id}),line=id=>JSON.stringify(rec(id))+'\n';
+   const s=new S.Store(d).load(),add=fs.appendFileSync,fails=r=>{fs.appendFileSync=(to,data)=>{add(to,data.slice(0,20));throw new Error('no room');};try{s.add(r);return false;}catch(e){return true;}finally{fs.appendFileSync=add;}};
+   s.add(rec('a'));
+   const t1=fails(rec('b'));s.add(rec('c'));s.add(rec('d'));
+   const x=fs.readFileSync(f,'utf8'),ids=s.list.map(r=>r.id).join();
+   const t2=fails(rec('e'));s.save();s.add(rec('f'));
+   const y=fs.readFileSync(f,'utf8');
+   ok('a failed append keeps nothing; the next append, and only that one, starts a new line, and a save leaves nothing to start after',t1&&t2&&ids==='a,c,d'
+     &&x===line('a')+line('b').slice(0,20)+'\n'+line('c')+line('d')&&y===line('a')+line('c')+line('d')+line('f'),[x,y]);
+   /* a copy left without the file it was to replace is kept: it's all there is */
+   fs.rmSync(f);fs.writeFileSync(f+'.tmp',line('t'));new S.Store(d).load();
+   const alone=fs.existsSync(f+'.tmp');
+   fs.writeFileSync(f,line('a'));new S.Store(d).load();
+   ok('load removes a leftover reports.jsonl.tmp once reports.jsonl was read, not before',alone&&!fs.existsSync(f+'.tmp'),[alone]);
+   fs.writeFileSync(bf,'cut in the other file');fs.writeFileSync(f,line('a')+'{"cut\n');new S.Store(d).load();
+   ok('a line moved to reports.bad.jsonl starts its own line there',fs.readFileSync(bf,'utf8')==='cut in the other file\n{"cut\n',fs.readFileSync(bf,'utf8'));
+   fs.writeFileSync(bf+'.tmp','a copy');new S.Store(d).load();
+   ok('load removes a leftover reports.bad.jsonl.tmp too, when there is nothing to trim',!fs.existsSync(bf+'.tmp')&&fs.existsSync(bf));
+   fs.rmSync(d,{recursive:true,force:true});}
   await up();
   await down();nt.close();fs.rmSync(dir,{recursive:true,force:true});fs.rmSync(site,{recursive:true,force:true});
   console.log(`${pass} passed, ${fail} failed`);process.exit(fail?1:0);

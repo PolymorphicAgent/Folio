@@ -379,25 +379,52 @@ function loginPage(nonce,bad){
 
 /* ===== The service ===== */
 class Store{
-  constructor(dir){this.dir=dir;this.file=path.join(dir,'reports.jsonl');this.badFile=path.join(dir,'reports.bad.jsonl');this.list=[];this.bad=0;}
+  constructor(dir){this.dir=dir;this.file=path.join(dir,'reports.jsonl');this.badFile=path.join(dir,'reports.bad.jsonl');this.list=[];this.bad=0;this.torn=false;}
   /* reads the reports; lines that can't be read (a write cut short by a crash is usually the last one) go to reports.bad.jsonl
-     and out of reports.jsonl, so they're kept and the next save doesn't lose them; a last line missing its newline gets one */
+     and out of reports.jsonl, so they're kept and the next save doesn't lose them; a last line missing its newline gets one.
+     A .tmp left by a crash is a copy whose rename never came: it goes once the file it was to replace has been read, or it
+     would keep reports for ever */
   load(){
     fs.mkdirSync(this.dir,{recursive:true});
-    let s='';
-    try{s=fs.readFileSync(this.file,'utf8');}catch(e){if(e.code!=='ENOENT') throw e;}
+    let s='',read=false;
+    try{s=fs.readFileSync(this.file,'utf8');read=true;}catch(e){if(e.code!=='ENOENT') throw e;}
+    if(read) fs.rmSync(this.file+'.tmp',{force:true});
+    if(fs.existsSync(this.badFile)) fs.rmSync(this.badFile+'.tmp',{force:true});
     const bad=[];
     for(const l of s.split('\n')){
       if(!l.trim()) continue;
       try{const r=JSON.parse(l);if(r&&typeof r==='object'&&typeof r.id==='string') this.list.push(r);else bad.push(l);}catch(e){bad.push(l);}
     }
     this.bad=bad.length;
-    if(bad.length){fs.appendFileSync(this.badFile,bad.map(l=>l+'\n').join(''));this.save();}
+    if(bad.length){
+      /* a line cut short in that file too (a full disk) must not take the next one with it */
+      let cut=false;
+      try{const was=fs.readFileSync(this.badFile,'latin1');cut=!!was&&!was.endsWith('\n');}catch(e){if(e.code!=='ENOENT') throw e;}
+      fs.appendFileSync(this.badFile,(cut?'\n':'')+bad.map(l=>l+'\n').join(''));this.save();
+    }
     else if(s&&!s.endsWith('\n')) fs.appendFileSync(this.file,'\n');
     return this;
   }
-  add(r){fs.appendFileSync(this.file,JSON.stringify(r)+'\n');this.list.push(r);}
-  save(){const t=this.file+'.tmp';fs.writeFileSync(t,this.list.map(r=>JSON.stringify(r)+'\n').join(''));fs.renameSync(t,this.file);}
+  /* after an append that failed half-way (a full disk) the next one starts its own line: a report answered as kept is kept,
+     and never one line with what was cut off */
+  add(r){
+    try{fs.appendFileSync(this.file,(this.torn?'\n':'')+JSON.stringify(r)+'\n');}
+    catch(e){this.torn=true;throw e;}
+    this.torn=false;this.list.push(r);
+  }
+  save(){const t=this.file+'.tmp';fs.writeFileSync(t,this.list.map(r=>JSON.stringify(r)+'\n').join(''));fs.renameSync(t,this.file);this.torn=false;}
+  /* a Master Procrastinator report is kept a year wherever it is: an unreadable line of one goes when it's older, or has no
+     date to read (its record's order, id, at, done, app, puts both before anything a reporter wrote). Folio's lines stay byte
+     for byte (latin1: a character for a byte), and in their texts a quote is escaped, so they never match. Written only when a
+     line goes; gives how many went */
+  trimBad(now=Date.now()){
+    let s;
+    try{s=fs.readFileSync(this.badFile,'latin1');}catch(e){if(e.code==='ENOENT') return 0;throw e;}
+    const lines=s.split('\n'),keep=lines.filter(l=>!l.includes('"app":"mp"')||now-Date.parse((/"at":"([^"]*)"/.exec(l)||[])[1])<=MP_KEEP_DAYS*864e5);
+    const gone=lines.length-keep.length;
+    if(gone){const t=this.badFile+'.tmp';fs.writeFileSync(t,keep.join('\n'),'latin1');fs.renameSync(t,this.badFile);}
+    return gone;
+  }
 }
 const TYPES={'.html':'text/html; charset=utf-8','.json':'application/json; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8',
   '.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.ico':'image/x-icon','.txt':'text/plain; charset=utf-8','.webmanifest':'application/manifest+json'};
@@ -605,6 +632,7 @@ function start(c=config()){
     const n=store.list.length;
     store.list=retain(store.list,Date.now(),c);
     if(store.list.length!==n){try{store.save();}catch(e){}console.log('dropped',n-store.list.length,'old report(s)');}
+    try{const k=store.trimBad();if(k) console.log('dropped',k,'old unreadable line(s) from reports.bad.jsonl');}catch(e){console.log('reports.bad.jsonl couldn’t be trimmed:',e.message);}
     lim.sweep();mpLim.sweep();tries.sweep();sessions.sweep();
   };
   sweep();

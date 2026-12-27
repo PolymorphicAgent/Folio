@@ -11,7 +11,7 @@ browser suites are not run on this branch (their setup downloads): the owner run
 
 ## Checklist
 
-- [ ] Item 1: the route `POST /api/feedback/mp`, `FEEDBACK_PROXY_KEY`, the forwarded address, its own limiter, `app` stored, the mp rules (kind-only alert, pinned retention, no address in logs), the shared report vectors (Folio 1).
+- [x] Item 1: the route `POST /api/feedback/mp`, `FEEDBACK_PROXY_KEY`, the forwarded address, its own limiter, `app` stored, the mp rules (kind-only alert, pinned retention, no address in logs), the shared report vectors (Folio 1).
 - [ ] Item 2: the panel's by-app view and filter (Folio 2).
 - [ ] Item 3: `deploy/` (the `mp-feedback` network, commented join lines, `.env.example`, README) (Folio 2).
 - [ ] Item 6: the docs (Folio 2).
@@ -23,7 +23,15 @@ browser suites are not run on this branch (their setup downloads): the owner run
   record. `take()` in `publicHandler` is now the one path both routes keep a report by.
 - The mp rules: the alert names only the kind, kept 365 days and 30 once done whatever the settings say, no address in the log, 3 seconds
   whatever `MIN_SECONDS` says, the start line.
+- The two other files: `Store.trimBad()` (at the start and each sweep) drops an unreadable mp line after a year, `load()` removes a leftover
+  `.tmp` (of either file), and a failed append no longer runs into the next report.
 
 ## Next step
 
-Folio 1: the two other files of the data folder (the unreadable lines' year, the leftover `.tmp`, a failed append).
+Folio 2: items 2, 3 and 6 as MP's brief says (the panel's by-app view, `deploy/`, `docs/`), with their tests.
+
+## Gotchas
+
+- `tests/server/test.js`: `X(env)` starts a second service on the main ports (the main one is down there); the sweep is run by catching
+  `setInterval` around an in-process `S.start`. The tests can't run from a folder below a `"type": "module"` package.
+- For `docs/testing.md`: `node tests/server/test.js` prints 92 checks after Folio 1.
