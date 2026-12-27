@@ -14,7 +14,7 @@ browser suites are not run on this branch (their setup downloads): the owner run
 - [x] Item 1: the route `POST /api/feedback/mp`, `FEEDBACK_PROXY_KEY`, the forwarded address, its own limiter, `app` stored, the mp rules (kind-only alert, pinned retention, no address in logs), the shared report vectors (Folio 1).
 - [x] Item 2: the panel's by-app view and filter (Folio 2).
 - [x] Item 3: `deploy/` (the `mp-feedback` network, commented join lines, `.env.example`, README) (Folio 2).
-- [ ] Item 6: the docs (Folio 2).
+- [x] Item 6: the docs (Folio 2).
 
 ## Done
 
@@ -33,9 +33,12 @@ browser suites are not run on this branch (their setup downloads): the owner run
 - `deploy/`: the two `mp-feedback` places commented out in the template (checked with `docker compose config` as is and uncommented; a
   server test pins them commented), `# FEEDBACK_PROXY_KEY=` in `.env.example`, a section in the README. Docker itself was not run.
 
+- The docs: `hosting.md`, `notes/feedback.md`, `decisions.md`, `status.md`, `files.md`, `testing.md` (104 server checks).
+
 ## Next step
 
-Item 6 (`docs/`).
+MP's integration: both real servers together, both suites once more, and the browser suite's feedback section read against the new code
+(`tests/browser/smoke.js`, stage 8; not run). Before the merge, the last commit deletes this note.
 
 ## Gotchas
 

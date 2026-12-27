@@ -69,7 +69,7 @@ The order matters: that app's compose file makes the network, and Folio's `up` f
 2. Here, update as usual: `bash Folio/deploy/update.sh`.
 3. Join the network. In `docker-compose.folio.yml`, uncomment the line under the service's `networks:` and the two lines under `networks:` at the end. In a shared `docker-compose.yml`, give the `folio:` service `networks:` with both `default` and `mp-feedback` (without `default` it loses its published ports), and add under the file's top-level `networks:` the entry `mp-feedback:` with `external: true`. There update.sh stops once to show the template's change (exit code 3): make the edit, and run it with `--applied`.
 4. Make a key, `openssl rand -hex 32`, and put it in Folio's `.env` as `FEEDBACK_PROXY_KEY=<the key>`, without quotes. Never commit it.
-5. `bash Folio/deploy/update.sh` (with `--applied` if it stopped) recreates the container with the key; `docker compose restart` doesn't read `.env` again. The first line of `docker logs folio` now ends with `Master Procrastinator's reports on (alerts name only the kind; kept 365 days, 30 once done)`.
+5. `bash Folio/deploy/update.sh` (with `--applied` if it stopped) recreates the container with the key; `docker compose restart` doesn't read `.env` again. The `Folio feedback:` line in `docker logs folio` now ends with `Master Procrastinator's reports on (alerts name only the kind; kept 365 days, 30 once done)`.
 6. Put the same key in that site's `.env` and recreate its container (its README says how), then send one test report and look for it in the panel.
 
 A copy of `docker-compose.folio.yml` that you edited counts as yours: from now on, when its template changes, update.sh shows the change and waits for `--applied`.
@@ -78,7 +78,7 @@ A copy of `docker-compose.folio.yml` that you edited counts as yours: from now o
 
 | In `docker logs folio` | What it means, and what to do |
 |---|---|
-| `Master Procrastinator's reports on (...)`, at the end of the first line | The route is on. |
+| `Master Procrastinator's reports on (...)`, at the end of the `Folio feedback:` line | The route is on. |
 | `FEEDBACK_PROXY_KEY is not 32 to 256 letters, digits, - or _` | The route is off. Fix the value in `.env` (no quotes, no spaces), then run update.sh. |
 | `refused a request for Master Procrastinator's reports: no key, or a wrong one` (once an hour at most) | The two `.env` files hold different keys, or someone else called the route: nothing was kept. |
 
@@ -93,7 +93,7 @@ A copy of `docker-compose.folio.yml` that you edited counts as yours: from now o
 - **Once Folio has joined, it needs `mp-feedback` to start.** On Master Procrastinator's side use `stop` and `up -d`, not `down`. With Folio running, `down` there can't remove the network and says so (harmless); with Folio stopped it does remove it, as `docker network prune` does, and Folio's next `up` fails because the network isn't found. The way out: `up -d` that site first, which makes the network again, then `up -d` Folio (add `--force-recreate` if it still says the network isn't found). Or comment Folio's lines out again, which is the only way if that site was rolled back to a version without the network.
 - That app's container can reach the panel's port over this network, so `PANEL_KEY` must be set.
 - `mp-feedback` normally lies in the default `TRUSTED_PROXIES`, so that container would also be believed about a visitor's address on Folio's own `/api/feedback`. To leave it out, set `TRUSTED_PROXIES` to loopback and the subnet of Folio's own default network: `docker network ls` shows its name (it ends in `_default`), `docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}}{{end}}' <name>` prints the subnet, and the setting is `TRUSTED_PROXIES=127.0.0.0/8,::1,<that subnet>`. Look again after the network has been removed and made anew.
-- Rolled back to a version from before this, Folio takes no new reports of that app, shows the kept ones as its own and keeps them by `KEEP_DAYS` and `KEEP_DONE_DAYS` (with `KEEP_DAYS=0`, for ever: delete them in the panel yourself).
+- Rolled back to a version from before this, Folio takes no new reports of that app, shows the kept ones as its own and keeps them by `KEEP_DAYS` and `KEEP_DONE_DAYS` (with `KEEP_DAYS=0`, open ones for ever: delete them in the panel yourself).
 
 ## Test checklist
 
