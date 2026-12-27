@@ -54,7 +54,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   {const SS=new S.Sessions(),tk=SS.create();
    ok('the panel’s key: a signed-in session’s cookie or the key itself (Bearer); with no key set, open',S.authed({},'')&&S.authed({cookie:'a=1; fbk='+tk},'k',SS)&&!S.authed({cookie:'fbk=nope'},'k',SS)&&!S.authed({cookie:'fbk='+tk},'k')&&S.authed({authorization:'Bearer k'},'k',SS)&&!S.authed({authorization:'Bearer x'},'k',SS)&&!S.authed({},'k',SS));}
   {const VW=s=>S.viewOf(new URLSearchParams(s));
-   ok('the panel’s view from its address: defaults left out of links, nonsense ignored',S.qs(VW(''))===''&&JSON.stringify(VW(''))===JSON.stringify({show:'open',q:'',sort:'new',per:10,page:1})
+   ok('the panel’s view from its address: defaults left out of links, nonsense ignored',S.qs(VW(''))===''&&JSON.stringify(VW(''))===JSON.stringify({show:'open',app:'all',q:'',sort:'new',per:10,page:1})
      &&S.qs(VW('show=done&q=zoom%20in&sort=ideas&per=25&page=3'))==='?show=done&q=zoom+in&sort=ideas&per=25&page=3'&&S.qs(VW('show=evil&sort=constructor&per=7&page=-2'))===''&&VW('page=abc').page===1);}
   {const D=864e5,t0=Date.parse('2026-10-01T12:00:00Z'),mk=(i,kind,text,x={})=>({id:'r'+i,at:new Date(t0+i*D).toISOString(),done:null,kind,text,steps:'',email:'',details:null,...x});
    const L=[mk(1,'problem','Zoom jumps'),mk(2,'idea','Dark pages'),mk(3,'problem','Crash on save',{email:'ann@example.org'}),mk(4,'idea','More fonts',{done:'2026-10-09T00:00:00Z'}),
@@ -69,6 +69,48 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   {const R=path.resolve('/srv/site');
    ok('the site’s files: / is folio.html; nothing outside the folder, hidden, or badly encoded',S.sitePath(R,'/')===path.join(R,'folio.html')&&S.sitePath(R,'/a/b.txt')===path.join(R,'a','b.txt')
      &&S.sitePath(R,'/../etc/passwd')===null&&S.sitePath(R,'/.env')===null&&S.sitePath(R,'/%2e%2e/x')===null&&S.sitePath(R,'/..%2f..%2fetc')===null&&S.sitePath(R,'/%E0%A4%A')===null&&S.sitePath(R,'/a\\..\\b')===null);}
+
+  /* ===== the panel by app (Master Procrastinator's reports beside Folio's) ===== */
+  {const VW=s=>S.viewOf(new URLSearchParams(s));
+   ok('the view’s app: all (left out of links), folio or mp; anything else is all',VW('app=mp').app==='mp'&&VW('app=folio').app==='folio'&&['','app=all','app=evil','app=constructor','app=MP'].every(q=>VW(q).app==='all'&&S.qs(VW(q))==='')
+     &&S.qs(VW('app=mp'))==='?app=mp'&&S.qs(VW('page=2&app=folio&show=all&q=a'))==='?show=all&app=folio&q=a&page=2');}
+  /* Folio alone: the page's bytes are those of the panel before it knew of another app (made with a75e784's server/feedback.js
+     over these reports and views; the clock strings, which follow the time zone, are masked) */
+  const fill=Array.from({length:12},(_,k)=>({id:'f'+k,at:`2026-10-0${1+k%9}T10:00:0${k%10}Z`,done:null,kind:k%2?'idea':'problem',text:'Filler '+k,steps:'',email:'',details:null}));
+  const alone=[{id:'a1',at:'2026-10-12T10:00:00Z',done:null,kind:'problem',text:'Zoom <b> jumps',steps:'Click.',email:'a@b.co',details:{build:'v2.0.0 (abc1234)',browser:'Firefox 143',errors:[{at:'09:00:00',kind:'shown',msg:'Oops',frames:['at f'],n:2}]}},
+    {id:'a2',at:'2026-10-11T10:00:00Z',done:'2026-10-12T09:00:00Z',kind:'idea',text:'Dark pages',steps:'',email:'',details:null},...fill];
+  const panel=(list,q)=>S.listPage(list,S.viewOf(new URLSearchParams(q)),'N',true);
+  {const views=['','show=all&sort=ideas&page=2','show=done','q=folio&show=all','q=nothing','app=evil&show=all&per=25'];
+   const out=views.map(q=>panel(alone,q).replace(/\d{4}-\d\d-\d\d \d\d:\d\d/g,'T')).join('\n');
+   ok('with no Master Procrastinator report and no app chosen the panel’s pages are byte for byte as before: no app row, no names',
+     crypto.createHash('sha256').update(out).digest('hex')==='2c94a20be41e63fd8afe42bc3acb972e785295240c7fad999cc658e4a31ea334',out.length);
+   const chosen=panel(alone,'app=folio&show=all'),none=panel(alone,'app=mp&show=all');
+   ok('an app chosen shows the app row and names each report, with no Master Procrastinator report too',chosen.includes('>All apps</a>')&&chosen.includes('<span>Folio</span>')&&none.includes('>All apps</a>')&&/No reports yet\./.test(none),[chosen.length,none.length]);}
+  {const D=864e5,t0=Date.parse('2026-10-01T12:00:00Z'),mk=(i,app,text,x={})=>({id:'r'+i,at:new Date(t0+i*D).toISOString(),done:null,...(app?{app}:{}),kind:'problem',text,steps:'',email:'',details:null,...x});
+   const det={build:'1.9.1 (ffff)',browser:'Firefox 143',errors:[{at:'09:00:00',kind:'shown',msg:'Oops',frames:[],n:1}]};
+   const L=[mk(1,'','Folio one',{details:det}),mk(2,'mp','Calendar jumps',{details:det}),mk(3,'mp','Sort order',{kind:'idea'}),mk(4,'','Folio two',{done:'2026-10-09T00:00:00Z'}),mk(5,'mp','Done mp',{done:'2026-10-09T00:00:00Z'}),
+     ...Array.from({length:12},(_,k)=>mk(10+k,'mp','Filler '+k))];
+   const VW=s=>S.viewOf(new URLSearchParams(s)),sel=s=>S.select(L,VW(s)),ids=s=>s.rows.map(r=>r.id).join();
+   const all=sel('show=all&per=25'),fo=sel('app=folio&show=all'),mp=sel('app=mp&show=all&per=25'),p2=sel('app=mp&page=2'),q=sel('app=mp&q=calendar'),nm=sel('q=procrastinator&show=all&per=25'),
+     fn=sel('q=folio&show=all'),srt=sel('app=mp&sort=ideas&show=all'),other=sel('app=folio&q=calendar&show=all'),done=sel('app=mp&show=done');
+   ok('the list filters by app, with search, sort and pages; the search finds the app’s name; Folio’s reports are those without one',all.total===17&&fo.total===2&&ids(fo)==='r4,r1'&&mp.total===15&&p2.total===14&&p2.pages===2&&p2.rows.length===4
+     &&ids(q)==='r2'&&nm.total===15&&ids(fn)==='r4,r1'&&srt.rows[0].id==='r3'&&other.total===0&&ids(done)==='r5',[all.total,fo.total,mp.total,p2.total,ids(q),nm.total,ids(fn),srt.rows[0].id,ids(done)]);
+   const h=panel(L,'app=mp'),ha=panel(L,''),hf=panel(L,'app=folio&show=all&q=one'),card=(h.match(/<article[\s\S]*?<\/article>/g)||[]);
+   ok('the tabs’ counts are the chosen app’s',h.includes('>Open (14)</a>')&&h.includes('>Done (1)</a>')&&ha.includes('>Open (15)</a>')&&ha.includes('>Done (2)</a>')&&hf.includes('>Open (1)</a>')&&hf.includes('>Done (1)</a>'),[h.match(/Open \(\d+\)|Done \(\d+\)/g),ha.match(/Open \(\d+\)|Done \(\d+\)/g),hf.match(/Open \(\d+\)|Done \(\d+\)/g)]);
+   const row=(x,c)=>new RegExp(`<a href="/[^"]*"${c?' aria-current="page"':''}>${x}</a>`);
+   ok('a second row of links, All apps, Folio and Master Procrastinator, the chosen one marked, and the app’s name on each card',
+     /<nav class="tabs" aria-label="App">/.test(h)&&row('Master Procrastinator',true).test(h)&&row('All apps',false).test(h)&&row('All apps',true).test(ha)&&row('Folio',false).test(ha)
+     &&h.includes('<a href="/">All apps</a>')&&ha.includes('<a href="/?app=folio">Folio</a>')&&card.length===10&&card.every(c=>c.includes('<span>Master Procrastinator</span>'))&&panel(L,'app=folio&show=all').split('<span>Folio</span>').length===3,[card.length,h.slice(h.indexOf('<nav'),h.indexOf('<form'))]);
+   const nx=panel(L,'app=mp&show=all'),pf=(x,k)=>x.includes(`<input type="hidden" name="app" value="${k}">`);
+   ok('every link and form keeps the app: the status tabs, the search, the page size, the page links, and Done, Reopen and Delete’s way back',
+     nx.includes('<a href="/?app=mp">Open (14)</a>')&&nx.includes('<a href="/?show=done&app=mp">Done (1)</a>')&&nx.includes('href="/?show=all&app=mp&page=2"')&&(nx.match(/name="app" value="mp"/g)||[]).length===2&&pf(nx,'mp')&&!pf(ha,'all')&&!/name="app"/.test(ha)
+     &&nx.includes('name="back" value="show=all&amp;app=mp"'),nx.match(/href="[^"]*"/g));
+   const txt=r=>S.detailsText(r.details,r.app);
+   ok('details name the build, and what was shown, by the report’s own app',txt(L[1]).startsWith('Master Procrastinator: 1.9.1 (ffff)')&&txt(L[1]).includes('Master Procrastinator showed: Oops')&&txt(L[0]).startsWith('Folio: 1.9.1 (ffff)')&&txt(L[0]).includes('Folio showed: Oops')
+     &&panel(L,'q=calendar').includes('Master Procrastinator: 1.9.1 (ffff)')&&panel(L,'app=folio&show=all').includes('Folio: 1.9.1 (ffff)'),[txt(L[1]),txt(L[0])]);
+   const bad='<img src=x onerror="a()">',evil=mk(30,'mp',bad,{steps:bad,email:bad,details:{build:bad,browser:bad,errors:[{at:bad,kind:'shown',msg:bad,frames:[bad],n:1}]}});
+   const hv=panel([evil],'app=mp');
+   ok('hostile text in a Master Procrastinator report is escaped everywhere it shows',!hv.includes('<img')&&hv.split('&lt;img').length>=8,hv.split('&lt;img').length);}
 
   /* the real service */
   const [P1,P2,P3]=await require('../ports').free(3);
@@ -370,6 +412,13 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
    const d=await call('POST',MPU,via('5.5.8.1'),mpBody({elapsed:2})),e=await call('POST',P,{},{...good,elapsed:2});
    await y.stop();
    ok('a Master Procrastinator report counts as too fast under 3 seconds, whatever MIN_SECONDS says; Folio’s go by the setting',!!a.j?.id&&b.status===201&&!b.j.id&&c4.status===201&&!c4.j.id&&!d.j.id&&!!e.j?.id,[a.j,b.j,c4.j,d.j,e.j]);}
+  {const x=await X({PANEL_KEY:PK,FEEDBACK_PROXY_KEY:KEY,RATE_MAX:'50'}),B={Authorization:'Bearer '+PK},same={...B,...form,'Sec-Fetch-Site':'same-origin'};
+   const id=(await call('POST',MPU,via('5.5.10.1'),mpBody())).j.id,back='back='+encodeURIComponent('show=all&app=mp&per=25');
+   const api=(await call('GET',PN+'/api/reports',B)).j;
+   const d=await call('POST',PN+`/r/${id}/done`,same,back),u=await call('POST',PN+`/r/${id}/undone`,same,back),g=await call('POST',PN+`/r/${id}/delete`,same,back);
+   const after=(await call('GET',PN+'/?app=mp&show=all',B)).t;
+   ok('over HTTP: /api/reports names the app, and Done, Reopen and Delete go back to the same app’s view',api?.length===1&&api[0].app==='mp'&&[d,u,g].every(r=>r.status===303&&r.h.location==='/?show=all&app=mp&per=25')&&/No reports yet\./.test(after),[api,[d,u,g].map(r=>[r.status,r.h.location])]);
+   await x.stop();}
   {const D=864e5,now=Date.parse('2026-10-12T12:00:00Z'),iso=d=>new Date(now-d*D).toISOString();
    const L=[{id:'m366',app:'mp',at:iso(366),done:null},{id:'m364',app:'mp',at:iso(364),done:null},{id:'md31',app:'mp',at:iso(40),done:iso(31)},{id:'md29',app:'mp',at:iso(40),done:iso(29)},
      {id:'f366',at:iso(366),done:null},{id:'f40',at:iso(40),done:iso(31)}],res=[];

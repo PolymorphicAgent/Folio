@@ -4,9 +4,10 @@
    that points Folio's form here), takes reports (POST /api/feedback) and answers GET /health. With FEEDBACK_PROXY_KEY it
    also takes Master Procrastinator's reports, handed on by that app's own server (POST /api/feedback/mp). The panel's port
    (PANEL_PORT, 8081) lists the reports to search, sort, page through, mark done or delete: keep it on the LAN, behind
-   PANEL_KEY. Reports are kept one JSON line each in DATA_DIR/reports.jsonl; nothing else is written (no request logs),
-   and addresses stay in memory, for the rate limits (LOG_CLIENTS=1 adds each report's address to the log, to check the
-   proxy settings). Settings are environment variables (config below; docs/hosting.md
+   PANEL_KEY; with Master Procrastinator's reports it names each report's app and shows one app's alone. Reports are kept
+   one JSON line each in DATA_DIR/reports.jsonl; nothing else is written (no request logs), and addresses stay in memory,
+   for the rate limits (LOG_CLIENTS=1 adds the address of each of Folio's own reports to the log, to check the proxy
+   settings). Settings are environment variables (config below; docs/hosting.md
    lists them, and deploy/ has the Docker files). */
 'use strict';
 const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto'),zlib=require('zlib'),net=require('net');
@@ -204,29 +205,36 @@ function cors(origin,c){
 const esc=s=>String(s??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const two=n=>String(n).padStart(2,'0');
 const when=iso=>{const d=new Date(iso);return isNaN(d)?'':`${d.getFullYear()}-${two(d.getMonth()+1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;};
-/* a report's technical details as text, the way Folio's preview shows them */
-function detailsText(d){
-  const L=[];
-  for(const [k,v] of [['Folio','build'],['Browser','browser'],['System','system'],['Window','window'],['Language','language'],['Secure context','secure'],['Running in','where'],['Touch','touch']]) if(d[v]) L.push(k+': '+d[v]);
+/* whose a report is, as the panel names it: Master Procrastinator's say so (app: 'mp'), every other one is Folio's own */
+const APPS={folio:'Folio',mp:'Master Procrastinator'};
+const appOf=r=>r.app==='mp'?'mp':'folio';
+/* whether the panel says whose each report is: only when one of another app is kept, or an app is chosen, so that Folio alone
+   looks as it did */
+const namesApps=(list,v)=>v.app!=='all'||list.some(r=>r.app==='mp');
+/* a report's technical details as text, the way its app's preview shows them; app: the report's, which names the build */
+function detailsText(d,app){
+  const L=[],name=APPS[appOf({app})];
+  for(const [k,v] of [[name,'build'],['Browser','browser'],['System','system'],['Window','window'],['Language','language'],['Secure context','secure'],['Running in','where'],['Touch','touch']]) if(d[v]) L.push(k+': '+d[v]);
   const E=d.errors||[];
   L.push('Recent errors:'+(E.length?'':' none'));
   E.forEach((e,i)=>{
-    L.push(`${i+1}. ${e.at} ${e.kind==='shown'?'Folio showed: ':''}${e.msg}${e.n>1?` (${e.n} times)`:''}`);
+    L.push(`${i+1}. ${e.at} ${e.kind==='shown'?name+' showed: ':''}${e.msg}${e.n>1?` (${e.n} times)`:''}`);
     for(const s of e.frames||[]) L.push('   '+s);
   });
   return L.join('\n');
 }
 const SORTS={new:'Newest first',old:'Oldest first',problems:'Problems first',ideas:'Ideas first'},PERS=[10,25,50];
-/* the panel's view from its address: show (open, done, all), q (the search), sort, per (page size) and page */
+/* the panel's view from its address: show (open, done, all), app (all, folio, mp), q (the search), sort, per (page size) and page */
 function viewOf(sp){
   const g=k=>String(sp.get(k)||'');
-  return {show:['open','done','all'].includes(g('show'))?g('show'):'open',q:g('q').trim().slice(0,200),sort:Object.hasOwn(SORTS,g('sort'))?g('sort'):'new',
+  return {show:['open','done','all'].includes(g('show'))?g('show'):'open',app:Object.hasOwn(APPS,g('app'))?g('app'):'all',q:g('q').trim().slice(0,200),sort:Object.hasOwn(SORTS,g('sort'))?g('sort'):'new',
     per:PERS.includes(Number(g('per')))?Number(g('per')):10,page:Math.max(1,Math.floor(Number(g('page')))||1)};
 }
 /* a view's address, leaving out what's as it would be anyway */
 function qs(v){
   const p=new URLSearchParams();
   if(v.show!=='open') p.set('show',v.show);
+  if(v.app!=='all') p.set('app',v.app);
   if(v.q) p.set('q',v.q);
   if(v.sort!=='new') p.set('sort',v.sort);
   if(v.per!==10) p.set('per',String(v.per));
@@ -236,11 +244,11 @@ function qs(v){
 }
 /* the search's words ("quoted words" stay together), and everything about a report it looks through */
 const terms=q=>[...String(q).toLowerCase().matchAll(/"([^"]*)"|(\S+)/g)].map(m=>(m[1]??m[2]).trim()).filter(Boolean);
-const hay=r=>[r.kind==='idea'?'an idea':'a problem',r.text,r.steps,r.email,r.details?detailsText(r.details):'',when(r.at),r.done?'done '+when(r.done):'',r.id].join('\n').toLowerCase();
+const hay=(r,named)=>[r.kind==='idea'?'an idea':'a problem',...(named?[APPS[appOf(r)]]:[]),r.text,r.steps,r.email,r.details?detailsText(r.details,r.app):'',when(r.at),r.done?'done '+when(r.done):'',r.id].join('\n').toLowerCase();
 /* the reports a view shows: filtered, searched (every word somewhere), sorted, and the page of them */
 function select(list,v){
-  const T=terms(v.q),at=r=>Date.parse(r.at)||0,newest=(a,b)=>at(b)-at(a),first=k=>(a,b)=>(a.kind===k?0:1)-(b.kind===k?0:1)||newest(a,b);
-  const rows=list.filter(r=>(v.show==='all'||(v.show==='done')===!!r.done)&&(!T.length||(s=>T.every(t=>s.includes(t)))(hay(r))));
+  const T=terms(v.q),named=namesApps(list,v),at=r=>Date.parse(r.at)||0,newest=(a,b)=>at(b)-at(a),first=k=>(a,b)=>(a.kind===k?0:1)-(b.kind===k?0:1)||newest(a,b);
+  const rows=list.filter(r=>(v.app==='all'||appOf(r)===v.app)&&(v.show==='all'||(v.show==='done')===!!r.done)&&(!T.length||(s=>T.every(t=>s.includes(t)))(hay(r,named))));
   rows.sort(v.sort==='old'?(a,b)=>at(a)-at(b):v.sort==='problems'?first('problem'):v.sort==='ideas'?first('idea'):newest);
   const total=rows.length,pages=Math.max(1,Math.ceil(total/v.per)),page=Math.min(v.page,pages);
   return {rows:rows.slice((page-1)*v.per,page*v.per),total,pages,page,from:total?(page-1)*v.per+1:0,to:Math.min(total,page*v.per)};
@@ -341,16 +349,19 @@ form{margin:0}
 .login form{display:flex;flex-direction:column;gap:8px;margin-top:14px}
 .bad{color:var(--danger)}`;
 const head=(nonce,title)=>`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${title}</title><style nonce="${nonce}">${CSS}</style></head>`;
-/* the panel: tabs (open, done, all), search and sort at the top, the reports, and at the bottom the page size and page buttons */
+/* the panel: tabs (open, done, all) and, with another app's reports, one for each app; search and sort at the top, the reports,
+   and at the bottom the page size and page buttons */
 function listPage(list,v,nonce,keyed){
-  const open=list.filter(r=>!r.done).length,done=list.length-open,s=select(list,v),cur={...v,page:s.page},back=qs(cur).slice(1);
+  const named=namesApps(list,v),mine=list.filter(r=>v.app==='all'||appOf(r)===v.app),open=mine.filter(r=>!r.done).length,done=mine.length-open;
+  const s=select(list,v),cur={...v,page:s.page},back=qs(cur).slice(1),app=v.app==='all'?'':v.app;
   const tab=(k,label)=>`<a href="/${qs({...v,show:k,page:1})}"${k===v.show?' aria-current="page"':''}>${label}</a>`;
+  const appTab=(k,label)=>`<a href="/${qs({...v,app:k,page:1})}"${k===v.app?' aria-current="page"':''}>${label}</a>`;
   const hid=o=>Object.entries(o).filter(([,x])=>x!==''&&x!=null).map(([k,x])=>`<input type="hidden" name="${k}" value="${esc(x)}">`).join('');
   const opts=(o,at)=>o.map(([k,l])=>`<option value="${k}"${String(k)===String(at)?' selected':''}>${l}</option>`).join('');
-  const card=r=>`<article class="r${r.done?' done':''}"><header><b>${r.kind==='idea'?'An idea':'A problem'}</b><span>${esc(when(r.at))}</span>`
+  const card=r=>`<article class="r${r.done?' done':''}"><header><b>${r.kind==='idea'?'An idea':'A problem'}</b>${named?`<span>${APPS[appOf(r)]}</span>`:''}<span>${esc(when(r.at))}</span>`
     +(r.email?`<a href="mailto:${esc(r.email)}">${esc(r.email)}</a>`:'<span>no email</span>')+(r.done?`<span>done ${esc(when(r.done))}</span>`:'')+'</header>'
     +`<p class="t">${esc(r.text)}</p>`+(r.steps?`<p class="s">Steps: ${esc(r.steps)}</p>`:'')
-    +(r.details?`<details><summary>Technical details</summary><pre>${esc(detailsText(r.details))}</pre></details>`:'')
+    +(r.details?`<details><summary>Technical details</summary><pre>${esc(detailsText(r.details,r.app))}</pre></details>`:'')
     +`<div class="acts"><form class="done-f" method="post" action="/r/${esc(r.id)}/${r.done?'undone':'done'}">${hid({back})}<button>${r.done?'Reopen':'Done'}</button></form>`
     +`<form class="del-f" method="post" action="/r/${esc(r.id)}/delete">${hid({back})}<button class="del">Delete</button></form></div></article>`;
   const pl=s.total>v.per?pageLinks(s.page,s.pages):[];
@@ -361,11 +372,12 @@ function listPage(list,v,nonce,keyed){
   return head(nonce,'Folio feedback')+'<body><main>'
     +`<header class="top"><h1>Folio feedback</h1>${keyed?'<form method="post" action="/logout"><button>Sign out</button></form>':''}</header>`
     +`<nav class="tabs">${tab('open',`Open (${open})`)}${tab('done',`Done (${done})`)}${tab('all','All')}</nav>`
-    +`<form class="bar" method="get" action="/" role="search">${hid({show:v.show==='open'?'':v.show,per:v.per===10?'':v.per})}`
+    +(named?`<nav class="tabs" aria-label="App">${appTab('all','All apps')}${Object.entries(APPS).map(([k,l])=>appTab(k,l)).join('')}</nav>`:'')
+    +`<form class="bar" method="get" action="/" role="search">${hid({show:v.show==='open'?'':v.show,app,per:v.per===10?'':v.per})}`
     +`<input type="search" name="q" value="${esc(v.q)}" placeholder="Search everything" aria-label="Search everything">`
     +`<label>Sort <select name="sort" data-go>${opts(Object.entries(SORTS),v.sort)}</select></label><button>Search</button></form>`
     +(s.rows.length?s.rows.map(card).join(''):`<p class="empty">${none}</p>`)
-    +`<footer class="pager"><form method="get" action="/">${hid({show:v.show==='open'?'':v.show,sort:v.sort==='new'?'':v.sort,q:v.q})}`
+    +`<footer class="pager"><form method="get" action="/">${hid({show:v.show==='open'?'':v.show,app,sort:v.sort==='new'?'':v.sort,q:v.q})}`
     +`<label>Show <select name="per" data-go>${opts(PERS.map(n=>[n,String(n)]),v.per)}</select> per page</label><noscript><button>Show</button></noscript></form>`
     +`<span class="count">${s.total?`Showing ${s.from}–${s.to} of ${s.total}`:''}</span>${pages}</footer></main>`
     +`<script nonce="${nonce}">document.addEventListener('change',e=>{if(e.target.matches('select[data-go]')) e.target.form.submit();});`
