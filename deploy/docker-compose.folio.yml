@@ -25,7 +25,13 @@ services:
       - "0.0.0.0:8384:8081"     # the feedback panel: the LAN only, no tunnel route
     networks:
       - default
+      # Master Procrastinator's reports (README): uncomment the next line and the two at the end once that app's compose file
+      # has made the network; until it exists `up` fails with them. Whatever is on that network reaches both ports here, so
+      # PANEL_KEY must be set.
+      # - mp-feedback
 
 networks:
   default:
     driver: bridge
+  # mp-feedback:
+  #   external: true

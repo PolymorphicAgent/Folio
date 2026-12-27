@@ -112,6 +112,16 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
    const hv=panel([evil],'app=mp');
    ok('hostile text in a Master Procrastinator report is escaped everywhere it shows',!hv.includes('<img')&&hv.split('&lt;img').length>=8,hv.split('&lt;img').length);}
 
+  /* the templates in deploy/: Folio must start without the other app, so nothing of it may be live in them */
+  {const dep=n=>fs.readFileSync(path.join(__dirname,'..','..','deploy',n),'utf8'),yml=dep('docker-compose.folio.yml'),ex=dep('.env.example');
+   const live=s=>s.split('\n').filter(l=>!/^\s*(#|$)/.test(l));
+   const set=S.config(Object.fromEntries(live(ex).map(l=>[l.slice(0,l.indexOf('=')),l.slice(l.indexOf('=')+1)])));
+   ok('the templates as copied take no Master Procrastinator report and need no other network: the key and both mp-feedback places are commented out',
+     !live(yml).join('\n').includes('mp-feedback')&&/^# FEEDBACK_PROXY_KEY=$/m.test(ex)&&set.proxyKey===''&&!set.proxyKeyBad,[live(yml),set.proxyKey,set.proxyKeyBad]);
+   const on=yml.replace(/^( *)# (- mp-feedback|mp-feedback:| {2}external: true)$/gm,'$1$2');
+   ok('uncommented, the service joins mp-feedback beside default, and the network is one another compose file made',
+     /\n    networks:\n      - default\n(      #.*\n)*      - mp-feedback\n/.test(on)&&/\nnetworks:\n  default:\n    driver: bridge\n  mp-feedback:\n    external: true\n$/.test(on),on.slice(-400));}
+
   /* the real service */
   const [P1,P2,P3]=await require('../ports').free(3);
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'fbsrv-')),site=fs.mkdtempSync(path.join(os.tmpdir(),'fbsite-')),got=[];

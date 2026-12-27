@@ -13,7 +13,7 @@ browser suites are not run on this branch (their setup downloads): the owner run
 
 - [x] Item 1: the route `POST /api/feedback/mp`, `FEEDBACK_PROXY_KEY`, the forwarded address, its own limiter, `app` stored, the mp rules (kind-only alert, pinned retention, no address in logs), the shared report vectors (Folio 1).
 - [x] Item 2: the panel's by-app view and filter (Folio 2).
-- [ ] Item 3: `deploy/` (the `mp-feedback` network, commented join lines, `.env.example`, README) (Folio 2).
+- [x] Item 3: `deploy/` (the `mp-feedback` network, commented join lines, `.env.example`, README) (Folio 2).
 - [ ] Item 6: the docs (Folio 2).
 
 ## Done
@@ -30,12 +30,15 @@ browser suites are not run on this branch (their setup downloads): the owner run
   report kept or an app chosen, `detailsText(d,app)`. With no mp report the page's bytes are those of a75e784 (a hash in the test, made
   with a75e784's own `server/feedback.js`; a change to the panel's page on purpose means a new hash).
 
+- `deploy/`: the two `mp-feedback` places commented out in the template (checked with `docker compose config` as is and uncommented; a
+  server test pins them commented), `# FEEDBACK_PROXY_KEY=` in `.env.example`, a section in the README. Docker itself was not run.
+
 ## Next step
 
-Item 3 (`deploy/`), then item 6 (`docs/`).
+Item 6 (`docs/`).
 
 ## Gotchas
 
 - `tests/server/test.js`: `X(env)` starts a second service on the main ports (the main one is down there); the sweep is run by catching
   `setInterval` around an in-process `S.start`. The tests can't run from a folder below a `"type": "module"` package.
-- For `docs/testing.md`: `node tests/server/test.js` prints 92 checks after Folio 1, 102 with the panel.
+- For `docs/testing.md`: `node tests/server/test.js` prints 92 checks after Folio 1, 104 with the panel and the templates.
