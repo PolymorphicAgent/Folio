@@ -1,0 +1,21 @@
+# feat/mp-feedback
+
+**Goal:** Folio's feedback service takes Master Procrastinator's reports through MP's server (MP's v1.9.1). MP's server checks a
+report and forwards it over a private Docker network to a route of its own, `POST /api/feedback/mp`, authenticated with a shared key.
+Folio stores the report with `app: "mp"`. Its panel shows and filters reports by app, and the per-app rules hold for `mp` (a kind-only alert,
+retention pinned at 365 days, 30 once done). Folio's own reports are treated as before.
+
+The brief is MP's `docs/progress/v1.9.1.md` (items 1 to 3 and 6 are Folio's). Committed here, never pushed or merged by an agent:
+the owner merges and pushes it. Run `node tests/server/test.js` and `bash tests/deploy/test-update.sh` (no setup needed). The unit and
+browser suites are not run on this branch (their setup downloads): the owner runs them before the merge.
+
+## Checklist
+
+- [ ] Item 1: the route `POST /api/feedback/mp`, `FEEDBACK_PROXY_KEY`, the forwarded address, its own limiter, `app` stored, the mp rules (kind-only alert, pinned retention, no address in logs), the shared report vectors (Folio 1).
+- [ ] Item 2: the panel's by-app view and filter (Folio 2).
+- [ ] Item 3: `deploy/` (the `mp-feedback` network, commented join lines, `.env.example`, README) (Folio 2).
+- [ ] Item 6: the docs (Folio 2).
+
+## Next step
+
+Folio 1, as MP's brief says.
