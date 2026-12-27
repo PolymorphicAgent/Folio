@@ -1,7 +1,7 @@
 /* Folio's feedback service (server/feedback.js): its own functions, then the real service on spare ports, serving a
    stand-in folio.html, with a stand-in for ntfy. Run: node tests/server/test.js (a few seconds; nothing beyond 127.0.0.1). */
 'use strict';
-const path=require('path'),fs=require('fs'),crypto=require('crypto'),os=require('os'),http=require('http'),zlib=require('zlib'),{spawn}=require('child_process'),{isDeepStrictEqual}=require('util');
+const path=require('path'),fs=require('fs'),crypto=require('crypto'),os=require('os'),http=require('http'),net=require('net'),zlib=require('zlib'),{spawn}=require('child_process'),{isDeepStrictEqual}=require('util');
 const FILE=path.join(__dirname,'..','..','server','feedback.js'),S=require(FILE);
 let pass=0,fail=0;
 const ok=(n,c,g)=>{if(c) pass++;else{fail++;console.log('FAIL',n,g===undefined?'':JSON.stringify(g));}};
@@ -77,7 +77,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   fs.writeFileSync(path.join(site,'folio.html'),page);fs.writeFileSync(path.join(site,'.env'),'SECRET=1');
   const nt=http.createServer((q,r)=>{let b='';q.on('data',d=>b+=d);q.on('end',()=>{got.push({url:q.url,h:q.headers,b});r.end('{}');});}).listen(P3,'127.0.0.1');
   const env={...process.env,PORT:String(P1),PANEL_PORT:String(P2),BIND_HOST:'127.0.0.1',PANEL_BIND_HOST:'127.0.0.1',DATA_DIR:dir,SITE_DIR:site,CONTACT:'Peter',ALLOW_ORIGINS:'http://folio.test',TRUST_PROXY:'1',RATE_MAX:'3',
-    NTFY_SERVER:'http://127.0.0.1:'+P3,NTFY_TOPIC:'folio_feedback_alerts',NTFY_CLICK:`http://lan:${P2}/`,PANEL_KEY:'pw'};
+    NTFY_SERVER:'http://127.0.0.1:'+P3,NTFY_TOPIC:'folio_feedback_alerts',NTFY_CLICK:`http://lan:${P2}/`,PANEL_KEY:'pw',FEEDBACK_PROXY_KEY:''};
   let srv=null,out='';
   const up=async()=>{
     srv=spawn(process.execPath,[FILE],{env,stdio:['ignore','pipe','pipe']});srv.stdout.on('data',d=>out+=d);srv.stderr.on('data',d=>out+=d);
@@ -274,6 +274,81 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
      ok('start exits with a message naming a reports file that can’t be written, with the chown to fix it',typeof x.code==='number'&&x.code!==0&&/reports\.jsonl/.test(x.o)&&x.o.includes(process.getuid?`chown -R ${process.getuid()}:${process.getgid()}`:'chown'),[x.code,x.o]);
    }
    fs.chmodSync(f,0o644);fs.rmSync(d,{recursive:true,force:true});}
+  /* ===== Master Procrastinator's reports: POST /api/feedback/mp ===== */
+  const KEY=crypto.randomBytes(32).toString('base64url'),MPU=P+'/mp',PK='a-long-enough-panel-key';
+  /* what Master Procrastinator's server sends, with a word to look for in every text */
+  const mpBody=(x={})=>({v:1,kind:'problem',text:'CANARY first line\nCANARY second',steps:'CANARY steps',email:'canary@example.org',
+    details:{build:'CANARY build',errors:[{at:'09:00:00',kind:'uncaught',msg:'CANARY message',frames:['CANARY frame'],n:1}]},website:'',elapsed:5,app:'mp',...x});
+  const via=(addr,key=KEY)=>({'X-MP-Proxy-Key':key,...(addr==null?{}:{'X-MP-Client-Address':addr})});
+  const lines=d=>{let s='';try{s=fs.readFileSync(path.join(d,'reports.jsonl'),'utf8');}catch(e){}return s.split('\n').filter(Boolean).map(l=>JSON.parse(l));};
+  /* a request that says 1000 bytes are coming and sends six: what comes back, and whether the service closed the connection */
+  const half=(method,headers)=>new Promise(res=>{
+    let t='';const s=net.connect(P1,'127.0.0.1'),done=closed=>{clearTimeout(timer);s.destroy();res({t,closed});},timer=setTimeout(()=>done(false),1500);
+    s.on('data',d=>t+=d);s.on('error',()=>{});s.on('close',()=>done(true));
+    s.on('connect',()=>s.write(`${method} /api/feedback/mp HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n`
+      +Object.entries(headers).map(([k,v])=>`${k}: ${v}\r\n`).join('')+'\r\n{"v":1'));
+  });
+  {const res=[];
+   for(const [what,val,bad] of [['unset',undefined,false],['empty','',false],['31 characters','k'.repeat(31),true],['257 characters','k'.repeat(257),true],
+       ['a space','k'.repeat(20)+' '+'k'.repeat(20),true],['a dollar sign','k'.repeat(20)+'$'+'k'.repeat(20),true],['quotes','"'+'k'.repeat(40)+'"',true]]){
+     const x=await X({PANEL_KEY:PK,FEEDBACK_PROXY_KEY:val});
+     /* sent as the header too: a key of the wrong shape, an empty one included, must never be matched */
+     const a=await call('POST',MPU,via('5.5.5.5',val||''),mpBody()),b=await call('POST',MPU,{},mpBody()),n=await call('POST',W+'/api/nothing',{},mpBody());
+     const g=await call('GET',MPU),gn=await call('GET',W+'/api/nothing');
+     const same=[a,b].every(r=>r.status===404&&r.t===n.t&&r.h['content-type']===n.h['content-type'])&&n.status===404&&g.status===404&&g.t===gn.t;
+     const said=/FEEDBACK_PROXY_KEY is not 32 to 256 letters, digits, - or _/.test(x.o.t);
+     if(!same||said!==bad||(val&&x.o.t.includes(val))||/Master Procrastinator/.test(x.o.t)||lines(x.dd).length) res.push([what,a.status,b.status,g.status,x.o.t.slice(0,300)]);
+     await x.stop();
+   }
+   ok('without a key of the right shape the route isn’t there (unset, empty, short, long, a space, a $, quotes): answered as any unknown path, and the start says why for a bad one, never the value',!res.length,res);}
+  {got.length=0;
+   const x=await X({PANEL_KEY:PK,FEEDBACK_PROXY_KEY:KEY,RATE_MAX:'50'});
+   const wrong=KEY.slice(0,-1)+(KEY.endsWith('A')?'B':'A'),Or={Origin:'http://folio.test'};
+   const no=[await call('POST',MPU,{...Or,...via('5.5.5.5',wrong)},mpBody()),await call('POST',MPU,{...Or,'X-MP-Client-Address':'5.5.5.5'},mpBody()),
+     await call('POST',MPU,{...Or,...via('5.5.5.5',[KEY,KEY])},mpBody()),await call('POST',MPU,via('5.5.5.5',''),mpBody())];
+   const open=await half('POST',{'X-MP-Proxy-Key':wrong});
+   await sleep(150);
+   ok('a wrong, missing, doubled or empty key is refused (403), nothing is kept, ntfy isn’t told, and no CORS header is sent',no.every(r=>r.status===403&&r.j?.error==='key'&&r.h.connection==='close'&&!Object.keys(r.h).some(k=>k.startsWith('access-control')))
+     &&!lines(x.dd).length&&!got.length,[no.map(r=>[r.status,r.h]),lines(x.dd),got.length]);
+   ok('a refused request’s body is never waited for: the answer comes while it is still being sent, and the connection is closed',open.closed&&/^HTTP\/1\.1 403 /.test(open.t),open);
+   ok('refusals are logged once an hour at most, without the key that was sent',(x.o.t.match(/refused a request for Master Procrastinator/g)||[]).length===1&&!x.o.t.includes(wrong)&&!x.o.t.includes(KEY),x.o.t);
+   const m=[];for(const method of ['GET','OPTIONS','PUT','DELETE']) m.push(await call(method,MPU,{...Or,...via('5.5.5.5'),'Access-Control-Request-Method':'POST'}));
+   const mh=await half('PUT',via('5.5.5.5'));
+   ok('any method but POST is a 405 with Allow: POST and no CORS header, the right key or not',m.every(r=>r.status===405&&r.h.allow==='POST'&&!Object.keys(r.h).some(k=>k.startsWith('access-control')))
+     &&mh.closed&&/^HTTP\/1\.1 405 /.test(mh.t),[m.map(r=>[r.status,r.h]),mh]);
+   const r=await call('POST',MPU,{...Or,...via('5.5.5.5')},mpBody()),f=await call('POST',P,{},mpBody({text:'from Folio’s form'}));
+   await sleep(150);
+   const L=lines(x.dd);
+   ok('with the key the report is kept as Master Procrastinator’s, in the order id, at, done, app, then the report; answered 201 with its id, without CORS',r.status===201&&r.j?.ok&&r.j.id===L[0]?.id&&L[0].app==='mp'&&L[0].text.startsWith('CANARY')
+     &&Object.keys(L[0]).join()==='id,at,done,app,kind,text,steps,email,details'&&!Object.keys(r.h).some(k=>k.startsWith('access-control'))&&!JSON.stringify(L[0]).includes('5.5.5.5'),[r.status,r.j,r.h,L[0]]);
+   ok('app in a body on /api/feedback is ignored: the report is Folio’s own',f.status===201&&L.length===2&&!('app' in L[1])&&Object.keys(L[1]).join()==='id,at,done,kind,text,steps,email,details',[f.status,L[1]]);
+   const e=[await call('POST',MPU,via('5.5.5.5'),mpBody({kind:'x'})),await call('POST',MPU,via('5.5.5.5'),'{nope'),await call('POST',MPU,via('5.5.5.5'),mpBody({text:'x'.repeat(70000)})),
+     await call('POST',MPU,via('5.5.5.5'),mpBody({website:'filled'}))];
+   ok('past the key, Folio’s own path: a bad report 400, broken JSON 400, too large 413, a bot’s answered as if kept and dropped',e.map(q=>q.status).join()==='400,400,413,201'&&e[0].j.error==='kind'&&!e[3].j.id&&lines(x.dd).length===2,e.map(q=>[q.status,q.j]));
+   await x.stop();}
+  {const x=await X({PANEL_KEY:PK,FEEDBACK_PROXY_KEY:KEY,RATE_MAX:'2',CLIENT_IP_HEADER:'cf-connecting-ip',TRUST_PROXY:'1'});
+   const go=async(addr,h={})=>(await call('POST',MPU,{...via(addr),...h},mpBody())).status;
+   for(let i=0;i<3;i++) await call('POST',MPU,via('5.5.5.9','x'.repeat(43)),mpBody());
+   const a=[await go('5.5.5.9'),await go('5.5.5.5'),await go('5.5.5.5'),await go('5.5.5.5',{'cf-connecting-ip':'8.8.8.8','X-Forwarded-For':'9.9.9.9'}),await go('5.5.5.6')];
+   const r=await call('POST',MPU,via('5.5.5.5'),mpBody());
+   ok('each forwarded address has its own limit (429 with Retry-After); the header counts for nothing without the key, and cf-connecting-ip and X-Forwarded-For change nothing',a.join()==='201,201,201,429,201'
+     &&r.status===429&&r.j?.error==='rate'&&+r.h['retry-after']>0,[a,r.status,r.h]);
+   const b=[await go('2001:db8:1:2:aaaa::1'),await go('2001:db8:1:2::'),await go('2001:DB8:1:2:ffff::9'),await go('2001:db8:1:3::1'),await go('::ffff:5.5.5.7'),await go('5.5.5.7'),await go('5.5.5.7')];
+   ok('an IPv6 address is counted by its /64, IPv4-in-IPv6 as IPv4',b.join()==='201,201,429,201,201,201,429',b);
+   const u=[await go('junk'),await go(undefined),await go('1.2.3.4, 5.6.7.8'),await go(undefined,{'cf-connecting-ip':'8.8.4.4'}),await go(undefined,{'X-Forwarded-For':'9.9.4.4'}),await go('5.5.5.8')];
+   ok('junk, two addresses and no address share one limit, whatever the other headers say',u.join()==='201,201,429,429,429,201',u);
+   const fo=[];for(let i=1;i<=3;i++) fo.push((await call('POST',P,{'X-MP-Client-Address':'6.6.6.'+i,'X-MP-Proxy-Key':KEY},good)).status);
+   ok('on /api/feedback the forwarded address is ignored: the socket’s own limit holds',fo.join()==='201,201,429',fo);
+   await x.stop();}
+  {const run=async first=>{
+     const x=await X({PANEL_KEY:PK,FEEDBACK_PROXY_KEY:KEY,HOUR_MAX:'2',RATE_MAX:'50'});
+     const mp=i=>call('POST',MPU,via('5.5.6.'+i),mpBody()),fo=()=>call('POST',P,{},good),out=[];
+     for(let i=0;i<3;i++) out.push(await (first==='mp'?mp(i):fo()));
+     out.push(await (first==='mp'?fo():mp(9)));
+     await x.stop();return out;
+   };
+   const a=await run('mp'),b=await run('folio');
+   ok('each app has its own hour: one that is full (503 busy, with Retry-After) leaves the other free',[a,b].every(o=>o.map(r=>r.status).join()==='201,201,503,201'&&o[2].j?.error==='busy'&&+o[2].h['retry-after']>0),[a.map(r=>r.status),b.map(r=>r.status)]);}
   await up();
   await down();nt.close();fs.rmSync(dir,{recursive:true,force:true});fs.rmSync(site,{recursive:true,force:true});
   console.log(`${pass} passed, ${fail} failed`);process.exit(fail?1:0);

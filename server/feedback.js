@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /* Folio and its feedback service (stage 8 parts 3a and 3b): one file, no dependencies (Node's own http, fs, zlib,
    crypto and fetch). The public port (PORT, 8080) serves Folio from SITE_DIR (folio.html at /, and a folio.config.json
-   that points Folio's form here), takes reports (POST /api/feedback) and answers GET /health. The panel's port
+   that points Folio's form here), takes reports (POST /api/feedback) and answers GET /health. With FEEDBACK_PROXY_KEY it
+   also takes Master Procrastinator's reports, handed on by that app's own server (POST /api/feedback/mp). The panel's port
    (PANEL_PORT, 8081) lists the reports to search, sort, page through, mark done or delete: keep it on the LAN, behind
    PANEL_KEY. Reports are kept one JSON line each in DATA_DIR/reports.jsonl; nothing else is written (no request logs),
    and addresses stay in memory, for the rate limits (LOG_CLIENTS=1 adds each report's address to the log, to check the
@@ -59,7 +60,14 @@ function fromList(v,list){
   for(let i=a.length-1;i>=0;i--) if(!isTrusted(a[i],list)) return a[i];
   return a.length?a[a.length-1]:null;
 }
+/* FEEDBACK_PROXY_KEY: what Master Procrastinator's server proves itself with. Its route (POST /api/feedback/mp) is on only for
+   a key of this shape, so an unset or empty one can never be matched */
+const PROXY_KEY=/^[A-Za-z0-9_-]{32,256}$/;
+/* what that server's form and server count as too fast, whatever MIN_SECONDS says here: a higher one would drop reports, without
+   a word, that the sender was told had passed */
+const MP_MIN_SECONDS=3;
 function config(env=process.env){
+  const proxyKey=String(env.FEEDBACK_PROXY_KEY||''),proxyOk=PROXY_KEY.test(proxyKey);
   const topic=String(env.NTFY_TOPIC||'').trim(),nets=parseNets(env.TRUSTED_PROXIES),panelKey=String(env.PANEL_KEY||'');
   return {
     port:num(env.PORT,8080),panelPort:num(env.PANEL_PORT,8081),host:env.BIND_HOST||'0.0.0.0',panelHost:env.PANEL_BIND_HOST||'0.0.0.0',
@@ -72,7 +80,8 @@ function config(env=process.env){
     keepDays:num(env.KEEP_DAYS,365),keepDoneDays:num(env.KEEP_DONE_DAYS,30),
     ntfyUrl:env.NTFY_URL||(topic?String(env.NTFY_SERVER||'https://ntfy.sh').trim().replace(/\/+$/,'')+'/'+encodeURIComponent(topic):''),
     ntfyToken:env.NTFY_TOKEN||'',ntfyClick:env.NTFY_CLICK||'',ntfyText:yes(env.NTFY_FIRST_LINE,true),
-    panelKey,panelRefused:keyState(panelKey)==='placeholder'
+    panelKey,panelRefused:keyState(panelKey)==='placeholder',
+    proxyKey:proxyOk?proxyKey:'',proxyKeyBad:!!proxyKey&&!proxyOk
   };
 }
 
@@ -442,8 +451,9 @@ async function notifyText(c,n){
     if(!res.ok) console.log('ntfy answered',res.status);
   }catch(e){console.log('ntfy failed:',e?.message||e);}
 }
-function publicHandler(c,store,lim,site){
+function publicHandler(c,store,lim,site,mpLim){
   const fullAt={refused:0,removed:0};
+  let keyRefusedAt=0;
   /* ntfy hears that the store is full, at most once an hour for each kind (a report refused, the oldest done one removed) */
   const full=(kind,what)=>{
     const now=Date.now();
@@ -451,8 +461,51 @@ function publicHandler(c,store,lim,site){
     fullAt[kind]=now;
     notifyText(c,{title:'Folio: the store is full',body:what,tags:'warning'});
   };
+  /* a report's body, from either route, once its sender has passed the limits: checked, kept and answered. app: whose it is (none: Folio's),
+     min: the check's least seconds, from: what the log line says of the sender */
+  const take=async(q,send,{app,min,from})=>{
+    let body;
+    try{body=JSON.parse(await readBody(q,c.maxBytes));}
+    catch(e){return e.code===413?send(413,{error:'too-large'}):send(400,{error:'bad-json'});}
+    const v=validate(body,{...c,minSeconds:min});
+    if(v.drop){console.log('dropped a report ('+v.drop+')');return send(201,{ok:true});}
+    if(v.error) return send(400,{error:v.error});
+    if(store.list.length>=c.maxReports){
+      const k=oldestDone(store.list);
+      if(k<0){console.log('the store is full ('+c.maxReports+' reports, none done): a report was refused');full('refused','A report was refused: '+c.maxReports+' reports are kept and none is marked done. Mark some done in the panel.');return send(503,{error:'full'});}
+      const [gone]=store.list.splice(k,1);
+      try{store.save();}catch(e){store.list.splice(k,0,gone);console.log('the reports couldn’t be saved:',e.message);return send(500,{error:'store'});}
+      console.log('the store is full ('+c.maxReports+' reports): the oldest done one,',gone.id+', was removed');
+      full('removed','The store reached '+c.maxReports+' reports: the oldest done one was removed to make room.');
+    }
+    /* id, at, done and app come before anything a reporter wrote: a line cut short still says whose it is and how old */
+    const r={id:Date.now().toString(36)+'-'+crypto.randomBytes(3).toString('hex'),at:new Date().toISOString(),done:null,...(app?{app}:{}),...v.report};
+    try{store.add(r);}catch(e){console.log('a report couldn’t be kept:',e.message);return send(500,{error:'store'});}
+    console.log('report',r.id,'('+r.kind+')'+from());
+    notify(c,r);
+    send(201,{ok:true,id:r.id});
+  };
+  const refused=(t,send)=>send(t.why==='busy'?503:429,{error:t.why},{'Retry-After':String(t.retry)});
+  /* Master Procrastinator's reports, handed on by its own server. No browser calls this, so there are no CORS headers, and
+     nothing is looked at before the method and the key: a refused request's body stays unread and its connection is closed.
+     No limit on wrong keys: 32 characters can't be guessed, and a limit could be used to lock the real sender out. Only past
+     the key is the sender's word on the visitor's address taken, and it is the only thing the limits go by */
+  const proxied=(q,res)=>{
+    const H={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
+    const send=(code,o,x={})=>{res.writeHead(code,{...H,...x});res.end(JSON.stringify(o));};
+    if(q.method!=='POST') return send(405,{error:'method'},{Allow:'POST',Connection:'close'});
+    const key=q.headers['x-mp-proxy-key'];
+    if(typeof key!=='string'||!eq(key,c.proxyKey)){
+      if(Date.now()-keyRefusedAt>=36e5){keyRefusedAt=Date.now();console.log('refused a request for Master Procrastinator’s reports: no key, or a wrong one');}
+      return send(403,{error:'key'},{Connection:'close'});
+    }
+    const a=normAddr(q.headers['x-mp-client-address']),t=mpLim.hit(net.isIP(a)?limitKey(a):'unknown');
+    if(!t.ok){q.resume();return refused(t,send);}
+    return take(q,send,{app:'mp',min:MP_MIN_SECONDS,from:()=>''});
+  };
   return async(q,res)=>{
     const u=new URL(q.url,'http://x');
+    if(u.pathname==='/api/feedback/mp'&&c.proxyKey) return proxied(q,res);
     if(u.pathname!=='/api/feedback'&&u.pathname!=='/health'){
       if(site&&(q.method==='GET'||q.method==='HEAD')) return site.serve(q,res,u.pathname);
       q.resume();res.writeHead(404,{'Content-Type':'text/plain; charset=utf-8','X-Content-Type-Options':'nosniff'});return res.end('Not found.');
@@ -469,26 +522,8 @@ function publicHandler(c,store,lim,site){
     }
     if(q.method!=='POST') return send(405,{error:'method'},{Allow:'POST, OPTIONS'});
     const t=lim.hit(who(q,c));
-    if(!t.ok){q.resume();return send(t.why==='busy'?503:429,{error:t.why},{'Retry-After':String(t.retry)});}
-    let body;
-    try{body=JSON.parse(await readBody(q,c.maxBytes));}
-    catch(e){return e.code===413?send(413,{error:'too-large'}):send(400,{error:'bad-json'});}
-    const v=validate(body,c);
-    if(v.drop){console.log('dropped a report ('+v.drop+')');return send(201,{ok:true});}
-    if(v.error) return send(400,{error:v.error});
-    if(store.list.length>=c.maxReports){
-      const k=oldestDone(store.list);
-      if(k<0){console.log('the store is full ('+c.maxReports+' reports, none done): a report was refused');full('refused','A report was refused: '+c.maxReports+' reports are kept and none is marked done. Mark some done in the panel.');return send(503,{error:'full'});}
-      const [gone]=store.list.splice(k,1);
-      try{store.save();}catch(e){store.list.splice(k,0,gone);console.log('the reports couldn’t be saved:',e.message);return send(500,{error:'store'});}
-      console.log('the store is full ('+c.maxReports+' reports): the oldest done one,',gone.id+', was removed');
-      full('removed','The store reached '+c.maxReports+' reports: the oldest done one was removed to make room.');
-    }
-    const r={id:Date.now().toString(36)+'-'+crypto.randomBytes(3).toString('hex'),at:new Date().toISOString(),done:null,...v.report};
-    try{store.add(r);}catch(e){console.log('a report couldn’t be kept:',e.message);return send(500,{error:'store'});}
-    console.log('report',r.id,'('+r.kind+')'+(c.logClients?' from socket '+(q.socket?.remoteAddress||'?')+', counted as '+who(q,c):''));
-    notify(c,r);
-    send(201,{ok:true,id:r.id});
+    if(!t.ok){q.resume();return refused(t,send);}
+    return take(q,send,{app:'',min:c.minSeconds,from:()=>c.logClients?' from socket '+(q.socket?.remoteAddress||'?')+', counted as '+who(q,c):''});
   };
 }
 function panelHandler(c,store,tries,sessions){
@@ -560,17 +595,17 @@ function start(c=config()){
   catch(e){console.error(`DATA_DIR (${c.dataDir}) can’t be written by this user (${process.getuid?.()??'?'}): give the folder to that user (${chownHint()}) or mount another one.`);process.exit(1);}
   const bad=unwritable(c.dataDir);
   if(bad){console.error(`${bad} can’t be written by this user (${process.getuid?.()??'?'}): give the data folder to that user, for example ${chownHint()} on it.`);process.exit(1);}
-  const store=new Store(c.dataDir).load(),sessions=new Sessions(),lim=new Limiter(c),tries=new Limiter({...c,rateMax:10,rateMinutes:10,dayMax:200,hourMax:1000}),site=c.siteDir?new Site(c):null;
+  const store=new Store(c.dataDir).load(),sessions=new Sessions(),lim=new Limiter(c),mpLim=new Limiter(c),tries=new Limiter({...c,rateMax:10,rateMinutes:10,dayMax:200,hourMax:1000}),site=c.siteDir?new Site(c):null;
   const sweep=()=>{
     const n=store.list.length;
     store.list=retain(store.list,Date.now(),c);
     if(store.list.length!==n){try{store.save();}catch(e){}console.log('dropped',n-store.list.length,'old report(s)');}
-    lim.sweep();tries.sweep();sessions.sweep();
+    lim.sweep();mpLim.sweep();tries.sweep();sessions.sweep();
   };
   sweep();
   const timer=setInterval(sweep,6*36e5);
   timer.unref();
-  const pub=http.createServer(safe(publicHandler(c,store,lim,site))),pan=http.createServer(safe(panelHandler(c,store,tries,sessions)));
+  const pub=http.createServer(safe(publicHandler(c,store,lim,site,mpLim))),pan=http.createServer(safe(panelHandler(c,store,tries,sessions)));
   for(const s of [pub,pan]){s.requestTimeout=15000;s.headersTimeout=10000;s.keepAliveTimeout=5000;}
   pub.listen(c.port,c.host);pan.listen(c.panelPort,c.panelHost);
   const where=site?(fs.existsSync(path.join(site.dir,'folio.html'))?'serving folio.html from '+site.dir:'waiting for folio.html in '+site.dir):'off';
@@ -579,6 +614,7 @@ function start(c=config()){
   const ks=keyState(c.panelKey);
   if(ks==='placeholder') console.log('The panel is OFF: PANEL_KEY is the placeholder change-me. Set a real key and restart (Folio itself is being served).');
   else if(ks==='short') console.log('Warning: PANEL_KEY is shorter than 16 characters; a longer one is much harder to guess.');
+  if(c.proxyKeyBad) console.log('FEEDBACK_PROXY_KEY is not 32 to 256 letters, digits, - or _');
   if(c.trustedBad.length) console.log('Warning: TRUSTED_PROXIES has entries that are not addresses or ranges (ignored): '+c.trustedBad.join(', '));
   const stop=()=>{clearInterval(timer);pub.close();pan.close();process.exit(0);};
   process.on('SIGTERM',stop);process.on('SIGINT',stop);
