@@ -44,6 +44,11 @@ browser suites are not run on this branch (their setup downloads): the owner run
   were read against the new code, not run: with no mp report every path they take answers as before (the page's bytes too), so no
   check is expected to change.
 
+- MP's review's findings, fixed here: a save of reports.jsonl that fails (a sweep's, or the panel's Done or Delete) is retried by the
+  next sweep and logged, never reported as dropped; the refused-key log line has the README's apostrophe; the shared vectors hold every
+  limit at its value and one over (23 rows); the README says to leave the data folder out of backups, what a shared compose file does
+  without the network, and how to find Folio's own default network. Server 106/106, deploy 117/117.
+
 ## Next step
 
 MP's review. Before the merge the user runs the unit and browser suites (not run here: their setup downloads). The branch's last commit

@@ -395,7 +395,7 @@ function loginPage(nonce,bad){
 
 /* ===== The service ===== */
 class Store{
-  constructor(dir){this.dir=dir;this.file=path.join(dir,'reports.jsonl');this.badFile=path.join(dir,'reports.bad.jsonl');this.list=[];this.bad=0;this.torn=false;}
+  constructor(dir){this.dir=dir;this.file=path.join(dir,'reports.jsonl');this.badFile=path.join(dir,'reports.bad.jsonl');this.list=[];this.bad=0;this.torn=false;this.dirty=false;}
   /* reads the reports; lines that can't be read (a write cut short by a crash is usually the last one) go to reports.bad.jsonl
      and out of reports.jsonl, so they're kept and the next save doesn't lose them; a last line missing its newline gets one.
      A .tmp left by a crash is a copy whose rename never came: it goes once the file it was to replace has been read, or it
@@ -428,7 +428,9 @@ class Store{
     catch(e){this.torn=true;throw e;}
     this.torn=false;this.list.push(r);
   }
-  save(){const t=this.file+'.tmp';fs.writeFileSync(t,this.list.map(r=>JSON.stringify(r)+'\n').join(''));fs.renameSync(t,this.file);this.torn=false;}
+  /* dirty: the file isn't yet what the list says (a save that failed); the sweep tries again, or a report gone from the list
+     (too old, or deleted in the panel) would stay on disk for good */
+  save(){this.dirty=true;const t=this.file+'.tmp';fs.writeFileSync(t,this.list.map(r=>JSON.stringify(r)+'\n').join(''));fs.renameSync(t,this.file);this.torn=false;this.dirty=false;}
   /* a Master Procrastinator report is kept a year wherever it is: an unreadable line of one goes when it's older, or has no
      date to read (its record's order, id, at, done, app, puts both before anything a reporter wrote). Folio's lines stay byte
      for byte (latin1: a character for a byte), and in their texts a quote is escaped, so they never match. Written only when a
@@ -544,7 +546,7 @@ function publicHandler(c,store,lim,site,mpLim){
     if(q.method!=='POST') return send(405,{error:'method'},{Allow:'POST',Connection:'close'});
     const key=q.headers['x-mp-proxy-key'];
     if(typeof key!=='string'||!eq(key,c.proxyKey)){
-      if(Date.now()-keyRefusedAt>=36e5){keyRefusedAt=Date.now();console.log('refused a request for Master Procrastinator’s reports: no key, or a wrong one');}
+      if(Date.now()-keyRefusedAt>=36e5){keyRefusedAt=Date.now();console.log("refused a request for Master Procrastinator's reports: no key, or a wrong one");}
       return send(403,{error:'key'},{Connection:'close'});
     }
     const a=normAddr(q.headers['x-mp-client-address']),t=mpLim.hit(net.isIP(a)?limitKey(a):'unknown');
@@ -647,7 +649,11 @@ function start(c=config()){
   const sweep=()=>{
     const n=store.list.length;
     store.list=retain(store.list,Date.now(),c);
-    if(store.list.length!==n){try{store.save();}catch(e){}console.log('dropped',n-store.list.length,'old report(s)');}
+    const old=n-store.list.length;
+    if(old||store.dirty){
+      try{store.save();if(old) console.log('dropped',old,'old report(s)');}
+      catch(e){console.log('the reports couldn’t be saved:',e.message);}
+    }
     try{const k=store.trimBad();if(k) console.log('dropped',k,'old unreadable line(s) from reports.bad.jsonl');}catch(e){console.log('reports.bad.jsonl couldn’t be trimmed:',e.message);}
     lim.sweep();mpLim.sweep();tries.sweep();sessions.sweep();
   };

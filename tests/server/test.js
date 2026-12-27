@@ -37,7 +37,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   ok('an idea keeps no steps; no details is fine',V({...good,kind:'idea'}).report.steps===''&&V({...good,details:null}).report.details===null);
   {/* the rows Master Procrastinator's repository holds byte for byte as well, each over this service's own validate() */
    const rows=require('./report-vectors.json'),wrong=rows.filter(r=>!isDeepStrictEqual(S.validate(r.input,C),r.expected)).map(r=>r.name);
-   ok('report-vectors.json, shared with Master Procrastinator: validate() answers every row as it says',rows.length===16&&!wrong.length,[rows.length,wrong]);}
+   ok('report-vectors.json, shared with Master Procrastinator: validate() answers every row as it says',rows.length===23&&!wrong.length,[rows.length,wrong]);}
   ok('ntfy gets the kind and the first line (or only the kind), never the email or the details',JSON.stringify(S.notice({kind:'problem',text:'\nFirst line\nsecond',email:'a@b.co'}))===JSON.stringify({title:'Folio: a problem',body:'First line',tags:'bug'})
     &&S.notice({kind:'idea',text:'x'.repeat(300)}).body.length===200&&S.notice({kind:'idea',text:'y'}).tags==='bulb'&&S.notice({kind:'problem',text:'Secret'},false).body==='Open the feedback panel to read it.');
   ok('settings: ntfy from a server and a topic (ntfy.sh unless said), or NTFY_URL; the first line can be left out; the bind addresses',
@@ -363,7 +363,8 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
    ok('a wrong, missing, doubled or empty key is refused (403), nothing is kept, ntfy isn’t told, and no CORS header is sent',no.every(r=>r.status===403&&r.j?.error==='key'&&r.h.connection==='close'&&!Object.keys(r.h).some(k=>k.startsWith('access-control')))
      &&!lines(x.dd).length&&!got.length,[no.map(r=>[r.status,r.h]),lines(x.dd),got.length]);
    ok('a refused request’s body is never waited for: the answer comes while it is still being sent, and the connection is closed',open.closed&&/^HTTP\/1\.1 403 /.test(open.t),open);
-   ok('refusals are logged once an hour at most, without the key that was sent',(x.o.t.match(/refused a request for Master Procrastinator/g)||[]).length===1&&!x.o.t.includes(wrong)&&!x.o.t.includes(KEY),x.o.t);
+   ok('refusals are logged once an hour at most, in the README’s words, without the key that was sent',
+     (x.o.t.match(/^refused a request for Master Procrastinator's reports: no key, or a wrong one$/gm)||[]).length===1&&!x.o.t.includes(wrong)&&!x.o.t.includes(KEY),x.o.t);
    const m=[];for(const method of ['GET','OPTIONS','PUT','DELETE']) m.push(await call(method,MPU,{...Or,...via('5.5.5.5'),'Access-Control-Request-Method':'POST'}));
    const mh=await half('PUT',via('5.5.5.5'));
    ok('any method but POST is a 405 with Allow: POST and no CORS header, the right key or not',m.every(r=>r.status===405&&r.h.allow==='POST'&&!Object.keys(r.h).some(k=>k.startsWith('access-control')))
@@ -499,6 +500,35 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
    ok('at the start and at each sweep, the route on or off: old unreadable lines of Master Procrastinator’s go, its reports go after a year though KEEP_DAYS is 0, and a leftover .tmp goes',
      res.every(r=>r.start.bad&&r.start.ids==='folios'&&r.start.kept==='folios'&&!r.start.tmp&&r.swept),res);
    ok('a rewrite of reports.bad.jsonl that fails is logged, and the service goes on',res.every(r=>r.failed),res);
+   /* reports.jsonl itself: a sweep whose save fails, and a Delete in the panel whose save fails, are written by a later sweep */
+   {const dd=fs.mkdtempSync(path.join(os.tmpdir(),'fbdirty-')),f=path.join(dd,'reports.jsonl');
+     const rec=(id,age)=>({id,at:iso(age),done:null,app:'mp',kind:'idea',text:'text of '+id,steps:'',email:'',details:null});
+     let tick=null,svc=null;const real=global.setInterval,log=console.log,said=[],quiet=fn=>{console.log=(...a)=>said.push(a.join(' '));try{return fn();}finally{console.log=log;}};
+     global.setInterval=fn=>{tick=fn;return {unref(){}};};
+     try{svc=quiet(()=>S.start(S.config({PORT:'0',PANEL_PORT:'0',BIND_HOST:'127.0.0.1',PANEL_BIND_HOST:'127.0.0.1',DATA_DIR:dd,PANEL_KEY:PK})));}
+     finally{global.setInterval=real;}
+     await Promise.all([svc.pub,svc.pan].map(s=>s.listening?null:new Promise(r=>s.once('listening',r))));
+     const held=id=>fs.readFileSync(f,'utf8').includes('text of '+id),ren=fs.renameSync,fail=()=>{fs.renameSync=()=>{throw new Error('no room');};};
+     for(const r of [rec('expired',400),rec('deleted',1),rec('young',1)]) svc.store.add(r);
+     said.length=0;fail();
+     try{quiet(tick);quiet(tick);}finally{fs.renameSync=ren;}
+     const failing={said:said.slice(),held:held('expired'),ids:svc.store.list.map(r=>r.id).join()};
+     said.length=0;quiet(tick);
+     const retried={said:said.slice(),held:held('expired'),kept:lines(dd).map(r=>r.id).join()};
+     const long=new Date('2020-01-01T00:00:00Z');fs.utimesSync(f,long,long);
+     quiet(tick);
+     const untouched=fs.statSync(f).mtimeMs===long.getTime();
+     ok('a sweep that can’t save says so and reports nothing as dropped; the next one writes the expired report out of the file, and then no more',
+       failing.held&&failing.ids==='deleted,young'&&failing.said.length===2&&failing.said.every(l=>l==='the reports couldn’t be saved: no room')
+       &&!retried.held&&retried.kept==='deleted,young'&&!retried.said.some(l=>/couldn’t/.test(l))&&untouched,[failing,retried,untouched]);
+     fail();console.log=()=>{};
+     try{await call('POST','http://127.0.0.1:'+svc.pan.address().port+'/r/deleted/delete',{Authorization:'Bearer '+PK,'Sec-Fetch-Site':'same-origin'},'');}
+     finally{fs.renameSync=ren;console.log=log;}
+     const stayed=held('deleted');
+     quiet(tick);
+     ok('a report deleted in the panel while the file couldn’t be written is gone from it at the next sweep',stayed&&!held('deleted')&&held('young'),[stayed,fs.readFileSync(f,'utf8')]);
+     for(const s of [svc.pub,svc.pan]){s.closeAllConnections();s.close();}
+     fs.rmSync(dd,{recursive:true,force:true});}
    ok('after an append that failed half-way the next report is kept on a line of its own, and is there after a restart',res[0].sent.a===500&&res[0].sent.c===201&&res[0].sent.whole&&res[0].sent.bad===1
      &&res[0].sent.texts.join()==='folios,after the cut',res[0].sent);}
   {const d=fs.mkdtempSync(path.join(os.tmpdir(),'fbtorn-')),f=path.join(d,'reports.jsonl'),bf=path.join(d,'reports.bad.jsonl');
