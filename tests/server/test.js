@@ -99,7 +99,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
    ok('the tabs’ counts are the chosen app’s',h.includes('>Open (14)</a>')&&h.includes('>Done (1)</a>')&&ha.includes('>Open (15)</a>')&&ha.includes('>Done (2)</a>')&&hf.includes('>Open (1)</a>')&&hf.includes('>Done (1)</a>'),[h.match(/Open \(\d+\)|Done \(\d+\)/g),ha.match(/Open \(\d+\)|Done \(\d+\)/g),hf.match(/Open \(\d+\)|Done \(\d+\)/g)]);
    const row=(x,c)=>new RegExp(`<a href="/[^"]*"${c?' aria-current="page"':''}>${x}</a>`);
    ok('a second row of links, All apps, Folio and Master Procrastinator, the chosen one marked, and the app’s name on each card',
-     /<nav class="tabs" aria-label="App">/.test(h)&&row('Master Procrastinator',true).test(h)&&row('All apps',false).test(h)&&row('All apps',true).test(ha)&&row('Folio',false).test(ha)
+     /<nav class="tabs apps" aria-label="App">/.test(h)&&h.includes('.apps a{white-space:nowrap}')&&row('Master Procrastinator',true).test(h)&&row('All apps',false).test(h)&&row('All apps',true).test(ha)&&row('Folio',false).test(ha)
      &&h.includes('<a href="/">All apps</a>')&&ha.includes('<a href="/?app=folio">Folio</a>')&&card.length===10&&card.every(c=>c.includes('<span>Master Procrastinator</span>'))&&panel(L,'app=folio&show=all').split('<span>Folio</span>').length===3,[card.length,h.slice(h.indexOf('<nav'),h.indexOf('<form'))]);
    const nx=panel(L,'app=mp&show=all'),pf=(x,k)=>x.includes(`<input type="hidden" name="app" value="${k}">`);
    ok('every link and form keeps the app: the status tabs, the search, the page size, the page links, and Done, Reopen and Delete’s way back',

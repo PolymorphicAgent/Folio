@@ -348,7 +348,11 @@ form{margin:0}
 .login{max-width:380px;padding-top:14vh}
 .login form{display:flex;flex-direction:column;gap:8px;margin-top:14px}
 .bad{color:var(--danger)}`;
-const head=(nonce,title)=>`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${title}</title><style nonce="${nonce}">${CSS}</style></head>`;
+/* the app row's own rules, only on a page that has the row: an app's name stays whole, and the row wraps on a narrow window */
+const APPS_CSS=`
+.apps{flex-wrap:wrap;row-gap:4px}
+.apps a{white-space:nowrap}`;
+const head=(nonce,title,css='')=>`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${title}</title><style nonce="${nonce}">${CSS}${css}</style></head>`;
 /* the panel: tabs (open, done, all) and, with another app's reports, one for each app; search and sort at the top, the reports,
    and at the bottom the page size and page buttons */
 function listPage(list,v,nonce,keyed){
@@ -369,10 +373,10 @@ function listPage(list,v,nonce,keyed){
     +pl.map(n=>n===0?'<span class="gap">…</span>':n===s.page?`<span aria-current="page">${n}</span>`:`<a href="/${qs({...cur,page:n})}">${n}</a>`).join('')
     +(s.page<s.pages?`<a href="/${qs({...cur,page:s.page+1})}">Next ›</a>`:'')+'</nav>':'';
   const none=v.q?'Nothing matches that search.':v.show==='done'?'Nothing is marked done.':v.show==='all'?'No reports yet.':'No open reports.';
-  return head(nonce,'Folio feedback')+'<body><main>'
+  return head(nonce,'Folio feedback',named?APPS_CSS:'')+'<body><main>'
     +`<header class="top"><h1>Folio feedback</h1>${keyed?'<form method="post" action="/logout"><button>Sign out</button></form>':''}</header>`
     +`<nav class="tabs">${tab('open',`Open (${open})`)}${tab('done',`Done (${done})`)}${tab('all','All')}</nav>`
-    +(named?`<nav class="tabs" aria-label="App">${appTab('all','All apps')}${Object.entries(APPS).map(([k,l])=>appTab(k,l)).join('')}</nav>`:'')
+    +(named?`<nav class="tabs apps" aria-label="App">${appTab('all','All apps')}${Object.entries(APPS).map(([k,l])=>appTab(k,l)).join('')}</nav>`:'')
     +`<form class="bar" method="get" action="/" role="search">${hid({show:v.show==='open'?'':v.show,app,per:v.per===10?'':v.per})}`
     +`<input type="search" name="q" value="${esc(v.q)}" placeholder="Search everything" aria-label="Search everything">`
     +`<label>Sort <select name="sort" data-go>${opts(Object.entries(SORTS),v.sort)}</select></label><button>Search</button></form>`
