@@ -16,6 +16,10 @@ browser suites are not run on this branch (their setup downloads): the owner run
 - [ ] Item 3: `deploy/` (the `mp-feedback` network, commented join lines, `.env.example`, README) (Folio 2).
 - [ ] Item 6: the docs (Folio 2).
 
+## Done
+
+- `tests/server/report-vectors.json` (the rows both repositories hold byte for byte: MP's 15 `VECTORS` and "app in a body is dropped") and its check in `tests/server/test.js`.
+
 ## Next step
 
-Folio 1, as MP's brief says.
+Folio 1: the route in `server/feedback.js`, then the mp rules, then the two other files of the data folder.

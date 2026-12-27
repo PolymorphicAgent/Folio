@@ -1,7 +1,7 @@
 /* Folio's feedback service (server/feedback.js): its own functions, then the real service on spare ports, serving a
    stand-in folio.html, with a stand-in for ntfy. Run: node tests/server/test.js (a few seconds; nothing beyond 127.0.0.1). */
 'use strict';
-const path=require('path'),fs=require('fs'),crypto=require('crypto'),os=require('os'),http=require('http'),zlib=require('zlib'),{spawn}=require('child_process');
+const path=require('path'),fs=require('fs'),crypto=require('crypto'),os=require('os'),http=require('http'),zlib=require('zlib'),{spawn}=require('child_process'),{isDeepStrictEqual}=require('util');
 const FILE=path.join(__dirname,'..','..','server','feedback.js'),S=require(FILE);
 let pass=0,fail=0;
 const ok=(n,c,g)=>{if(c) pass++;else{fail++;console.log('FAIL',n,g===undefined?'':JSON.stringify(g));}};
@@ -35,6 +35,9 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   ok('a bad report is refused, with the reason',V({...good,kind:'rant'}).error==='kind'&&V({...good,text:'  '}).error==='text'&&V({...good,text:'x'.repeat(5001)}).error==='text-too-long'
     &&V({...good,email:'nope'}).error==='email'&&V({...good,details:{errors:'x'}}).error==='details'&&V({...good,details:{browser:'x'.repeat(201)}}).error==='details'&&V(null).error==='not-a-report'&&V([1]).error==='not-a-report');
   ok('an idea keeps no steps; no details is fine',V({...good,kind:'idea'}).report.steps===''&&V({...good,details:null}).report.details===null);
+  {/* the rows Master Procrastinator's repository holds byte for byte as well, each over this service's own validate() */
+   const rows=require('./report-vectors.json'),wrong=rows.filter(r=>!isDeepStrictEqual(S.validate(r.input,C),r.expected)).map(r=>r.name);
+   ok('report-vectors.json, shared with Master Procrastinator: validate() answers every row as it says',rows.length===16&&!wrong.length,[rows.length,wrong]);}
   ok('ntfy gets the kind and the first line (or only the kind), never the email or the details',JSON.stringify(S.notice({kind:'problem',text:'\nFirst line\nsecond',email:'a@b.co'}))===JSON.stringify({title:'Folio: a problem',body:'First line',tags:'bug'})
     &&S.notice({kind:'idea',text:'x'.repeat(300)}).body.length===200&&S.notice({kind:'idea',text:'y'}).tags==='bulb'&&S.notice({kind:'problem',text:'Secret'},false).body==='Open the feedback panel to read it.');
   ok('settings: ntfy from a server and a topic (ntfy.sh unless said), or NTFY_URL; the first line can be left out; the bind addresses',
