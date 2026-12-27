@@ -46,9 +46,54 @@ The container runs as the unprivileged `node` user, read-only (only /tmp and the
 - A copy you edited is never overwritten. If its template changed since the folder was last brought up to date, update.sh keeps your file, writes the new template next to it as `<name>.new`, prints what changed in the template and stops with exit code 3 before Docker. Merge each `.new` into its file, then run `bash Folio/deploy/update.sh --applied`: it takes the changes you were shown as applied (deleting the `.new` files), then updates as usual, so a newer change, a missing template or an out-of-date unedited copy is dealt with in the same run, and anything new is shown and stops again. If the service lives in a shared compose file and its template changed, it prints the diff and stops the same way: edit the `folio:` service there, then run `--applied`. Until then a plain rerun shows the same change and stops again, even after a manual `git -C Folio pull`. With nothing waiting, `--applied` says so and is a plain update; it combines with `--no-build`. Exit codes: 0 ok, 2 a bad option, 3 changes of yours to apply first; any other non-zero status is an error.
 - Rolling back: in the compose folder, `git -C Folio checkout v1.6.0` (a checkpoint tag, or any commit), then `docker compose up -d --build folio`. update.sh refuses to run while the clone is on a tag or a commit, not on a branch: it stops before the pull, changes nothing and says "Folio/ is not on a branch (a rollback?): run git -C Folio checkout main first." So the rollback stays until you go back: `git -C Folio checkout main` before the next `bash Folio/deploy/update.sh`. Roll back by checking out, not by `git reset` on main: a reset branch would be pulled straight back to GitHub's main by the next update.
 - To skip the rebuild for a new folio.html alone, mount a folder over the site instead (`- /mnt/sata512/folio/site:/app/site:ro` under `volumes:`) and copy folio.html there; the service notices a changed file by itself.
-- The reports are `/mnt/sata512/folio/data/reports.jsonl`, one per line (and `reports.bad.jsonl` if any line couldn't be read): back them up with the rest of /mnt/sata512.
+- The reports are `/mnt/sata512/folio/data/reports.jsonl`, one per line (and `reports.bad.jsonl` if any line couldn't be read): Leave this folder out of the backups, or keep them only a few days: a backup keeps a report for as long as the backup itself is kept, also after Folio has deleted it (the reports of Master Procrastinator below are promised to be gone after a year, or 30 days once done).
 - To check the Cloudflare setup, put `LOG_CLIENTS=1` in `.env`, restart, send a report and read `docker logs folio`: the line names the socket address (Docker's gateway, 172.18.0.1) and the address it was counted as (the visitor's). If a visitor from outside is counted as the gateway, `CLIENT_IP_HEADER` isn't arriving or the gateway isn't in `TRUSTED_PROXIES`. Remove the setting afterwards.
 - `bash tests/deploy/test-update.sh` (in the repository) tests update.sh against a temporary repository with a stand-in for docker.
+
+## Master Procrastinator's reports
+
+Folio's service can also take the reports of Master Procrastinator, another app on the same host. Its own server (never a visitor's browser) hands each report to `POST /api/feedback/mp` on this container's port 8080, over a private Docker network called `mp-feedback`, with a key both `.env` files hold. No host port is opened or changed. The route is on the public port like the rest of the API (the tunnel reaches it too), and only the key opens it: without it a request is refused with 403 and nothing is kept.
+
+What Folio does with such a report:
+
+- It keeps what that app's preview showed (kind, text, steps, email, technical details), marked `app: "mp"`; the panel names each report's app and can show one app's alone.
+- The alert names only the kind (`Master Procrastinator: a problem` or `an idea`), whatever `NTFY_FIRST_LINE` says.
+- It is kept 365 days, 30 once done, whatever `KEEP_DAYS` and `KEEP_DONE_DAYS` say. **Backups of the data folder are outside this: leave the folder out of them, or keep them only a few days, since a backup keeps a report for as long as the backup itself is kept.**
+- No address is kept or logged, `LOG_CLIENTS=1` too. The limits are Folio's numbers, counted apart, so one app's senders don't use up the other's. A report sent within 3 seconds of opening the form is dropped, whatever `MIN_SECONDS` says. `MAX_REPORTS` is shared by both apps.
+
+### Turning it on
+
+The order matters: that app's compose file makes the network, and Folio's `up` fails while the network doesn't exist.
+
+1. Deploy Master Procrastinator's site first (its own `deploy/README.md`). `docker network ls` then lists `mp-feedback`. Never make it by hand.
+2. Here, update as usual: `bash Folio/deploy/update.sh`.
+3. Join the network. In `docker-compose.folio.yml`, uncomment the line under the service's `networks:` and the two lines under `networks:` at the end. In a shared `docker-compose.yml`, give the `folio:` service `networks:` with both `default` and `mp-feedback` (without `default` it loses its published ports), and add under the file's top-level `networks:` the entry `mp-feedback:` with `external: true`. With a shared file, a plain `docker compose up -d` there then fails for its other services too while `mp-feedback` is missing (The network, below). There update.sh stops once to show the template's change (exit code 3): make the edit, and run it with `--applied`.
+4. Make a key, `openssl rand -hex 32`, and put it in Folio's `.env` as `FEEDBACK_PROXY_KEY=<the key>`, without quotes. Never commit it.
+5. `bash Folio/deploy/update.sh` (with `--applied` if it stopped) recreates the container with the key; `docker compose restart` doesn't read `.env` again. The `Folio feedback:` line in `docker logs folio` now ends with `Master Procrastinator's reports on (alerts name only the kind; kept 365 days, 30 once done)`.
+6. Put the same key in that site's `.env` and recreate its container (its README says how), then send one test report and look for it in the panel.
+
+A copy of `docker-compose.folio.yml` that you edited counts as yours: from now on, when its template changes, update.sh shows the change and waits for `--applied`.
+
+### What the log says
+
+| In `docker logs folio` | What it means, and what to do |
+|---|---|
+| `Master Procrastinator's reports on (...)`, at the end of the `Folio feedback:` line | The route is on. |
+| `FEEDBACK_PROXY_KEY is not 32 to 256 letters, digits, - or _` | The route is off. Fix the value in `.env` (no quotes, no spaces), then run update.sh. |
+| `refused a request for Master Procrastinator's reports: no key, or a wrong one` (once an hour at most) | The two `.env` files hold different keys, or someone else called the route: nothing was kept. |
+
+### Changing the key, turning it off
+
+- To change the key, put the new one in both `.env` files and recreate both containers; in between, the app says its report couldn't be delivered.
+- To turn it off, remove `FEEDBACK_PROXY_KEY` from `.env` and run update.sh. Kept reports stay and go as before. You can then comment the network lines out again.
+- `docker inspect folio` shows the key, as it shows `PANEL_KEY`: whoever can run Docker on the host can read it.
+
+### The network
+
+- **Once Folio has joined, it needs `mp-feedback` to start.** On Master Procrastinator's side use `stop` and `up -d`, not `down`. With Folio running, `down` there can't remove the network and says so (harmless); with Folio stopped it does remove it, as `docker network prune` does, and Folio's next `up` fails because the network isn't found. The way out: `up -d` that site first, which makes the network again, then `up -d` Folio (add `--force-recreate` if it still says the network isn't found). Or comment Folio's lines out again, which is the only way if that site was rolled back to a version without the network. In a shared `docker-compose.yml`, a plain `docker compose up -d` there fails for the other services too while the network is missing, with the same way out; keeping Folio in its own `docker-compose.folio.yml` avoids that.
+- That app's container can reach the panel's port over this network, so `PANEL_KEY` must be set.
+- `mp-feedback` normally lies in the default `TRUSTED_PROXIES`, so that container would also be believed about a visitor's address on Folio's own `/api/feedback`. To leave it out, set `TRUSTED_PROXIES` to loopback and the subnet of Folio's own default network: `docker inspect folio -f '{{range $n, $v := .NetworkSettings.Networks}}{{println $n}}{{end}}'` lists the networks Folio's container is on, and its own default network is the one that isn't `mp-feedback`; `docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}}{{end}}' <name>` prints the subnet, and the setting is `TRUSTED_PROXIES=127.0.0.0/8,::1,<that subnet>`. Look again after the network has been removed and made anew, and run check 10 of the test checklist below.
+- Rolled back to a version from before this, Folio takes no new reports of that app, shows the kept ones as its own and keeps them by `KEEP_DAYS` and `KEEP_DONE_DAYS` (with `KEEP_DAYS=0`, open ones for ever: delete them in the panel yourself).
 
 ## Test checklist
 
@@ -72,6 +117,7 @@ The container runs as the unprivileged `node` user, read-only (only /tmp and the
     ```
     It should print 201 five times, then 429.
 16. Eleven wrong panel keys from a LAN machine reach 429 even with rotated headers, and after that even the right key is refused until the ten minutes pass.
+17. With Master Procrastinator's reports on: a report sent from that app is in the panel under Master Procrastinator and not under Folio, the alert says only the kind, and checks 10 and 15 still pass.
 
 ## Notes
 
@@ -80,4 +126,5 @@ The container runs as the unprivileged `node` user, read-only (only /tmp and the
 - On ntfy.sh anyone who knows a topic's name can read what's sent to it, so the example `.env` leaves a report's first line out of notifications (`NTFY_FIRST_LINE=no`): they say only which kind of report arrived. Set it to `yes` for the first line too, ideally with a topic name nobody would guess, or a reserved topic and `NTFY_TOKEN`.
 - If Folio works on the LAN but not through Cloudflare, check that Rocket Loader is off for the domain (it rewrites a page's scripts).
 - Docker's `no-new-privileges` isn't used because some Docker installs refuse it. Snap-installed Docker is one, since AppArmor confines Docker itself there. On those, the container restarts over and over and `docker logs folio` repeats `exec /usr/local/bin/docker-entrypoint.sh: operation not permitted`. If your compose file has `security_opt: [no-new-privileges:true]` from an earlier version of this README, delete it. Instead, the image takes the setuid and setgid bits off every file, which protects the same way here: no program in the container can switch users, and with every capability dropped, none could gain one anyway.
+- Once Folio has joined `mp-feedback`, it needs that network to start (Master Procrastinator's reports, The network).
 - Every setting is listed in docs/hosting.md.

@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 /* Folio and its feedback service (stage 8 parts 3a and 3b): one file, no dependencies (Node's own http, fs, zlib,
    crypto and fetch). The public port (PORT, 8080) serves Folio from SITE_DIR (folio.html at /, and a folio.config.json
-   that points Folio's form here), takes reports (POST /api/feedback) and answers GET /health. The panel's port
+   that points Folio's form here), takes reports (POST /api/feedback) and answers GET /health. With FEEDBACK_PROXY_KEY it
+   also takes Master Procrastinator's reports, handed on by that app's own server (POST /api/feedback/mp). The panel's port
    (PANEL_PORT, 8081) lists the reports to search, sort, page through, mark done or delete: keep it on the LAN, behind
-   PANEL_KEY. Reports are kept one JSON line each in DATA_DIR/reports.jsonl; nothing else is written (no request logs),
-   and addresses stay in memory, for the rate limits (LOG_CLIENTS=1 adds each report's address to the log, to check the
-   proxy settings). Settings are environment variables (config below; docs/hosting.md
+   PANEL_KEY; with Master Procrastinator's reports it names each report's app and shows one app's alone. Reports are kept
+   one JSON line each in DATA_DIR/reports.jsonl; nothing else is written (no request logs), and addresses stay in memory,
+   for the rate limits (LOG_CLIENTS=1 adds the address of each of Folio's own reports to the log, to check the proxy
+   settings). Settings are environment variables (config below; docs/hosting.md
    lists them, and deploy/ has the Docker files). */
 'use strict';
 const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto'),zlib=require('zlib'),net=require('net');
@@ -59,7 +61,16 @@ function fromList(v,list){
   for(let i=a.length-1;i>=0;i--) if(!isTrusted(a[i],list)) return a[i];
   return a.length?a[a.length-1]:null;
 }
+/* FEEDBACK_PROXY_KEY: what Master Procrastinator's server proves itself with. Its route (POST /api/feedback/mp) is on only for
+   a key of this shape, so an unset or empty one can never be matched */
+const PROXY_KEY=/^[A-Za-z0-9_-]{32,256}$/;
+/* what that server's form and server count as too fast, whatever MIN_SECONDS says here: a higher one would drop reports, without
+   a word, that the sender was told had passed */
+const MP_MIN_SECONDS=3;
+/* how long its reports are kept, any and once done, whatever KEEP_DAYS and KEEP_DONE_DAYS say: its users are told this */
+const MP_KEEP_DAYS=365,MP_KEEP_DONE_DAYS=30;
 function config(env=process.env){
+  const proxyKey=String(env.FEEDBACK_PROXY_KEY||''),proxyOk=PROXY_KEY.test(proxyKey);
   const topic=String(env.NTFY_TOPIC||'').trim(),nets=parseNets(env.TRUSTED_PROXIES),panelKey=String(env.PANEL_KEY||'');
   return {
     port:num(env.PORT,8080),panelPort:num(env.PANEL_PORT,8081),host:env.BIND_HOST||'0.0.0.0',panelHost:env.PANEL_BIND_HOST||'0.0.0.0',
@@ -72,7 +83,8 @@ function config(env=process.env){
     keepDays:num(env.KEEP_DAYS,365),keepDoneDays:num(env.KEEP_DONE_DAYS,30),
     ntfyUrl:env.NTFY_URL||(topic?String(env.NTFY_SERVER||'https://ntfy.sh').trim().replace(/\/+$/,'')+'/'+encodeURIComponent(topic):''),
     ntfyToken:env.NTFY_TOKEN||'',ntfyClick:env.NTFY_CLICK||'',ntfyText:yes(env.NTFY_FIRST_LINE,true),
-    panelKey,panelRefused:keyState(panelKey)==='placeholder'
+    panelKey,panelRefused:keyState(panelKey)==='placeholder',
+    proxyKey:proxyOk?proxyKey:'',proxyKeyBad:!!proxyKey&&!proxyOk
   };
 }
 
@@ -159,18 +171,21 @@ function validate(b,c){
   }
   return {report:{kind,text,steps,email,details}};
 }
-/* what ntfy is told: the kind, and the first line unless NTFY_FIRST_LINE is no; never the email or the details */
+/* what ntfy is told: the kind, and the first line unless NTFY_FIRST_LINE is no; never the email or the details. Of a Master
+   Procrastinator report only the kind, whatever that setting says */
 function notice(r,text=true){
+  const idea=r.kind==='idea',mp=r.app==='mp';
   const first=(String(r.text||'').split('\n').find(l=>l.trim())||'').trim();
-  return {title:r.kind==='idea'?'Folio: an idea':'Folio: a problem',body:text?(first.length>200?first.slice(0,199)+'…':first):'Open the feedback panel to read it.',tags:r.kind==='idea'?'bulb':'bug'};
+  return {title:(mp?'Master Procrastinator: ':'Folio: ')+(idea?'an idea':'a problem'),body:text&&!mp?(first.length>200?first.slice(0,199)+'…':first):'Open the feedback panel to read it.',tags:idea?'bulb':'bug'};
 }
-/* the reports to keep: done ones for keepDoneDays after they were marked done, any for keepDays */
+/* the reports to keep: done ones for keepDoneDays after they were marked done, any for keepDays; Master Procrastinator's go by
+   their own two numbers (above), so they're dropped with its route off as well */
 function retain(list,now,c){
   const D=864e5;
   return list.filter(r=>{
-    const at=Date.parse(r.at)||0,done=r.done?Date.parse(r.done)||0:0;
-    if(c.keepDays>0&&now-at>c.keepDays*D) return false;
-    if(done&&now-done>c.keepDoneDays*D) return false;
+    const at=Date.parse(r.at)||0,done=r.done?Date.parse(r.done)||0:0,mp=r.app==='mp',keep=mp?MP_KEEP_DAYS:c.keepDays;
+    if(keep>0&&now-at>keep*D) return false;
+    if(done&&now-done>(mp?MP_KEEP_DONE_DAYS:c.keepDoneDays)*D) return false;
     return true;
   });
 }
@@ -190,29 +205,36 @@ function cors(origin,c){
 const esc=s=>String(s??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const two=n=>String(n).padStart(2,'0');
 const when=iso=>{const d=new Date(iso);return isNaN(d)?'':`${d.getFullYear()}-${two(d.getMonth()+1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;};
-/* a report's technical details as text, the way Folio's preview shows them */
-function detailsText(d){
-  const L=[];
-  for(const [k,v] of [['Folio','build'],['Browser','browser'],['System','system'],['Window','window'],['Language','language'],['Secure context','secure'],['Running in','where'],['Touch','touch']]) if(d[v]) L.push(k+': '+d[v]);
+/* whose a report is, as the panel names it: Master Procrastinator's say so (app: 'mp'), every other one is Folio's own */
+const APPS={folio:'Folio',mp:'Master Procrastinator'};
+const appOf=r=>r.app==='mp'?'mp':'folio';
+/* whether the panel says whose each report is: only when one of another app is kept, or an app is chosen, so that Folio alone
+   looks as it did */
+const namesApps=(list,v)=>v.app!=='all'||list.some(r=>r.app==='mp');
+/* a report's technical details as text, the way its app's preview shows them; app: the report's, which names the build */
+function detailsText(d,app){
+  const L=[],name=APPS[appOf({app})];
+  for(const [k,v] of [[name,'build'],['Browser','browser'],['System','system'],['Window','window'],['Language','language'],['Secure context','secure'],['Running in','where'],['Touch','touch']]) if(d[v]) L.push(k+': '+d[v]);
   const E=d.errors||[];
   L.push('Recent errors:'+(E.length?'':' none'));
   E.forEach((e,i)=>{
-    L.push(`${i+1}. ${e.at} ${e.kind==='shown'?'Folio showed: ':''}${e.msg}${e.n>1?` (${e.n} times)`:''}`);
+    L.push(`${i+1}. ${e.at} ${e.kind==='shown'?name+' showed: ':''}${e.msg}${e.n>1?` (${e.n} times)`:''}`);
     for(const s of e.frames||[]) L.push('   '+s);
   });
   return L.join('\n');
 }
 const SORTS={new:'Newest first',old:'Oldest first',problems:'Problems first',ideas:'Ideas first'},PERS=[10,25,50];
-/* the panel's view from its address: show (open, done, all), q (the search), sort, per (page size) and page */
+/* the panel's view from its address: show (open, done, all), app (all, folio, mp), q (the search), sort, per (page size) and page */
 function viewOf(sp){
   const g=k=>String(sp.get(k)||'');
-  return {show:['open','done','all'].includes(g('show'))?g('show'):'open',q:g('q').trim().slice(0,200),sort:Object.hasOwn(SORTS,g('sort'))?g('sort'):'new',
+  return {show:['open','done','all'].includes(g('show'))?g('show'):'open',app:Object.hasOwn(APPS,g('app'))?g('app'):'all',q:g('q').trim().slice(0,200),sort:Object.hasOwn(SORTS,g('sort'))?g('sort'):'new',
     per:PERS.includes(Number(g('per')))?Number(g('per')):10,page:Math.max(1,Math.floor(Number(g('page')))||1)};
 }
 /* a view's address, leaving out what's as it would be anyway */
 function qs(v){
   const p=new URLSearchParams();
   if(v.show!=='open') p.set('show',v.show);
+  if(v.app!=='all') p.set('app',v.app);
   if(v.q) p.set('q',v.q);
   if(v.sort!=='new') p.set('sort',v.sort);
   if(v.per!==10) p.set('per',String(v.per));
@@ -222,11 +244,11 @@ function qs(v){
 }
 /* the search's words ("quoted words" stay together), and everything about a report it looks through */
 const terms=q=>[...String(q).toLowerCase().matchAll(/"([^"]*)"|(\S+)/g)].map(m=>(m[1]??m[2]).trim()).filter(Boolean);
-const hay=r=>[r.kind==='idea'?'an idea':'a problem',r.text,r.steps,r.email,r.details?detailsText(r.details):'',when(r.at),r.done?'done '+when(r.done):'',r.id].join('\n').toLowerCase();
+const hay=(r,named)=>[r.kind==='idea'?'an idea':'a problem',...(named?[APPS[appOf(r)]]:[]),r.text,r.steps,r.email,r.details?detailsText(r.details,r.app):'',when(r.at),r.done?'done '+when(r.done):'',r.id].join('\n').toLowerCase();
 /* the reports a view shows: filtered, searched (every word somewhere), sorted, and the page of them */
 function select(list,v){
-  const T=terms(v.q),at=r=>Date.parse(r.at)||0,newest=(a,b)=>at(b)-at(a),first=k=>(a,b)=>(a.kind===k?0:1)-(b.kind===k?0:1)||newest(a,b);
-  const rows=list.filter(r=>(v.show==='all'||(v.show==='done')===!!r.done)&&(!T.length||(s=>T.every(t=>s.includes(t)))(hay(r))));
+  const T=terms(v.q),named=namesApps(list,v),at=r=>Date.parse(r.at)||0,newest=(a,b)=>at(b)-at(a),first=k=>(a,b)=>(a.kind===k?0:1)-(b.kind===k?0:1)||newest(a,b);
+  const rows=list.filter(r=>(v.app==='all'||appOf(r)===v.app)&&(v.show==='all'||(v.show==='done')===!!r.done)&&(!T.length||(s=>T.every(t=>s.includes(t)))(hay(r,named))));
   rows.sort(v.sort==='old'?(a,b)=>at(a)-at(b):v.sort==='problems'?first('problem'):v.sort==='ideas'?first('idea'):newest);
   const total=rows.length,pages=Math.max(1,Math.ceil(total/v.per)),page=Math.min(v.page,pages);
   return {rows:rows.slice((page-1)*v.per,page*v.per),total,pages,page,from:total?(page-1)*v.per+1:0,to:Math.min(total,page*v.per)};
@@ -326,17 +348,24 @@ form{margin:0}
 .login{max-width:380px;padding-top:14vh}
 .login form{display:flex;flex-direction:column;gap:8px;margin-top:14px}
 .bad{color:var(--danger)}`;
-const head=(nonce,title)=>`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${title}</title><style nonce="${nonce}">${CSS}</style></head>`;
-/* the panel: tabs (open, done, all), search and sort at the top, the reports, and at the bottom the page size and page buttons */
+/* the app row's own rules, only on a page that has the row: an app's name stays whole, and the row wraps on a narrow window */
+const APPS_CSS=`
+.apps{flex-wrap:wrap;row-gap:4px}
+.apps a{white-space:nowrap}`;
+const head=(nonce,title,css='')=>`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${title}</title><style nonce="${nonce}">${CSS}${css}</style></head>`;
+/* the panel: tabs (open, done, all) and, with another app's reports, one for each app; search and sort at the top, the reports,
+   and at the bottom the page size and page buttons */
 function listPage(list,v,nonce,keyed){
-  const open=list.filter(r=>!r.done).length,done=list.length-open,s=select(list,v),cur={...v,page:s.page},back=qs(cur).slice(1);
+  const named=namesApps(list,v),mine=list.filter(r=>v.app==='all'||appOf(r)===v.app),open=mine.filter(r=>!r.done).length,done=mine.length-open;
+  const s=select(list,v),cur={...v,page:s.page},back=qs(cur).slice(1),app=v.app==='all'?'':v.app;
   const tab=(k,label)=>`<a href="/${qs({...v,show:k,page:1})}"${k===v.show?' aria-current="page"':''}>${label}</a>`;
+  const appTab=(k,label)=>`<a href="/${qs({...v,app:k,page:1})}"${k===v.app?' aria-current="page"':''}>${label}</a>`;
   const hid=o=>Object.entries(o).filter(([,x])=>x!==''&&x!=null).map(([k,x])=>`<input type="hidden" name="${k}" value="${esc(x)}">`).join('');
   const opts=(o,at)=>o.map(([k,l])=>`<option value="${k}"${String(k)===String(at)?' selected':''}>${l}</option>`).join('');
-  const card=r=>`<article class="r${r.done?' done':''}"><header><b>${r.kind==='idea'?'An idea':'A problem'}</b><span>${esc(when(r.at))}</span>`
+  const card=r=>`<article class="r${r.done?' done':''}"><header><b>${r.kind==='idea'?'An idea':'A problem'}</b>${named?`<span>${APPS[appOf(r)]}</span>`:''}<span>${esc(when(r.at))}</span>`
     +(r.email?`<a href="mailto:${esc(r.email)}">${esc(r.email)}</a>`:'<span>no email</span>')+(r.done?`<span>done ${esc(when(r.done))}</span>`:'')+'</header>'
     +`<p class="t">${esc(r.text)}</p>`+(r.steps?`<p class="s">Steps: ${esc(r.steps)}</p>`:'')
-    +(r.details?`<details><summary>Technical details</summary><pre>${esc(detailsText(r.details))}</pre></details>`:'')
+    +(r.details?`<details><summary>Technical details</summary><pre>${esc(detailsText(r.details,r.app))}</pre></details>`:'')
     +`<div class="acts"><form class="done-f" method="post" action="/r/${esc(r.id)}/${r.done?'undone':'done'}">${hid({back})}<button>${r.done?'Reopen':'Done'}</button></form>`
     +`<form class="del-f" method="post" action="/r/${esc(r.id)}/delete">${hid({back})}<button class="del">Delete</button></form></div></article>`;
   const pl=s.total>v.per?pageLinks(s.page,s.pages):[];
@@ -344,14 +373,15 @@ function listPage(list,v,nonce,keyed){
     +pl.map(n=>n===0?'<span class="gap">…</span>':n===s.page?`<span aria-current="page">${n}</span>`:`<a href="/${qs({...cur,page:n})}">${n}</a>`).join('')
     +(s.page<s.pages?`<a href="/${qs({...cur,page:s.page+1})}">Next ›</a>`:'')+'</nav>':'';
   const none=v.q?'Nothing matches that search.':v.show==='done'?'Nothing is marked done.':v.show==='all'?'No reports yet.':'No open reports.';
-  return head(nonce,'Folio feedback')+'<body><main>'
+  return head(nonce,'Folio feedback',named?APPS_CSS:'')+'<body><main>'
     +`<header class="top"><h1>Folio feedback</h1>${keyed?'<form method="post" action="/logout"><button>Sign out</button></form>':''}</header>`
     +`<nav class="tabs">${tab('open',`Open (${open})`)}${tab('done',`Done (${done})`)}${tab('all','All')}</nav>`
-    +`<form class="bar" method="get" action="/" role="search">${hid({show:v.show==='open'?'':v.show,per:v.per===10?'':v.per})}`
+    +(named?`<nav class="tabs apps" aria-label="App">${appTab('all','All apps')}${Object.entries(APPS).map(([k,l])=>appTab(k,l)).join('')}</nav>`:'')
+    +`<form class="bar" method="get" action="/" role="search">${hid({show:v.show==='open'?'':v.show,app,per:v.per===10?'':v.per})}`
     +`<input type="search" name="q" value="${esc(v.q)}" placeholder="Search everything" aria-label="Search everything">`
     +`<label>Sort <select name="sort" data-go>${opts(Object.entries(SORTS),v.sort)}</select></label><button>Search</button></form>`
     +(s.rows.length?s.rows.map(card).join(''):`<p class="empty">${none}</p>`)
-    +`<footer class="pager"><form method="get" action="/">${hid({show:v.show==='open'?'':v.show,sort:v.sort==='new'?'':v.sort,q:v.q})}`
+    +`<footer class="pager"><form method="get" action="/">${hid({show:v.show==='open'?'':v.show,app,sort:v.sort==='new'?'':v.sort,q:v.q})}`
     +`<label>Show <select name="per" data-go>${opts(PERS.map(n=>[n,String(n)]),v.per)}</select> per page</label><noscript><button>Show</button></noscript></form>`
     +`<span class="count">${s.total?`Showing ${s.from}–${s.to} of ${s.total}`:''}</span>${pages}</footer></main>`
     +`<script nonce="${nonce}">document.addEventListener('change',e=>{if(e.target.matches('select[data-go]')) e.target.form.submit();});`
@@ -365,25 +395,54 @@ function loginPage(nonce,bad){
 
 /* ===== The service ===== */
 class Store{
-  constructor(dir){this.dir=dir;this.file=path.join(dir,'reports.jsonl');this.badFile=path.join(dir,'reports.bad.jsonl');this.list=[];this.bad=0;}
+  constructor(dir){this.dir=dir;this.file=path.join(dir,'reports.jsonl');this.badFile=path.join(dir,'reports.bad.jsonl');this.list=[];this.bad=0;this.torn=false;this.dirty=false;}
   /* reads the reports; lines that can't be read (a write cut short by a crash is usually the last one) go to reports.bad.jsonl
-     and out of reports.jsonl, so they're kept and the next save doesn't lose them; a last line missing its newline gets one */
+     and out of reports.jsonl, so they're kept and the next save doesn't lose them; a last line missing its newline gets one.
+     A .tmp left by a crash is a copy whose rename never came: it goes once the file it was to replace has been read, or it
+     would keep reports for ever */
   load(){
     fs.mkdirSync(this.dir,{recursive:true});
-    let s='';
-    try{s=fs.readFileSync(this.file,'utf8');}catch(e){if(e.code!=='ENOENT') throw e;}
+    let s='',read=false;
+    try{s=fs.readFileSync(this.file,'utf8');read=true;}catch(e){if(e.code!=='ENOENT') throw e;}
+    if(read) fs.rmSync(this.file+'.tmp',{force:true});
+    if(fs.existsSync(this.badFile)) fs.rmSync(this.badFile+'.tmp',{force:true});
     const bad=[];
     for(const l of s.split('\n')){
       if(!l.trim()) continue;
       try{const r=JSON.parse(l);if(r&&typeof r==='object'&&typeof r.id==='string') this.list.push(r);else bad.push(l);}catch(e){bad.push(l);}
     }
     this.bad=bad.length;
-    if(bad.length){fs.appendFileSync(this.badFile,bad.map(l=>l+'\n').join(''));this.save();}
+    if(bad.length){
+      /* a line cut short in that file too (a full disk) must not take the next one with it */
+      let cut=false;
+      try{const was=fs.readFileSync(this.badFile,'latin1');cut=!!was&&!was.endsWith('\n');}catch(e){if(e.code!=='ENOENT') throw e;}
+      fs.appendFileSync(this.badFile,(cut?'\n':'')+bad.map(l=>l+'\n').join(''));this.save();
+    }
     else if(s&&!s.endsWith('\n')) fs.appendFileSync(this.file,'\n');
     return this;
   }
-  add(r){fs.appendFileSync(this.file,JSON.stringify(r)+'\n');this.list.push(r);}
-  save(){const t=this.file+'.tmp';fs.writeFileSync(t,this.list.map(r=>JSON.stringify(r)+'\n').join(''));fs.renameSync(t,this.file);}
+  /* after an append that failed half-way (a full disk) the next one starts its own line: a report answered as kept is kept,
+     and never one line with what was cut off */
+  add(r){
+    try{fs.appendFileSync(this.file,(this.torn?'\n':'')+JSON.stringify(r)+'\n');}
+    catch(e){this.torn=true;throw e;}
+    this.torn=false;this.list.push(r);
+  }
+  /* dirty: the file isn't yet what the list says (a save that failed); the sweep tries again, or a report gone from the list
+     (too old, or deleted in the panel) would stay on disk for good */
+  save(){this.dirty=true;const t=this.file+'.tmp';fs.writeFileSync(t,this.list.map(r=>JSON.stringify(r)+'\n').join(''));fs.renameSync(t,this.file);this.torn=false;this.dirty=false;}
+  /* a Master Procrastinator report is kept a year wherever it is: an unreadable line of one goes when it's older, or has no
+     date to read (its record's order, id, at, done, app, puts both before anything a reporter wrote). Folio's lines stay byte
+     for byte (latin1: a character for a byte), and in their texts a quote is escaped, so they never match. Written only when a
+     line goes; gives how many went */
+  trimBad(now=Date.now()){
+    let s;
+    try{s=fs.readFileSync(this.badFile,'latin1');}catch(e){if(e.code==='ENOENT') return 0;throw e;}
+    const lines=s.split('\n'),keep=lines.filter(l=>!l.includes('"app":"mp"')||now-Date.parse((/"at":"([^"]*)"/.exec(l)||[])[1])<=MP_KEEP_DAYS*864e5);
+    const gone=lines.length-keep.length;
+    if(gone){const t=this.badFile+'.tmp';fs.writeFileSync(t,keep.join('\n'),'latin1');fs.renameSync(t,this.badFile);}
+    return gone;
+  }
 }
 const TYPES={'.html':'text/html; charset=utf-8','.json':'application/json; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8',
   '.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.ico':'image/x-icon','.txt':'text/plain; charset=utf-8','.webmanifest':'application/manifest+json'};
@@ -442,8 +501,9 @@ async function notifyText(c,n){
     if(!res.ok) console.log('ntfy answered',res.status);
   }catch(e){console.log('ntfy failed:',e?.message||e);}
 }
-function publicHandler(c,store,lim,site){
+function publicHandler(c,store,lim,site,mpLim){
   const fullAt={refused:0,removed:0};
+  let keyRefusedAt=0;
   /* ntfy hears that the store is full, at most once an hour for each kind (a report refused, the oldest done one removed) */
   const full=(kind,what)=>{
     const now=Date.now();
@@ -451,8 +511,51 @@ function publicHandler(c,store,lim,site){
     fullAt[kind]=now;
     notifyText(c,{title:'Folio: the store is full',body:what,tags:'warning'});
   };
+  /* a report's body, from either route, once its sender has passed the limits: checked, kept and answered. app: whose it is (none: Folio's),
+     min: the check's least seconds, from: what the log line says of the sender */
+  const take=async(q,send,{app,min,from})=>{
+    let body;
+    try{body=JSON.parse(await readBody(q,c.maxBytes));}
+    catch(e){return e.code===413?send(413,{error:'too-large'}):send(400,{error:'bad-json'});}
+    const v=validate(body,{...c,minSeconds:min});
+    if(v.drop){console.log('dropped a report ('+v.drop+')');return send(201,{ok:true});}
+    if(v.error) return send(400,{error:v.error});
+    if(store.list.length>=c.maxReports){
+      const k=oldestDone(store.list);
+      if(k<0){console.log('the store is full ('+c.maxReports+' reports, none done): a report was refused');full('refused','A report was refused: '+c.maxReports+' reports are kept and none is marked done. Mark some done in the panel.');return send(503,{error:'full'});}
+      const [gone]=store.list.splice(k,1);
+      try{store.save();}catch(e){store.list.splice(k,0,gone);console.log('the reports couldn’t be saved:',e.message);return send(500,{error:'store'});}
+      console.log('the store is full ('+c.maxReports+' reports): the oldest done one,',gone.id+', was removed');
+      full('removed','The store reached '+c.maxReports+' reports: the oldest done one was removed to make room.');
+    }
+    /* id, at, done and app come before anything a reporter wrote: a line cut short still says whose it is and how old */
+    const r={id:Date.now().toString(36)+'-'+crypto.randomBytes(3).toString('hex'),at:new Date().toISOString(),done:null,...(app?{app}:{}),...v.report};
+    try{store.add(r);}catch(e){console.log('a report couldn’t be kept:',e.message);return send(500,{error:'store'});}
+    console.log('report',r.id,'('+r.kind+')'+from());
+    notify(c,r);
+    send(201,{ok:true,id:r.id});
+  };
+  const refused=(t,send)=>send(t.why==='busy'?503:429,{error:t.why},{'Retry-After':String(t.retry)});
+  /* Master Procrastinator's reports, handed on by its own server. No browser calls this, so there are no CORS headers, and
+     nothing is looked at before the method and the key: a refused request's body stays unread and its connection is closed.
+     No limit on wrong keys: 32 characters can't be guessed, and a limit could be used to lock the real sender out. Only past
+     the key is the sender's word on the visitor's address taken, and it is the only thing the limits go by */
+  const proxied=(q,res)=>{
+    const H={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
+    const send=(code,o,x={})=>{res.writeHead(code,{...H,...x});res.end(JSON.stringify(o));};
+    if(q.method!=='POST') return send(405,{error:'method'},{Allow:'POST',Connection:'close'});
+    const key=q.headers['x-mp-proxy-key'];
+    if(typeof key!=='string'||!eq(key,c.proxyKey)){
+      if(Date.now()-keyRefusedAt>=36e5){keyRefusedAt=Date.now();console.log("refused a request for Master Procrastinator's reports: no key, or a wrong one");}
+      return send(403,{error:'key'},{Connection:'close'});
+    }
+    const a=normAddr(q.headers['x-mp-client-address']),t=mpLim.hit(net.isIP(a)?limitKey(a):'unknown');
+    if(!t.ok){q.resume();return refused(t,send);}
+    return take(q,send,{app:'mp',min:MP_MIN_SECONDS,from:()=>''});
+  };
   return async(q,res)=>{
     const u=new URL(q.url,'http://x');
+    if(u.pathname==='/api/feedback/mp'&&c.proxyKey) return proxied(q,res);
     if(u.pathname!=='/api/feedback'&&u.pathname!=='/health'){
       if(site&&(q.method==='GET'||q.method==='HEAD')) return site.serve(q,res,u.pathname);
       q.resume();res.writeHead(404,{'Content-Type':'text/plain; charset=utf-8','X-Content-Type-Options':'nosniff'});return res.end('Not found.');
@@ -469,26 +572,8 @@ function publicHandler(c,store,lim,site){
     }
     if(q.method!=='POST') return send(405,{error:'method'},{Allow:'POST, OPTIONS'});
     const t=lim.hit(who(q,c));
-    if(!t.ok){q.resume();return send(t.why==='busy'?503:429,{error:t.why},{'Retry-After':String(t.retry)});}
-    let body;
-    try{body=JSON.parse(await readBody(q,c.maxBytes));}
-    catch(e){return e.code===413?send(413,{error:'too-large'}):send(400,{error:'bad-json'});}
-    const v=validate(body,c);
-    if(v.drop){console.log('dropped a report ('+v.drop+')');return send(201,{ok:true});}
-    if(v.error) return send(400,{error:v.error});
-    if(store.list.length>=c.maxReports){
-      const k=oldestDone(store.list);
-      if(k<0){console.log('the store is full ('+c.maxReports+' reports, none done): a report was refused');full('refused','A report was refused: '+c.maxReports+' reports are kept and none is marked done. Mark some done in the panel.');return send(503,{error:'full'});}
-      const [gone]=store.list.splice(k,1);
-      try{store.save();}catch(e){store.list.splice(k,0,gone);console.log('the reports couldn’t be saved:',e.message);return send(500,{error:'store'});}
-      console.log('the store is full ('+c.maxReports+' reports): the oldest done one,',gone.id+', was removed');
-      full('removed','The store reached '+c.maxReports+' reports: the oldest done one was removed to make room.');
-    }
-    const r={id:Date.now().toString(36)+'-'+crypto.randomBytes(3).toString('hex'),at:new Date().toISOString(),done:null,...v.report};
-    try{store.add(r);}catch(e){console.log('a report couldn’t be kept:',e.message);return send(500,{error:'store'});}
-    console.log('report',r.id,'('+r.kind+')'+(c.logClients?' from socket '+(q.socket?.remoteAddress||'?')+', counted as '+who(q,c):''));
-    notify(c,r);
-    send(201,{ok:true,id:r.id});
+    if(!t.ok){q.resume();return refused(t,send);}
+    return take(q,send,{app:'',min:c.minSeconds,from:()=>c.logClients?' from socket '+(q.socket?.remoteAddress||'?')+', counted as '+who(q,c):''});
   };
 }
 function panelHandler(c,store,tries,sessions){
@@ -560,25 +645,32 @@ function start(c=config()){
   catch(e){console.error(`DATA_DIR (${c.dataDir}) can’t be written by this user (${process.getuid?.()??'?'}): give the folder to that user (${chownHint()}) or mount another one.`);process.exit(1);}
   const bad=unwritable(c.dataDir);
   if(bad){console.error(`${bad} can’t be written by this user (${process.getuid?.()??'?'}): give the data folder to that user, for example ${chownHint()} on it.`);process.exit(1);}
-  const store=new Store(c.dataDir).load(),sessions=new Sessions(),lim=new Limiter(c),tries=new Limiter({...c,rateMax:10,rateMinutes:10,dayMax:200,hourMax:1000}),site=c.siteDir?new Site(c):null;
+  const store=new Store(c.dataDir).load(),sessions=new Sessions(),lim=new Limiter(c),mpLim=new Limiter(c),tries=new Limiter({...c,rateMax:10,rateMinutes:10,dayMax:200,hourMax:1000}),site=c.siteDir?new Site(c):null;
   const sweep=()=>{
     const n=store.list.length;
     store.list=retain(store.list,Date.now(),c);
-    if(store.list.length!==n){try{store.save();}catch(e){}console.log('dropped',n-store.list.length,'old report(s)');}
-    lim.sweep();tries.sweep();sessions.sweep();
+    const old=n-store.list.length;
+    if(old||store.dirty){
+      try{store.save();if(old) console.log('dropped',old,'old report(s)');}
+      catch(e){console.log('the reports couldn’t be saved:',e.message);}
+    }
+    try{const k=store.trimBad();if(k) console.log('dropped',k,'old unreadable line(s) from reports.bad.jsonl');}catch(e){console.log('reports.bad.jsonl couldn’t be trimmed:',e.message);}
+    lim.sweep();mpLim.sweep();tries.sweep();sessions.sweep();
   };
   sweep();
   const timer=setInterval(sweep,6*36e5);
   timer.unref();
-  const pub=http.createServer(safe(publicHandler(c,store,lim,site))),pan=http.createServer(safe(panelHandler(c,store,tries,sessions)));
+  const pub=http.createServer(safe(publicHandler(c,store,lim,site,mpLim))),pan=http.createServer(safe(panelHandler(c,store,tries,sessions)));
   for(const s of [pub,pan]){s.requestTimeout=15000;s.headersTimeout=10000;s.keepAliveTimeout=5000;}
   pub.listen(c.port,c.host);pan.listen(c.panelPort,c.panelHost);
   const where=site?(fs.existsSync(path.join(site.dir,'folio.html'))?'serving folio.html from '+site.dir:'waiting for folio.html in '+site.dir):'off';
   console.log(`Folio feedback: site ${where}; reports on port ${c.port}; the panel on ${c.panelPort} (${c.panelKey?'key set':'NO KEY: open to the whole network'}); ${store.list.length} kept`
-    +(store.bad?`, ${store.bad} unreadable line(s) moved to reports.bad.jsonl`:'')+(c.ntfyUrl?'; ntfy on':''));
+    +(store.bad?`, ${store.bad} unreadable line(s) moved to reports.bad.jsonl`:'')+(c.ntfyUrl?'; ntfy on':'')
+    +(c.proxyKey?`; Master Procrastinator's reports on (alerts name only the kind; kept ${MP_KEEP_DAYS} days, ${MP_KEEP_DONE_DAYS} once done)`:''));
   const ks=keyState(c.panelKey);
   if(ks==='placeholder') console.log('The panel is OFF: PANEL_KEY is the placeholder change-me. Set a real key and restart (Folio itself is being served).');
   else if(ks==='short') console.log('Warning: PANEL_KEY is shorter than 16 characters; a longer one is much harder to guess.');
+  if(c.proxyKeyBad) console.log('FEEDBACK_PROXY_KEY is not 32 to 256 letters, digits, - or _');
   if(c.trustedBad.length) console.log('Warning: TRUSTED_PROXIES has entries that are not addresses or ranges (ignored): '+c.trustedBad.join(', '));
   const stop=()=>{clearInterval(timer);pub.close();pan.close();process.exit(0);};
   process.on('SIGTERM',stop);process.on('SIGINT',stop);

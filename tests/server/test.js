@@ -1,7 +1,7 @@
 /* Folio's feedback service (server/feedback.js): its own functions, then the real service on spare ports, serving a
    stand-in folio.html, with a stand-in for ntfy. Run: node tests/server/test.js (a few seconds; nothing beyond 127.0.0.1). */
 'use strict';
-const path=require('path'),fs=require('fs'),crypto=require('crypto'),os=require('os'),http=require('http'),zlib=require('zlib'),{spawn}=require('child_process');
+const path=require('path'),fs=require('fs'),crypto=require('crypto'),os=require('os'),http=require('http'),net=require('net'),zlib=require('zlib'),{spawn}=require('child_process'),{isDeepStrictEqual}=require('util');
 const FILE=path.join(__dirname,'..','..','server','feedback.js'),S=require(FILE);
 let pass=0,fail=0;
 const ok=(n,c,g)=>{if(c) pass++;else{fail++;console.log('FAIL',n,g===undefined?'':JSON.stringify(g));}};
@@ -35,6 +35,9 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   ok('a bad report is refused, with the reason',V({...good,kind:'rant'}).error==='kind'&&V({...good,text:'  '}).error==='text'&&V({...good,text:'x'.repeat(5001)}).error==='text-too-long'
     &&V({...good,email:'nope'}).error==='email'&&V({...good,details:{errors:'x'}}).error==='details'&&V({...good,details:{browser:'x'.repeat(201)}}).error==='details'&&V(null).error==='not-a-report'&&V([1]).error==='not-a-report');
   ok('an idea keeps no steps; no details is fine',V({...good,kind:'idea'}).report.steps===''&&V({...good,details:null}).report.details===null);
+  {/* the rows Master Procrastinator's repository holds byte for byte as well, each over this service's own validate() */
+   const rows=require('./report-vectors.json'),wrong=rows.filter(r=>!isDeepStrictEqual(S.validate(r.input,C),r.expected)).map(r=>r.name);
+   ok('report-vectors.json, shared with Master Procrastinator: validate() answers every row as it says',rows.length===23&&!wrong.length,[rows.length,wrong]);}
   ok('ntfy gets the kind and the first line (or only the kind), never the email or the details',JSON.stringify(S.notice({kind:'problem',text:'\nFirst line\nsecond',email:'a@b.co'}))===JSON.stringify({title:'Folio: a problem',body:'First line',tags:'bug'})
     &&S.notice({kind:'idea',text:'x'.repeat(300)}).body.length===200&&S.notice({kind:'idea',text:'y'}).tags==='bulb'&&S.notice({kind:'problem',text:'Secret'},false).body==='Open the feedback panel to read it.');
   ok('settings: ntfy from a server and a topic (ntfy.sh unless said), or NTFY_URL; the first line can be left out; the bind addresses',
@@ -51,7 +54,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   {const SS=new S.Sessions(),tk=SS.create();
    ok('the panel’s key: a signed-in session’s cookie or the key itself (Bearer); with no key set, open',S.authed({},'')&&S.authed({cookie:'a=1; fbk='+tk},'k',SS)&&!S.authed({cookie:'fbk=nope'},'k',SS)&&!S.authed({cookie:'fbk='+tk},'k')&&S.authed({authorization:'Bearer k'},'k',SS)&&!S.authed({authorization:'Bearer x'},'k',SS)&&!S.authed({},'k',SS));}
   {const VW=s=>S.viewOf(new URLSearchParams(s));
-   ok('the panel’s view from its address: defaults left out of links, nonsense ignored',S.qs(VW(''))===''&&JSON.stringify(VW(''))===JSON.stringify({show:'open',q:'',sort:'new',per:10,page:1})
+   ok('the panel’s view from its address: defaults left out of links, nonsense ignored',S.qs(VW(''))===''&&JSON.stringify(VW(''))===JSON.stringify({show:'open',app:'all',q:'',sort:'new',per:10,page:1})
      &&S.qs(VW('show=done&q=zoom%20in&sort=ideas&per=25&page=3'))==='?show=done&q=zoom+in&sort=ideas&per=25&page=3'&&S.qs(VW('show=evil&sort=constructor&per=7&page=-2'))===''&&VW('page=abc').page===1);}
   {const D=864e5,t0=Date.parse('2026-10-01T12:00:00Z'),mk=(i,kind,text,x={})=>({id:'r'+i,at:new Date(t0+i*D).toISOString(),done:null,kind,text,steps:'',email:'',details:null,...x});
    const L=[mk(1,'problem','Zoom jumps'),mk(2,'idea','Dark pages'),mk(3,'problem','Crash on save',{email:'ann@example.org'}),mk(4,'idea','More fonts',{done:'2026-10-09T00:00:00Z'}),
@@ -67,6 +70,58 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
    ok('the site’s files: / is folio.html; nothing outside the folder, hidden, or badly encoded',S.sitePath(R,'/')===path.join(R,'folio.html')&&S.sitePath(R,'/a/b.txt')===path.join(R,'a','b.txt')
      &&S.sitePath(R,'/../etc/passwd')===null&&S.sitePath(R,'/.env')===null&&S.sitePath(R,'/%2e%2e/x')===null&&S.sitePath(R,'/..%2f..%2fetc')===null&&S.sitePath(R,'/%E0%A4%A')===null&&S.sitePath(R,'/a\\..\\b')===null);}
 
+  /* ===== the panel by app (Master Procrastinator's reports beside Folio's) ===== */
+  {const VW=s=>S.viewOf(new URLSearchParams(s));
+   ok('the view’s app: all (left out of links), folio or mp; anything else is all',VW('app=mp').app==='mp'&&VW('app=folio').app==='folio'&&['','app=all','app=evil','app=constructor','app=MP'].every(q=>VW(q).app==='all'&&S.qs(VW(q))==='')
+     &&S.qs(VW('app=mp'))==='?app=mp'&&S.qs(VW('page=2&app=folio&show=all&q=a'))==='?show=all&app=folio&q=a&page=2');}
+  /* Folio alone: the page's bytes are those of the panel before it knew of another app (made with a75e784's server/feedback.js
+     over these reports and views; the clock strings, which follow the time zone, are masked) */
+  const fill=Array.from({length:12},(_,k)=>({id:'f'+k,at:`2026-10-0${1+k%9}T10:00:0${k%10}Z`,done:null,kind:k%2?'idea':'problem',text:'Filler '+k,steps:'',email:'',details:null}));
+  const alone=[{id:'a1',at:'2026-10-12T10:00:00Z',done:null,kind:'problem',text:'Zoom <b> jumps',steps:'Click.',email:'a@b.co',details:{build:'v2.0.0 (abc1234)',browser:'Firefox 143',errors:[{at:'09:00:00',kind:'shown',msg:'Oops',frames:['at f'],n:2}]}},
+    {id:'a2',at:'2026-10-11T10:00:00Z',done:'2026-10-12T09:00:00Z',kind:'idea',text:'Dark pages',steps:'',email:'',details:null},...fill];
+  const panel=(list,q)=>S.listPage(list,S.viewOf(new URLSearchParams(q)),'N',true);
+  {const views=['','show=all&sort=ideas&page=2','show=done','q=folio&show=all','q=nothing','app=evil&show=all&per=25'];
+   const out=views.map(q=>panel(alone,q).replace(/\d{4}-\d\d-\d\d \d\d:\d\d/g,'T')).join('\n');
+   ok('with no Master Procrastinator report and no app chosen the panel’s pages are byte for byte as before: no app row, no names',
+     crypto.createHash('sha256').update(out).digest('hex')==='2c94a20be41e63fd8afe42bc3acb972e785295240c7fad999cc658e4a31ea334',out.length);
+   const chosen=panel(alone,'app=folio&show=all'),none=panel(alone,'app=mp&show=all');
+   ok('an app chosen shows the app row and names each report, with no Master Procrastinator report too',chosen.includes('>All apps</a>')&&chosen.includes('<span>Folio</span>')&&none.includes('>All apps</a>')&&/No reports yet\./.test(none),[chosen.length,none.length]);}
+  {const D=864e5,t0=Date.parse('2026-10-01T12:00:00Z'),mk=(i,app,text,x={})=>({id:'r'+i,at:new Date(t0+i*D).toISOString(),done:null,...(app?{app}:{}),kind:'problem',text,steps:'',email:'',details:null,...x});
+   const det={build:'1.9.1 (ffff)',browser:'Firefox 143',errors:[{at:'09:00:00',kind:'shown',msg:'Oops',frames:[],n:1}]};
+   const L=[mk(1,'','Folio one',{details:det}),mk(2,'mp','Calendar jumps',{details:det}),mk(3,'mp','Sort order',{kind:'idea'}),mk(4,'','Folio two',{done:'2026-10-09T00:00:00Z'}),mk(5,'mp','Done mp',{done:'2026-10-09T00:00:00Z'}),
+     ...Array.from({length:12},(_,k)=>mk(10+k,'mp','Filler '+k))];
+   const VW=s=>S.viewOf(new URLSearchParams(s)),sel=s=>S.select(L,VW(s)),ids=s=>s.rows.map(r=>r.id).join();
+   const all=sel('show=all&per=25'),fo=sel('app=folio&show=all'),mp=sel('app=mp&show=all&per=25'),p2=sel('app=mp&page=2'),q=sel('app=mp&q=calendar'),nm=sel('q=procrastinator&show=all&per=25'),
+     fn=sel('q=folio&show=all'),srt=sel('app=mp&sort=ideas&show=all'),other=sel('app=folio&q=calendar&show=all'),done=sel('app=mp&show=done');
+   ok('the list filters by app, with search, sort and pages; the search finds the app’s name; Folio’s reports are those without one',all.total===17&&fo.total===2&&ids(fo)==='r4,r1'&&mp.total===15&&p2.total===14&&p2.pages===2&&p2.rows.length===4
+     &&ids(q)==='r2'&&nm.total===15&&ids(fn)==='r4,r1'&&srt.rows[0].id==='r3'&&other.total===0&&ids(done)==='r5',[all.total,fo.total,mp.total,p2.total,ids(q),nm.total,ids(fn),srt.rows[0].id,ids(done)]);
+   const h=panel(L,'app=mp'),ha=panel(L,''),hf=panel(L,'app=folio&show=all&q=one'),card=(h.match(/<article[\s\S]*?<\/article>/g)||[]);
+   ok('the tabs’ counts are the chosen app’s',h.includes('>Open (14)</a>')&&h.includes('>Done (1)</a>')&&ha.includes('>Open (15)</a>')&&ha.includes('>Done (2)</a>')&&hf.includes('>Open (1)</a>')&&hf.includes('>Done (1)</a>'),[h.match(/Open \(\d+\)|Done \(\d+\)/g),ha.match(/Open \(\d+\)|Done \(\d+\)/g),hf.match(/Open \(\d+\)|Done \(\d+\)/g)]);
+   const row=(x,c)=>new RegExp(`<a href="/[^"]*"${c?' aria-current="page"':''}>${x}</a>`);
+   ok('a second row of links, All apps, Folio and Master Procrastinator, the chosen one marked, and the app’s name on each card',
+     /<nav class="tabs apps" aria-label="App">/.test(h)&&h.includes('.apps a{white-space:nowrap}')&&row('Master Procrastinator',true).test(h)&&row('All apps',false).test(h)&&row('All apps',true).test(ha)&&row('Folio',false).test(ha)
+     &&h.includes('<a href="/">All apps</a>')&&ha.includes('<a href="/?app=folio">Folio</a>')&&card.length===10&&card.every(c=>c.includes('<span>Master Procrastinator</span>'))&&panel(L,'app=folio&show=all').split('<span>Folio</span>').length===3,[card.length,h.slice(h.indexOf('<nav'),h.indexOf('<form'))]);
+   const nx=panel(L,'app=mp&show=all'),pf=(x,k)=>x.includes(`<input type="hidden" name="app" value="${k}">`);
+   ok('every link and form keeps the app: the status tabs, the search, the page size, the page links, and Done, Reopen and Delete’s way back',
+     nx.includes('<a href="/?app=mp">Open (14)</a>')&&nx.includes('<a href="/?show=done&app=mp">Done (1)</a>')&&nx.includes('href="/?show=all&app=mp&page=2"')&&(nx.match(/name="app" value="mp"/g)||[]).length===2&&pf(nx,'mp')&&!pf(ha,'all')&&!/name="app"/.test(ha)
+     &&nx.includes('name="back" value="show=all&amp;app=mp"'),nx.match(/href="[^"]*"/g));
+   const txt=r=>S.detailsText(r.details,r.app);
+   ok('details name the build, and what was shown, by the report’s own app',txt(L[1]).startsWith('Master Procrastinator: 1.9.1 (ffff)')&&txt(L[1]).includes('Master Procrastinator showed: Oops')&&txt(L[0]).startsWith('Folio: 1.9.1 (ffff)')&&txt(L[0]).includes('Folio showed: Oops')
+     &&panel(L,'q=calendar').includes('Master Procrastinator: 1.9.1 (ffff)')&&panel(L,'app=folio&show=all').includes('Folio: 1.9.1 (ffff)'),[txt(L[1]),txt(L[0])]);
+   const bad='<img src=x onerror="a()">',evil=mk(30,'mp',bad,{steps:bad,email:bad,details:{build:bad,browser:bad,errors:[{at:bad,kind:'shown',msg:bad,frames:[bad],n:1}]}});
+   const hv=panel([evil],'app=mp');
+   ok('hostile text in a Master Procrastinator report is escaped everywhere it shows',!hv.includes('<img')&&hv.split('&lt;img').length>=8,hv.split('&lt;img').length);}
+
+  /* the templates in deploy/: Folio must start without the other app, so nothing of it may be live in them */
+  {const dep=n=>fs.readFileSync(path.join(__dirname,'..','..','deploy',n),'utf8'),yml=dep('docker-compose.folio.yml'),ex=dep('.env.example');
+   const live=s=>s.split('\n').filter(l=>!/^\s*(#|$)/.test(l));
+   const set=S.config(Object.fromEntries(live(ex).map(l=>[l.slice(0,l.indexOf('=')),l.slice(l.indexOf('=')+1)])));
+   ok('the templates as copied take no Master Procrastinator report and need no other network: the key and both mp-feedback places are commented out',
+     !live(yml).join('\n').includes('mp-feedback')&&/^# FEEDBACK_PROXY_KEY=$/m.test(ex)&&set.proxyKey===''&&!set.proxyKeyBad,[live(yml),set.proxyKey,set.proxyKeyBad]);
+   const on=yml.replace(/^( *)# (- mp-feedback|mp-feedback:| {2}external: true)$/gm,'$1$2');
+   ok('uncommented, the service joins mp-feedback beside default, and the network is one another compose file made',
+     /\n    networks:\n      - default\n(      #.*\n)*      - mp-feedback\n/.test(on)&&/\nnetworks:\n  default:\n    driver: bridge\n  mp-feedback:\n    external: true\n$/.test(on),on.slice(-400));}
+
   /* the real service */
   const [P1,P2,P3]=await require('../ports').free(3);
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'fbsrv-')),site=fs.mkdtempSync(path.join(os.tmpdir(),'fbsite-')),got=[];
@@ -74,7 +129,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   fs.writeFileSync(path.join(site,'folio.html'),page);fs.writeFileSync(path.join(site,'.env'),'SECRET=1');
   const nt=http.createServer((q,r)=>{let b='';q.on('data',d=>b+=d);q.on('end',()=>{got.push({url:q.url,h:q.headers,b});r.end('{}');});}).listen(P3,'127.0.0.1');
   const env={...process.env,PORT:String(P1),PANEL_PORT:String(P2),BIND_HOST:'127.0.0.1',PANEL_BIND_HOST:'127.0.0.1',DATA_DIR:dir,SITE_DIR:site,CONTACT:'Peter',ALLOW_ORIGINS:'http://folio.test',TRUST_PROXY:'1',RATE_MAX:'3',
-    NTFY_SERVER:'http://127.0.0.1:'+P3,NTFY_TOPIC:'folio_feedback_alerts',NTFY_CLICK:`http://lan:${P2}/`,PANEL_KEY:'pw'};
+    NTFY_SERVER:'http://127.0.0.1:'+P3,NTFY_TOPIC:'folio_feedback_alerts',NTFY_CLICK:`http://lan:${P2}/`,PANEL_KEY:'pw',FEEDBACK_PROXY_KEY:''};
   let srv=null,out='';
   const up=async()=>{
     srv=spawn(process.execPath,[FILE],{env,stdio:['ignore','pipe','pipe']});srv.stdout.on('data',d=>out+=d);srv.stderr.on('data',d=>out+=d);
@@ -271,6 +326,231 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
      ok('start exits with a message naming a reports file that can’t be written, with the chown to fix it',typeof x.code==='number'&&x.code!==0&&/reports\.jsonl/.test(x.o)&&x.o.includes(process.getuid?`chown -R ${process.getuid()}:${process.getgid()}`:'chown'),[x.code,x.o]);
    }
    fs.chmodSync(f,0o644);fs.rmSync(d,{recursive:true,force:true});}
+  /* ===== Master Procrastinator's reports: POST /api/feedback/mp ===== */
+  const KEY=crypto.randomBytes(32).toString('base64url'),MPU=P+'/mp',PK='a-long-enough-panel-key';
+  /* what Master Procrastinator's server sends, with a word to look for in every text */
+  const mpBody=(x={})=>({v:1,kind:'problem',text:'CANARY first line\nCANARY second',steps:'CANARY steps',email:'canary@example.org',
+    details:{build:'CANARY build',errors:[{at:'09:00:00',kind:'uncaught',msg:'CANARY message',frames:['CANARY frame'],n:1}]},website:'',elapsed:5,app:'mp',...x});
+  const via=(addr,key=KEY)=>({'X-MP-Proxy-Key':key,...(addr==null?{}:{'X-MP-Client-Address':addr})});
+  const lines=d=>{let s='';try{s=fs.readFileSync(path.join(d,'reports.jsonl'),'utf8');}catch(e){}return s.split('\n').filter(Boolean).map(l=>JSON.parse(l));};
+  /* a request that says 1000 bytes are coming and sends six: what comes back, and whether the service closed the connection */
+  const half=(method,headers)=>new Promise(res=>{
+    let t='';const s=net.connect(P1,'127.0.0.1'),done=closed=>{clearTimeout(timer);s.destroy();res({t,closed});},timer=setTimeout(()=>done(false),1500);
+    s.on('data',d=>t+=d);s.on('error',()=>{});s.on('close',()=>done(true));
+    s.on('connect',()=>s.write(`${method} /api/feedback/mp HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n`
+      +Object.entries(headers).map(([k,v])=>`${k}: ${v}\r\n`).join('')+'\r\n{"v":1'));
+  });
+  {const res=[];
+   for(const [what,val,bad] of [['unset',undefined,false],['empty','',false],['31 characters','k'.repeat(31),true],['257 characters','k'.repeat(257),true],
+       ['a space','k'.repeat(20)+' '+'k'.repeat(20),true],['a dollar sign','k'.repeat(20)+'$'+'k'.repeat(20),true],['quotes','"'+'k'.repeat(40)+'"',true]]){
+     const x=await X({PANEL_KEY:PK,FEEDBACK_PROXY_KEY:val});
+     /* sent as the header too: a key of the wrong shape, an empty one included, must never be matched */
+     const a=await call('POST',MPU,via('5.5.5.5',val||''),mpBody()),b=await call('POST',MPU,{},mpBody()),n=await call('POST',W+'/api/nothing',{},mpBody());
+     const g=await call('GET',MPU),gn=await call('GET',W+'/api/nothing');
+     const same=[a,b].every(r=>r.status===404&&r.t===n.t&&r.h['content-type']===n.h['content-type'])&&n.status===404&&g.status===404&&g.t===gn.t;
+     const said=/FEEDBACK_PROXY_KEY is not 32 to 256 letters, digits, - or _/.test(x.o.t);
+     if(!same||said!==bad||(val&&x.o.t.includes(val))||/Master Procrastinator/.test(x.o.t)||lines(x.dd).length) res.push([what,a.status,b.status,g.status,x.o.t.slice(0,300)]);
+     await x.stop();
+   }
+   ok('without a key of the right shape the route isn’t there (unset, empty, short, long, a space, a $, quotes): answered as any unknown path, and the start says why for a bad one, never the value',!res.length,res);}
+  {got.length=0;
+   const x=await X({PANEL_KEY:PK,FEEDBACK_PROXY_KEY:KEY,RATE_MAX:'50'});
+   const wrong=KEY.slice(0,-1)+(KEY.endsWith('A')?'B':'A'),Or={Origin:'http://folio.test'};
+   const no=[await call('POST',MPU,{...Or,...via('5.5.5.5',wrong)},mpBody()),await call('POST',MPU,{...Or,'X-MP-Client-Address':'5.5.5.5'},mpBody()),
+     await call('POST',MPU,{...Or,...via('5.5.5.5',[KEY,KEY])},mpBody()),await call('POST',MPU,via('5.5.5.5',''),mpBody())];
+   const open=await half('POST',{'X-MP-Proxy-Key':wrong});
+   await sleep(150);
+   ok('a wrong, missing, doubled or empty key is refused (403), nothing is kept, ntfy isn’t told, and no CORS header is sent',no.every(r=>r.status===403&&r.j?.error==='key'&&r.h.connection==='close'&&!Object.keys(r.h).some(k=>k.startsWith('access-control')))
+     &&!lines(x.dd).length&&!got.length,[no.map(r=>[r.status,r.h]),lines(x.dd),got.length]);
+   ok('a refused request’s body is never waited for: the answer comes while it is still being sent, and the connection is closed',open.closed&&/^HTTP\/1\.1 403 /.test(open.t),open);
+   ok('refusals are logged once an hour at most, in the README’s words, without the key that was sent',
+     (x.o.t.match(/^refused a request for Master Procrastinator's reports: no key, or a wrong one$/gm)||[]).length===1&&!x.o.t.includes(wrong)&&!x.o.t.includes(KEY),x.o.t);
+   const m=[];for(const method of ['GET','OPTIONS','PUT','DELETE']) m.push(await call(method,MPU,{...Or,...via('5.5.5.5'),'Access-Control-Request-Method':'POST'}));
+   const mh=await half('PUT',via('5.5.5.5'));
+   ok('any method but POST is a 405 with Allow: POST and no CORS header, the right key or not',m.every(r=>r.status===405&&r.h.allow==='POST'&&!Object.keys(r.h).some(k=>k.startsWith('access-control')))
+     &&mh.closed&&/^HTTP\/1\.1 405 /.test(mh.t),[m.map(r=>[r.status,r.h]),mh]);
+   const r=await call('POST',MPU,{...Or,...via('5.5.5.5')},mpBody()),f=await call('POST',P,{},mpBody({text:'from Folio’s form'}));
+   await sleep(150);
+   const L=lines(x.dd);
+   ok('with the key the report is kept as Master Procrastinator’s, in the order id, at, done, app, then the report; answered 201 with its id, without CORS',r.status===201&&r.j?.ok&&r.j.id===L[0]?.id&&L[0].app==='mp'&&L[0].text.startsWith('CANARY')
+     &&Object.keys(L[0]).join()==='id,at,done,app,kind,text,steps,email,details'&&!Object.keys(r.h).some(k=>k.startsWith('access-control'))&&!JSON.stringify(L[0]).includes('5.5.5.5'),[r.status,r.j,r.h,L[0]]);
+   ok('app in a body on /api/feedback is ignored: the report is Folio’s own',f.status===201&&L.length===2&&!('app' in L[1])&&Object.keys(L[1]).join()==='id,at,done,kind,text,steps,email,details',[f.status,L[1]]);
+   const e=[await call('POST',MPU,via('5.5.5.5'),mpBody({kind:'x'})),await call('POST',MPU,via('5.5.5.5'),'{nope'),await call('POST',MPU,via('5.5.5.5'),mpBody({text:'x'.repeat(70000)})),
+     await call('POST',MPU,via('5.5.5.5'),mpBody({website:'filled'}))];
+   ok('past the key, Folio’s own path: a bad report 400, broken JSON 400, too large 413, a bot’s answered as if kept and dropped',e.map(q=>q.status).join()==='400,400,413,201'&&e[0].j.error==='kind'&&!e[3].j.id&&lines(x.dd).length===2,e.map(q=>[q.status,q.j]));
+   await x.stop();}
+  {const x=await X({PANEL_KEY:PK,FEEDBACK_PROXY_KEY:KEY,RATE_MAX:'2',CLIENT_IP_HEADER:'cf-connecting-ip',TRUST_PROXY:'1'});
+   const go=async(addr,h={})=>(await call('POST',MPU,{...via(addr),...h},mpBody())).status;
+   for(let i=0;i<3;i++) await call('POST',MPU,via('5.5.5.9','x'.repeat(43)),mpBody());
+   const a=[await go('5.5.5.9'),await go('5.5.5.5'),await go('5.5.5.5'),await go('5.5.5.5',{'cf-connecting-ip':'8.8.8.8','X-Forwarded-For':'9.9.9.9'}),await go('5.5.5.6')];
+   const r=await call('POST',MPU,via('5.5.5.5'),mpBody());
+   ok('each forwarded address has its own limit (429 with Retry-After); the header counts for nothing without the key, and cf-connecting-ip and X-Forwarded-For change nothing',a.join()==='201,201,201,429,201'
+     &&r.status===429&&r.j?.error==='rate'&&+r.h['retry-after']>0,[a,r.status,r.h]);
+   const b=[await go('2001:db8:1:2:aaaa::1'),await go('2001:db8:1:2::'),await go('2001:DB8:1:2:ffff::9'),await go('2001:db8:1:3::1'),await go('::ffff:5.5.5.7'),await go('5.5.5.7'),await go('5.5.5.7')];
+   ok('an IPv6 address is counted by its /64, IPv4-in-IPv6 as IPv4',b.join()==='201,201,429,201,201,201,429',b);
+   const u=[await go('junk'),await go(undefined),await go('1.2.3.4, 5.6.7.8'),await go(undefined,{'cf-connecting-ip':'8.8.4.4'}),await go(undefined,{'X-Forwarded-For':'9.9.4.4'}),await go('5.5.5.8')];
+   ok('junk, two addresses and no address share one limit, whatever the other headers say',u.join()==='201,201,429,429,429,201',u);
+   const fo=[];for(let i=1;i<=3;i++) fo.push((await call('POST',P,{'X-MP-Client-Address':'6.6.6.'+i,'X-MP-Proxy-Key':KEY},good)).status);
+   ok('on /api/feedback the forwarded address is ignored: the socket’s own limit holds',fo.join()==='201,201,429',fo);
+   await x.stop();}
+  {const run=async first=>{
+     const x=await X({PANEL_KEY:PK,FEEDBACK_PROXY_KEY:KEY,HOUR_MAX:'2',RATE_MAX:'50'});
+     const mp=i=>call('POST',MPU,via('5.5.6.'+i),mpBody()),fo=()=>call('POST',P,{},good),out=[];
+     for(let i=0;i<3;i++) out.push(await (first==='mp'?mp(i):fo()));
+     out.push(await (first==='mp'?fo():mp(9)));
+     await x.stop();return out;
+   };
+   const a=await run('mp'),b=await run('folio');
+   ok('each app has its own hour: one that is full (503 busy, with Retry-After) leaves the other free',[a,b].every(o=>o.map(r=>r.status).join()==='201,201,503,201'&&o[2].j?.error==='busy'&&+o[2].h['retry-after']>0),[a.map(r=>r.status),b.map(r=>r.status)]);}
+  {got.length=0;
+   const x=await X({PANEL_KEY:PK,FEEDBACK_PROXY_KEY:KEY,NTFY_FIRST_LINE:'yes',LOG_CLIENTS:'1',CLIENT_IP_HEADER:'cf-connecting-ip'});
+   const a=await call('POST',MPU,via('5.5.7.1'),mpBody()),b=await call('POST',MPU,via('5.5.7.1'),mpBody({kind:'idea'}));
+   await sleep(200);
+   const mine=got.slice();
+   ok('ntfy hears of a Master Procrastinator report by its kind alone, the first line setting or not: no word of the text, the email or the details goes to it',a.status===201&&b.status===201&&mine.length===2
+     &&mine.map(g=>g.h.title+'|'+g.b+'|'+g.h.tags).sort().join()==='Master Procrastinator: a problem|Open the feedback panel to read it.|bug,Master Procrastinator: an idea|Open the feedback panel to read it.|bulb'
+     &&!/canary/i.test(JSON.stringify(mine)),mine);
+   await call('POST',P,{'cf-connecting-ip':'5.5.7.2'},good);
+   await sleep(150);
+   ok('LOG_CLIENTS=1 logs the address of Folio’s reports only, never of a Master Procrastinator report; no key is in the output',x.o.t.includes(`report ${a.j.id} (problem)\n`)&&x.o.t.includes(`report ${b.j.id} (idea)\n`)
+     &&/from socket 127\.0\.0\.1, counted as 5\.5\.7\.2/.test(x.o.t)&&!/5\.5\.7\.1/.test(x.o.t)&&!x.o.t.includes(KEY)&&!/canary/i.test(x.o.t),x.o.t);
+   ok('the start line says the route is on, and what it does with the reports',x.o.t.includes("ntfy on; Master Procrastinator's reports on (alerts name only the kind; kept 365 days, 30 once done)\n"),x.o.t.slice(0,400));
+   await x.stop();}
+  {const x=await X({PANEL_KEY:PK,FEEDBACK_PROXY_KEY:KEY,MIN_SECONDS:'10'});
+   const a=await call('POST',MPU,via('5.5.8.1'),mpBody({elapsed:4})),b=await call('POST',P,{},{...good,elapsed:4}),c4=await call('POST',MPU,via('5.5.8.1'),mpBody({elapsed:2}));
+   await x.stop();
+   const y=await X({PANEL_KEY:PK,FEEDBACK_PROXY_KEY:KEY,MIN_SECONDS:'0'});
+   const d=await call('POST',MPU,via('5.5.8.1'),mpBody({elapsed:2})),e=await call('POST',P,{},{...good,elapsed:2});
+   await y.stop();
+   ok('a Master Procrastinator report counts as too fast under 3 seconds, whatever MIN_SECONDS says; Folio’s go by the setting',!!a.j?.id&&b.status===201&&!b.j.id&&c4.status===201&&!c4.j.id&&!d.j.id&&!!e.j?.id,[a.j,b.j,c4.j,d.j,e.j]);}
+  {const x=await X({PANEL_KEY:PK,FEEDBACK_PROXY_KEY:KEY,RATE_MAX:'50'}),B={Authorization:'Bearer '+PK},same={...B,...form,'Sec-Fetch-Site':'same-origin'};
+   const id=(await call('POST',MPU,via('5.5.10.1'),mpBody())).j.id,back='back='+encodeURIComponent('show=all&app=mp&per=25');
+   const api=(await call('GET',PN+'/api/reports',B)).j;
+   const d=await call('POST',PN+`/r/${id}/done`,same,back),u=await call('POST',PN+`/r/${id}/undone`,same,back),g=await call('POST',PN+`/r/${id}/delete`,same,back);
+   const after=(await call('GET',PN+'/?app=mp&show=all',B)).t;
+   ok('over HTTP: /api/reports names the app, and Done, Reopen and Delete go back to the same app’s view',api?.length===1&&api[0].app==='mp'&&[d,u,g].every(r=>r.status===303&&r.h.location==='/?show=all&app=mp&per=25')&&/No reports yet\./.test(after),[api,[d,u,g].map(r=>[r.status,r.h.location])]);
+   await x.stop();}
+  {const D=864e5,now=Date.parse('2026-10-12T12:00:00Z'),iso=d=>new Date(now-d*D).toISOString();
+   const L=[{id:'m366',app:'mp',at:iso(366),done:null},{id:'m364',app:'mp',at:iso(364),done:null},{id:'md31',app:'mp',at:iso(40),done:iso(31)},{id:'md29',app:'mp',at:iso(40),done:iso(29)},
+     {id:'f366',at:iso(366),done:null},{id:'f40',at:iso(40),done:iso(31)}],res=[];
+   for(const [days,folio] of [['0',['f366','f40']],['1',[]],['9999',['f366','f40']]]) for(const done of ['9999','1']){
+     const got2=S.retain(L,now,S.config({KEEP_DAYS:days,KEEP_DONE_DAYS:done})).map(r=>r.id).join(),want=['m364','md29',...folio.filter(id=>done==='9999'||id!=='f40')].join();
+     if(got2!==want) res.push([days,done,got2,want]);
+   }
+   ok('Master Procrastinator’s reports are kept 365 days, 30 once done, whatever KEEP_DAYS and KEEP_DONE_DAYS say; Folio’s go by them',!res.length,res);}
+  /* ===== the data folder's other files, and an append that fails half-way ===== */
+  {const D=864e5,iso=d=>new Date(Date.now()-d*D).toISOString();
+   const cut=(id,at,app=true)=>`{"id":"${id}","at":"${at}","done":null,`+(app?'"app":"mp",':'')+'"kind":"problem","text":"cut';
+   const mpOld=cut('old',iso(366)),mpNew=cut('new',iso(10)),mpNoAt='{"id":"none","app":"mp","kind":"problem","text":"cut',mpBadAt=cut('bad','no date'),
+     folio=cut('folio',iso(999),false),quoting=JSON.stringify({id:'q',at:iso(999),done:null,kind:'idea',text:'"app":"mp","at":"2000-01-01"'}).slice(0,-2),
+     /* a Folio line cut inside a character */
+     half=Buffer.concat([Buffer.from(cut('half','2020-01-01T00:00:00Z',false)+' caf'),Buffer.from([0xc3])]);
+   const file=(...l)=>Buffer.concat(l.flatMap(x=>[Buffer.from(x),Buffer.from('\n')]));
+   const before=file(mpOld,folio,mpNew,quoting,mpNoAt,half,mpBadAt),after=file(folio,mpNew,quoting,half);
+   const d=fs.mkdtempSync(path.join(os.tmpdir(),'fbbad-')),bf=path.join(d,'reports.bad.jsonl'),st=new S.Store(d);
+   const none=st.trimBad();
+   fs.writeFileSync(bf,before);
+   const gone=st.trimBad(),left=fs.readFileSync(bf);
+   const long=new Date('2020-01-01T00:00:00Z');fs.utimesSync(bf,long,long);
+   const again=st.trimBad();
+   ok('a year on, an unreadable line of Master Procrastinator’s goes (at once without a readable date); younger ones and every Folio line stay byte for byte, one that quotes app mp too',
+     none===0&&gone===3&&left.equals(after),[none,gone,left.toString('latin1')]);
+   ok('with nothing to remove reports.bad.jsonl isn’t written',again===0&&fs.statSync(bf).mtimeMs===long.getTime()&&!fs.existsSync(bf+'.tmp'),[again,fs.statSync(bf).mtime]);
+   fs.rmSync(d,{recursive:true,force:true});
+
+   /* the service itself, at its start and at a sweep (its six-hour timer, caught here and run by hand), with the route on and off */
+   const res=[];
+   for(const route of [KEY,'']){
+     const dd=fs.mkdtempSync(path.join(os.tmpdir(),'fbsweep-')),f=path.join(dd,'reports.jsonl'),b=path.join(dd,'reports.bad.jsonl');
+     const rec=(id,x)=>JSON.stringify({id,at:iso(400),done:null,...x,kind:'idea',text:id,steps:'',email:'',details:null})+'\n';
+     fs.writeFileSync(f,rec('mine',{app:'mp'})+rec('folios'));fs.writeFileSync(b,before);
+     fs.writeFileSync(f+'.tmp',rec('mine',{app:'mp'}));fs.writeFileSync(b+'.tmp',before);
+     let tick=null,svc=null;const real=global.setInterval,log=console.log,said=[],quiet=fn=>{console.log=(...a)=>said.push(a.join(' '));try{return fn();}finally{console.log=log;}};
+     global.setInterval=fn=>{tick=fn;return {unref(){}};};
+     try{svc=quiet(()=>S.start(S.config({PORT:'0',PANEL_PORT:'0',BIND_HOST:'127.0.0.1',PANEL_BIND_HOST:'127.0.0.1',DATA_DIR:dd,KEEP_DAYS:'0',FEEDBACK_PROXY_KEY:route})));}
+     finally{global.setInterval=real;}
+     await Promise.all([svc.pub,svc.pan].map(s=>s.listening?null:new Promise(r=>s.once('listening',r))));
+     const start={bad:fs.readFileSync(b).equals(after),ids:svc.store.list.map(r=>r.id).join(),kept:lines(dd).map(r=>r.id).join(),tmp:fs.existsSync(f+'.tmp')||fs.existsSync(b+'.tmp')};
+     const young=cut('young',iso(1));
+     fs.appendFileSync(b,cut('later',iso(400))+'\n'+young+'\n');
+     quiet(tick);
+     const swept=fs.readFileSync(b).equals(Buffer.concat([after,file(young)]));
+     /* a rewrite that fails is said, and nothing else happens */
+     fs.appendFileSync(b,cut('stuck',iso(400))+'\n');
+     const ren=fs.renameSync;let threw='';
+     fs.renameSync=()=>{throw new Error('no room');};
+     try{quiet(tick);}catch(e){threw=e.message;}finally{fs.renameSync=ren;}
+     const failed=!threw&&said.some(l=>/reports\.bad\.jsonl couldn’t be trimmed: no room/.test(l))&&fs.readFileSync(b,'latin1').includes('"stuck"');
+     /* by the route: an append cut half-way is answered 500, and the next report is there after a restart */
+     let sent=null;
+     if(route){
+       const at='http://127.0.0.1:'+svc.pub.address().port+'/api/feedback',add=fs.appendFileSync;
+       fs.appendFileSync=(to,data)=>{add(to,String(data).slice(0,100));throw new Error('no room');};
+       let a;console.log=()=>{};
+       try{a=await call('POST',at+'/mp',via('5.5.9.1'),mpBody());}finally{fs.appendFileSync=add;console.log=log;}
+       console.log=()=>{};
+       let c5;try{c5=await call('POST',at,{},{...good,text:'after the cut'});}finally{console.log=log;}
+       const back=new S.Store(dd).load();
+       sent={a:a.status,c:c5.status,texts:back.list.map(r=>r.text),bad:back.bad,whole:back.list.some(r=>r.id===c5.j?.id)};
+     }
+     for(const s of [svc.pub,svc.pan]){s.closeAllConnections();s.close();}
+     res.push({start,swept,failed,sent});
+     fs.rmSync(dd,{recursive:true,force:true});
+   }
+   ok('at the start and at each sweep, the route on or off: old unreadable lines of Master Procrastinator’s go, its reports go after a year though KEEP_DAYS is 0, and a leftover .tmp goes',
+     res.every(r=>r.start.bad&&r.start.ids==='folios'&&r.start.kept==='folios'&&!r.start.tmp&&r.swept),res);
+   ok('a rewrite of reports.bad.jsonl that fails is logged, and the service goes on',res.every(r=>r.failed),res);
+   /* reports.jsonl itself: a sweep whose save fails, and a Delete in the panel whose save fails, are written by a later sweep */
+   {const dd=fs.mkdtempSync(path.join(os.tmpdir(),'fbdirty-')),f=path.join(dd,'reports.jsonl');
+     const rec=(id,age)=>({id,at:iso(age),done:null,app:'mp',kind:'idea',text:'text of '+id,steps:'',email:'',details:null});
+     let tick=null,svc=null;const real=global.setInterval,log=console.log,said=[],quiet=fn=>{console.log=(...a)=>said.push(a.join(' '));try{return fn();}finally{console.log=log;}};
+     global.setInterval=fn=>{tick=fn;return {unref(){}};};
+     try{svc=quiet(()=>S.start(S.config({PORT:'0',PANEL_PORT:'0',BIND_HOST:'127.0.0.1',PANEL_BIND_HOST:'127.0.0.1',DATA_DIR:dd,PANEL_KEY:PK})));}
+     finally{global.setInterval=real;}
+     await Promise.all([svc.pub,svc.pan].map(s=>s.listening?null:new Promise(r=>s.once('listening',r))));
+     const held=id=>fs.readFileSync(f,'utf8').includes('text of '+id),ren=fs.renameSync,fail=()=>{fs.renameSync=()=>{throw new Error('no room');};};
+     for(const r of [rec('expired',400),rec('deleted',1),rec('young',1)]) svc.store.add(r);
+     said.length=0;fail();
+     try{quiet(tick);quiet(tick);}finally{fs.renameSync=ren;}
+     const failing={said:said.slice(),held:held('expired'),ids:svc.store.list.map(r=>r.id).join()};
+     said.length=0;quiet(tick);
+     const retried={said:said.slice(),held:held('expired'),kept:lines(dd).map(r=>r.id).join()};
+     const long=new Date('2020-01-01T00:00:00Z');fs.utimesSync(f,long,long);
+     quiet(tick);
+     const untouched=fs.statSync(f).mtimeMs===long.getTime();
+     ok('a sweep that can’t save says so and reports nothing as dropped; the next one writes the expired report out of the file, and then no more',
+       failing.held&&failing.ids==='deleted,young'&&failing.said.length===2&&failing.said.every(l=>l==='the reports couldn’t be saved: no room')
+       &&!retried.held&&retried.kept==='deleted,young'&&!retried.said.some(l=>/couldn’t/.test(l))&&untouched,[failing,retried,untouched]);
+     fail();console.log=()=>{};
+     try{await call('POST','http://127.0.0.1:'+svc.pan.address().port+'/r/deleted/delete',{Authorization:'Bearer '+PK,'Sec-Fetch-Site':'same-origin'},'');}
+     finally{fs.renameSync=ren;console.log=log;}
+     const stayed=held('deleted');
+     quiet(tick);
+     ok('a report deleted in the panel while the file couldn’t be written is gone from it at the next sweep',stayed&&!held('deleted')&&held('young'),[stayed,fs.readFileSync(f,'utf8')]);
+     for(const s of [svc.pub,svc.pan]){s.closeAllConnections();s.close();}
+     fs.rmSync(dd,{recursive:true,force:true});}
+   ok('after an append that failed half-way the next report is kept on a line of its own, and is there after a restart',res[0].sent.a===500&&res[0].sent.c===201&&res[0].sent.whole&&res[0].sent.bad===1
+     &&res[0].sent.texts.join()==='folios,after the cut',res[0].sent);}
+  {const d=fs.mkdtempSync(path.join(os.tmpdir(),'fbtorn-')),f=path.join(d,'reports.jsonl'),bf=path.join(d,'reports.bad.jsonl');
+   const rec=id=>({id,at:'2026-10-01T00:00:00Z',done:null,kind:'idea',text:id}),line=id=>JSON.stringify(rec(id))+'\n';
+   const s=new S.Store(d).load(),add=fs.appendFileSync,fails=r=>{fs.appendFileSync=(to,data)=>{add(to,data.slice(0,20));throw new Error('no room');};try{s.add(r);return false;}catch(e){return true;}finally{fs.appendFileSync=add;}};
+   s.add(rec('a'));
+   const t1=fails(rec('b'));s.add(rec('c'));s.add(rec('d'));
+   const x=fs.readFileSync(f,'utf8'),ids=s.list.map(r=>r.id).join();
+   const t2=fails(rec('e'));s.save();s.add(rec('f'));
+   const y=fs.readFileSync(f,'utf8');
+   ok('a failed append keeps nothing; the next append, and only that one, starts a new line, and a save leaves nothing to start after',t1&&t2&&ids==='a,c,d'
+     &&x===line('a')+line('b').slice(0,20)+'\n'+line('c')+line('d')&&y===line('a')+line('c')+line('d')+line('f'),[x,y]);
+   /* a copy left without the file it was to replace is kept: it's all there is */
+   fs.rmSync(f);fs.writeFileSync(f+'.tmp',line('t'));new S.Store(d).load();
+   const alone=fs.existsSync(f+'.tmp');
+   fs.writeFileSync(f,line('a'));new S.Store(d).load();
+   ok('load removes a leftover reports.jsonl.tmp once reports.jsonl was read, not before',alone&&!fs.existsSync(f+'.tmp'),[alone]);
+   fs.writeFileSync(bf,'cut in the other file');fs.writeFileSync(f,line('a')+'{"cut\n');new S.Store(d).load();
+   ok('a line moved to reports.bad.jsonl starts its own line there',fs.readFileSync(bf,'utf8')==='cut in the other file\n{"cut\n',fs.readFileSync(bf,'utf8'));
+   fs.writeFileSync(bf+'.tmp','a copy');new S.Store(d).load();
+   ok('load removes a leftover reports.bad.jsonl.tmp too, when there is nothing to trim',!fs.existsSync(bf+'.tmp')&&fs.existsSync(bf));
+   fs.rmSync(d,{recursive:true,force:true});}
   await up();
   await down();nt.close();fs.rmSync(dir,{recursive:true,force:true});fs.rmSync(site,{recursive:true,force:true});
   console.log(`${pass} passed, ${fail} failed`);process.exit(fail?1:0);
