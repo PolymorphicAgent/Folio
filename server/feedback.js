@@ -66,6 +66,8 @@ const PROXY_KEY=/^[A-Za-z0-9_-]{32,256}$/;
 /* what that server's form and server count as too fast, whatever MIN_SECONDS says here: a higher one would drop reports, without
    a word, that the sender was told had passed */
 const MP_MIN_SECONDS=3;
+/* how long its reports are kept, any and once done, whatever KEEP_DAYS and KEEP_DONE_DAYS say: its users are told this */
+const MP_KEEP_DAYS=365,MP_KEEP_DONE_DAYS=30;
 function config(env=process.env){
   const proxyKey=String(env.FEEDBACK_PROXY_KEY||''),proxyOk=PROXY_KEY.test(proxyKey);
   const topic=String(env.NTFY_TOPIC||'').trim(),nets=parseNets(env.TRUSTED_PROXIES),panelKey=String(env.PANEL_KEY||'');
@@ -168,18 +170,21 @@ function validate(b,c){
   }
   return {report:{kind,text,steps,email,details}};
 }
-/* what ntfy is told: the kind, and the first line unless NTFY_FIRST_LINE is no; never the email or the details */
+/* what ntfy is told: the kind, and the first line unless NTFY_FIRST_LINE is no; never the email or the details. Of a Master
+   Procrastinator report only the kind, whatever that setting says */
 function notice(r,text=true){
+  const idea=r.kind==='idea',mp=r.app==='mp';
   const first=(String(r.text||'').split('\n').find(l=>l.trim())||'').trim();
-  return {title:r.kind==='idea'?'Folio: an idea':'Folio: a problem',body:text?(first.length>200?first.slice(0,199)+'…':first):'Open the feedback panel to read it.',tags:r.kind==='idea'?'bulb':'bug'};
+  return {title:(mp?'Master Procrastinator: ':'Folio: ')+(idea?'an idea':'a problem'),body:text&&!mp?(first.length>200?first.slice(0,199)+'…':first):'Open the feedback panel to read it.',tags:idea?'bulb':'bug'};
 }
-/* the reports to keep: done ones for keepDoneDays after they were marked done, any for keepDays */
+/* the reports to keep: done ones for keepDoneDays after they were marked done, any for keepDays; Master Procrastinator's go by
+   their own two numbers (above), so they're dropped with its route off as well */
 function retain(list,now,c){
   const D=864e5;
   return list.filter(r=>{
-    const at=Date.parse(r.at)||0,done=r.done?Date.parse(r.done)||0:0;
-    if(c.keepDays>0&&now-at>c.keepDays*D) return false;
-    if(done&&now-done>c.keepDoneDays*D) return false;
+    const at=Date.parse(r.at)||0,done=r.done?Date.parse(r.done)||0:0,mp=r.app==='mp',keep=mp?MP_KEEP_DAYS:c.keepDays;
+    if(keep>0&&now-at>keep*D) return false;
+    if(done&&now-done>(mp?MP_KEEP_DONE_DAYS:c.keepDoneDays)*D) return false;
     return true;
   });
 }
@@ -610,7 +615,8 @@ function start(c=config()){
   pub.listen(c.port,c.host);pan.listen(c.panelPort,c.panelHost);
   const where=site?(fs.existsSync(path.join(site.dir,'folio.html'))?'serving folio.html from '+site.dir:'waiting for folio.html in '+site.dir):'off';
   console.log(`Folio feedback: site ${where}; reports on port ${c.port}; the panel on ${c.panelPort} (${c.panelKey?'key set':'NO KEY: open to the whole network'}); ${store.list.length} kept`
-    +(store.bad?`, ${store.bad} unreadable line(s) moved to reports.bad.jsonl`:'')+(c.ntfyUrl?'; ntfy on':''));
+    +(store.bad?`, ${store.bad} unreadable line(s) moved to reports.bad.jsonl`:'')+(c.ntfyUrl?'; ntfy on':'')
+    +(c.proxyKey?`; Master Procrastinator's reports on (alerts name only the kind; kept ${MP_KEEP_DAYS} days, ${MP_KEEP_DONE_DAYS} once done)`:''));
   const ks=keyState(c.panelKey);
   if(ks==='placeholder') console.log('The panel is OFF: PANEL_KEY is the placeholder change-me. Set a real key and restart (Folio itself is being served).');
   else if(ks==='short') console.log('Warning: PANEL_KEY is shorter than 16 characters; a longer one is much harder to guess.');

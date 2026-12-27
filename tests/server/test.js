@@ -349,6 +349,35 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
    };
    const a=await run('mp'),b=await run('folio');
    ok('each app has its own hour: one that is full (503 busy, with Retry-After) leaves the other free',[a,b].every(o=>o.map(r=>r.status).join()==='201,201,503,201'&&o[2].j?.error==='busy'&&+o[2].h['retry-after']>0),[a.map(r=>r.status),b.map(r=>r.status)]);}
+  {got.length=0;
+   const x=await X({PANEL_KEY:PK,FEEDBACK_PROXY_KEY:KEY,NTFY_FIRST_LINE:'yes',LOG_CLIENTS:'1',CLIENT_IP_HEADER:'cf-connecting-ip'});
+   const a=await call('POST',MPU,via('5.5.7.1'),mpBody()),b=await call('POST',MPU,via('5.5.7.1'),mpBody({kind:'idea'}));
+   await sleep(200);
+   const mine=got.slice();
+   ok('ntfy hears of a Master Procrastinator report by its kind alone, the first line setting or not: no word of the text, the email or the details goes to it',a.status===201&&b.status===201&&mine.length===2
+     &&mine.map(g=>g.h.title+'|'+g.b+'|'+g.h.tags).sort().join()==='Master Procrastinator: a problem|Open the feedback panel to read it.|bug,Master Procrastinator: an idea|Open the feedback panel to read it.|bulb'
+     &&!/canary/i.test(JSON.stringify(mine)),mine);
+   await call('POST',P,{'cf-connecting-ip':'5.5.7.2'},good);
+   await sleep(150);
+   ok('LOG_CLIENTS=1 logs the address of Folio’s reports only, never of a Master Procrastinator report; no key is in the output',x.o.t.includes(`report ${a.j.id} (problem)\n`)&&x.o.t.includes(`report ${b.j.id} (idea)\n`)
+     &&/from socket 127\.0\.0\.1, counted as 5\.5\.7\.2/.test(x.o.t)&&!/5\.5\.7\.1/.test(x.o.t)&&!x.o.t.includes(KEY)&&!/canary/i.test(x.o.t),x.o.t);
+   ok('the start line says the route is on, and what it does with the reports',x.o.t.includes("ntfy on; Master Procrastinator's reports on (alerts name only the kind; kept 365 days, 30 once done)\n"),x.o.t.slice(0,400));
+   await x.stop();}
+  {const x=await X({PANEL_KEY:PK,FEEDBACK_PROXY_KEY:KEY,MIN_SECONDS:'10'});
+   const a=await call('POST',MPU,via('5.5.8.1'),mpBody({elapsed:4})),b=await call('POST',P,{},{...good,elapsed:4}),c4=await call('POST',MPU,via('5.5.8.1'),mpBody({elapsed:2}));
+   await x.stop();
+   const y=await X({PANEL_KEY:PK,FEEDBACK_PROXY_KEY:KEY,MIN_SECONDS:'0'});
+   const d=await call('POST',MPU,via('5.5.8.1'),mpBody({elapsed:2})),e=await call('POST',P,{},{...good,elapsed:2});
+   await y.stop();
+   ok('a Master Procrastinator report counts as too fast under 3 seconds, whatever MIN_SECONDS says; Folio’s go by the setting',!!a.j?.id&&b.status===201&&!b.j.id&&c4.status===201&&!c4.j.id&&!d.j.id&&!!e.j?.id,[a.j,b.j,c4.j,d.j,e.j]);}
+  {const D=864e5,now=Date.parse('2026-10-12T12:00:00Z'),iso=d=>new Date(now-d*D).toISOString();
+   const L=[{id:'m366',app:'mp',at:iso(366),done:null},{id:'m364',app:'mp',at:iso(364),done:null},{id:'md31',app:'mp',at:iso(40),done:iso(31)},{id:'md29',app:'mp',at:iso(40),done:iso(29)},
+     {id:'f366',at:iso(366),done:null},{id:'f40',at:iso(40),done:iso(31)}],res=[];
+   for(const [days,folio] of [['0',['f366','f40']],['1',[]],['9999',['f366','f40']]]) for(const done of ['9999','1']){
+     const got2=S.retain(L,now,S.config({KEEP_DAYS:days,KEEP_DONE_DAYS:done})).map(r=>r.id).join(),want=['m364','md29',...folio.filter(id=>done==='9999'||id!=='f40')].join();
+     if(got2!==want) res.push([days,done,got2,want]);
+   }
+   ok('Master Procrastinator’s reports are kept 365 days, 30 once done, whatever KEEP_DAYS and KEEP_DONE_DAYS say; Folio’s go by them',!res.length,res);}
   await up();
   await down();nt.close();fs.rmSync(dir,{recursive:true,force:true});fs.rmSync(site,{recursive:true,force:true});
   console.log(`${pass} passed, ${fail} failed`);process.exit(fail?1:0);

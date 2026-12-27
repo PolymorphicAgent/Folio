@@ -21,7 +21,9 @@ browser suites are not run on this branch (their setup downloads): the owner run
 - `tests/server/report-vectors.json` (the rows both repositories hold byte for byte: MP's 15 `VECTORS` and "app in a body is dropped") and its check in `tests/server/test.js`.
 - The route `POST /api/feedback/mp`: `FEEDBACK_PROXY_KEY`, the order of refusals, the forwarded address, its own limiter, `app: "mp"` in the
   record. `take()` in `publicHandler` is now the one path both routes keep a report by.
+- The mp rules: the alert names only the kind, kept 365 days and 30 once done whatever the settings say, no address in the log, 3 seconds
+  whatever `MIN_SECONDS` says, the start line.
 
 ## Next step
 
-Folio 1: the mp rules (kind-only alert, pinned retention, no address in the log, the start line), then the two other files of the data folder.
+Folio 1: the two other files of the data folder (the unreadable lines' year, the leftover `.tmp`, a failed append).
